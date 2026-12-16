@@ -1,0 +1,359 @@
+"""Controla la web de Google Flow con Playwright usando el perfil de Chromium con tu sesión."""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import re
+import time
+from pathlib import Path
+
+import yaml
+from playwright.sync_api import Error as PWError
+from playwright.sync_api import Locator, Page, sync_playwright
+
+from .config import RAIZ
+
+log = logging.getLogger("flowbot.flow")
+
+ARGS_CHROMIUM = [
+    "--no-sandbox",               # obligatorio dentro de proot
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--password-store=basic",     # mismo almacén de cookies que usa login.sh
+    "--disable-blink-features=AutomationControlled",
+    "--renderer-process-limit=2", # poca RAM en el Alcatel
+    "--lang=es-419",
+]
+
+JS_SRCS = """() => Array.from(document.querySelectorAll('video')).map(v =>
+    v.currentSrc || v.src || (v.querySelector('source') || {}).src || '').filter(Boolean)"""
+
+JS_BLOB = """async (src) => {
+  const r = await fetch(src); const b = await r.blob();
+  return await new Promise(ok => { const f = new FileReader();
+    f.onload = () => ok(f.result.split(',')[1]); f.readAsDataURL(b); });
+}"""
+
+# Anota todo texto que aparece en la página (avisos que duran 2-3 s y se borran)
+JS_VIGIA = """() => {
+  window.__fbLog = [];
+  if (window.__fbObs) window.__fbObs.disconnect();
+  window.__fbObs = new MutationObserver(ms => { for (const m of ms) {
+    const nodos = m.type === 'characterData' ? [m.target] : Array.from(m.addedNodes);
+    for (const n of nodos) { const t = (n.innerText || n.textContent || '').trim();
+      if (t) window.__fbLog.push(t.slice(0, 300)); } } });
+  window.__fbObs.observe(document.body, {childList: true, subtree: true, characterData: true});
+}"""
+
+JS_INVENTARIO ="""() => {
+  const sel = 'button,a,[role],textarea,input,[contenteditable="true"],video';
+  return Array.from(document.querySelectorAll(sel)).filter(e => {
+    const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
+  }).slice(0, 400).map(e => ({
+    tag: e.tagName.toLowerCase(), role: e.getAttribute('role'),
+    aria: e.getAttribute('aria-label'), placeholder: e.getAttribute('placeholder'),
+    texto: (e.innerText || e.value || '').trim().slice(0, 80),
+    href: e.getAttribute('href'),
+  }));
+}"""
+
+
+class ErrorFlow(Exception):
+    pass
+
+
+class SesionCerrada(ErrorFlow):
+    pass
+
+
+class SinCreditos(ErrorFlow):
+    pass
+
+
+class FalloGeneracion(ErrorFlow):
+    pass
+
+
+def _rx(s: str) -> re.Pattern:
+    flags = 0
+    if s.startswith("(?i)"):
+        s, flags = s[4:], re.I
+    return re.compile(s, flags)
+
+
+def _es_mp4(datos: bytes) -> bool:
+    return len(datos) > 10_000 and datos[4:8] == b"ftyp"
+
+
+class Flow:
+    def __init__(self, cfg: dict, carpeta_capturas: str, selectores: str | None = None):
+        self.cfg = cfg
+        self.capturas = Path(carpeta_capturas)
+        self.capturas.mkdir(parents=True, exist_ok=True)
+        self.sel = yaml.safe_load(Path(selectores or RAIZ / "selectores.yaml").read_text(encoding="utf-8"))
+        self.avisos: list[str] = []
+        self._pw = self.ctx = self.page = None
+
+    # ---------- ciclo de vida ----------
+    def abrir(self) -> None:
+        nav = self.cfg["navegador"]
+        Path(nav["perfil"]).mkdir(parents=True, exist_ok=True)
+        self._pw = sync_playwright().start()
+        opciones = dict(
+            user_data_dir=nav["perfil"],
+            headless=bool(nav["sin_ventana"]),
+            args=ARGS_CHROMIUM,
+            ignore_default_args=["--enable-automation"],
+            viewport={"width": nav["ancho"], "height": nav["alto"]},
+            accept_downloads=True,
+            locale="es-419",
+        )
+        if nav.get("ejecutable"):
+            opciones["executable_path"] = nav["ejecutable"]
+        self.ctx = self._pw.chromium.launch_persistent_context(**opciones)
+        self.ctx.set_default_timeout(30_000)
+        self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
+
+    def cerrar(self) -> None:
+        for cosa in (self.ctx, self._pw):
+            try:
+                if cosa is self._pw and cosa:
+                    cosa.stop()
+                elif cosa:
+                    cosa.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def __enter__(self):
+        self.abrir()
+        return self
+
+    def __exit__(self, *a):
+        self.cerrar()
+
+    # ---------- utilidades ----------
+    def captura(self, nombre: str) -> str:
+        ruta = self.capturas / f"{time.strftime('%H%M%S')}_{nombre}.png"
+        try:
+            self.page.screenshot(path=str(ruta))
+        except PWError:
+            return ""
+        return str(ruta)
+
+    def _locator(self, spec: dict) -> Locator:
+        p: Page = self.page
+        if "role" in spec:
+            return p.get_by_role(spec["role"], name=_rx(spec["name"])) if "name" in spec else p.get_by_role(spec["role"])
+        if "css" in spec:
+            return p.locator(spec["css"])
+        if "text" in spec:
+            return p.get_by_text(_rx(spec["text"]))
+        raise ErrorFlow(f"selector inválido: {spec}")
+
+    def buscar(self, clave: str, espera: float = 15, ultimo: bool = False) -> Locator | None:
+        """Primer elemento visible entre los candidatos de `clave`.
+        ultimo=True devuelve el último visible (útil para menús que se abren encima,
+        que suelen ir al final de la página)."""
+        fin = time.time() + espera
+        while True:
+            for spec in self.sel[clave]:
+                loc = self._locator(spec)
+                try:
+                    total = min(loc.count(), 10)
+                    orden = range(total - 1, -1, -1) if ultimo else range(total)
+                    for i in orden:
+                        el = loc.nth(i)
+                        if el.is_visible():
+                            return el
+                except PWError:
+                    continue
+            if time.time() >= fin:
+                return None
+            time.sleep(0.5)
+
+    def elegir(self, patron: str, espera: float = 6) -> bool:
+        """Hace clic en la opción visible cuyo nombre coincide (en menús, pestañas, radios...)."""
+        rx = _rx(patron)
+        fin = time.time() + espera
+        while True:
+            for rol in ("option", "menuitemradio", "menuitem", "radio", "tab", "button"):
+                loc = self.page.get_by_role(rol, name=rx)
+                try:
+                    for i in range(min(loc.count(), 10)):
+                        el = loc.nth(i)
+                        if el.is_visible():
+                            el.click()
+                            return True
+                except PWError:
+                    continue
+            loc = self.page.get_by_text(rx)
+            try:
+                for i in range(min(loc.count(), 10)):
+                    if loc.nth(i).is_visible():
+                        loc.nth(i).click()
+                        return True
+            except PWError:
+                pass
+            if time.time() >= fin:
+                return False
+            time.sleep(0.4)
+
+    def _texto_pagina(self) -> str:
+        try:
+            return self.page.inner_text("body", timeout=5000)
+        except PWError:
+            return ""
+
+    def _srcs(self) -> list[str]:
+        try:
+            return self.page.evaluate(JS_SRCS)
+        except PWError:
+            return []
+
+    # ---------- pasos ----------
+    def sesion_activa(self) -> bool:
+        self.page.goto(self.cfg["flow"]["url"], wait_until="domcontentloaded", timeout=90_000)
+        fin = time.time() + 60
+        while time.time() < fin:
+            if "accounts.google.com" in self.page.url:
+                return False
+            if self.buscar("nuevo_proyecto", espera=0):
+                return True
+            if self.buscar("sin_sesion", espera=0):
+                return False
+            time.sleep(1)
+        return False
+
+    def nuevo_proyecto(self) -> None:
+        boton = self.buscar("nuevo_proyecto", espera=20)
+        if boton:
+            boton.click()
+        else:
+            self.page.goto(self.cfg["flow"]["url"].rstrip("/") + "/project/new", wait_until="domcontentloaded")
+        if not self.buscar("caja_prompt", espera=60):
+            raise ErrorFlow("No apareció la caja del prompt al crear el proyecto")
+
+    def _paso(self, nombre: str, ok: bool) -> None:
+        if ok:
+            log.info("ajuste ok: %s", nombre)
+            return
+        msg = f"No pude poner: {nombre}"
+        log.warning(msg)
+        self.avisos.append(msg)
+        if self.cfg["flow"]["estricto_ajustes"]:
+            raise ErrorFlow(msg)
+
+    def ajustar(self) -> None:
+        f = self.cfg["flow"]
+        boton = self.buscar("abrir_ajustes", espera=15)
+        self._paso("abrir ajustes", boton is not None)
+        if boton is None:
+            return
+        boton.click()
+        time.sleep(1)
+        self._paso("modo Video", self.elegir(self.sel["opcion_video"]))
+        self._paso(f"formato {f['formato']}", self.elegir(self.sel["opcion_formato"][f["formato"]]))
+        self._paso(
+            f"{f['salidas_por_prompt']} salida por prompt",
+            self.elegir(self.sel["opcion_salidas"].replace("{n}", str(f["salidas_por_prompt"]))),
+        )
+        # modelo: abrir el desplegable y elegir por nombre (espacios y guiones flexibles)
+        patron_modelo = "(?i)" + r"\s*[-–]?\s*".join(re.escape(p) for p in re.split(r"\s*[-–]\s*|\s+", f["modelo"]) if p)
+        if not self.elegir(patron_modelo, espera=2):
+            menu = self.buscar("abrir_modelos", espera=5, ultimo=True)
+            if menu:
+                menu.click()
+                time.sleep(0.8)
+            self._paso(f"modelo {f['modelo']}", self.elegir(patron_modelo))
+        else:
+            self._paso(f"modelo {f['modelo']}", True)
+        self.page.keyboard.press("Escape")
+        time.sleep(0.5)
+
+    def _escribir_prompt(self, texto: str) -> None:
+        caja = self.buscar("caja_prompt", espera=30)
+        if not caja:
+            raise ErrorFlow("No encontré la caja del prompt")
+        caja.click()
+        tag = caja.evaluate("e => e.tagName.toLowerCase()")
+        if tag in ("textarea", "input"):
+            caja.fill(texto)
+        else:
+            self.page.keyboard.press("Control+A")
+            self.page.keyboard.press("Delete")
+            self.page.keyboard.insert_text(texto)
+
+    def generar(self, prompt: str, destino: str) -> str:
+        """Genera un clip y lo guarda en `destino`. Devuelve la ruta."""
+        antes = set(self._srcs())
+        rx_cred, rx_fallo = _rx(self.sel["texto_sin_creditos"]), _rx(self.sel["texto_fallo"])
+
+        self._escribir_prompt(prompt)
+        self.page.evaluate(JS_VIGIA)  # desde aquí anota cada aviso nuevo
+        boton = self.buscar("boton_generar", espera=10)
+        if boton and boton.is_enabled():
+            boton.click()
+        else:
+            self.page.keyboard.press("Enter")
+
+        fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
+        while time.time() < fin:
+            time.sleep(1)
+            nuevos = [s for s in self._srcs() if s not in antes]
+            if nuevos:
+                time.sleep(2)  # que termine de asentarse el elemento
+                return self.descargar(nuevos[0], destino)
+            try:
+                entradas = self.page.evaluate("() => window.__fbLog || []")
+            except PWError:
+                entradas = []
+            # Flow repite el prompt en la tarjeta del clip: lo quitamos para que una palabra
+            # del guion (p. ej. "failed") no se confunda con un aviso de error
+            aparecido = "\n".join(e.replace(prompt, "") for e in entradas if prompt[:60] not in e)
+            if rx_cred.search(aparecido):
+                raise SinCreditos("Flow dice que no quedan créditos")
+            if rx_fallo.search(aparecido):
+                raise FalloGeneracion("Flow marcó la generación como fallida")
+        raise FalloGeneracion("Se acabó el tiempo de espera del clip")
+
+    def descargar(self, src: str, destino: str) -> str:
+        Path(destino).parent.mkdir(parents=True, exist_ok=True)
+        datos = b""
+        try:
+            if src.startswith("blob:") or src.startswith("data:"):
+                datos = base64.b64decode(self.page.evaluate(JS_BLOB, src))
+            else:
+                r = self.ctx.request.get(src, timeout=120_000)
+                if r.ok:
+                    datos = r.body()
+        except PWError as e:
+            log.warning("Descarga directa falló: %s", e)
+        if not _es_mp4(datos):
+            datos = self._descargar_con_boton()
+        if not _es_mp4(datos):
+            raise FalloGeneracion("El clip se generó pero no pude descargarlo")
+        Path(destino).write_bytes(datos)
+        return destino
+
+    def _descargar_con_boton(self) -> bytes:
+        try:
+            self.page.locator("video").last.hover()
+            boton = self.buscar("descargar", espera=5)
+            if not boton:
+                return b""
+            with self.page.expect_download(timeout=120_000) as d:
+                boton.click()
+                time.sleep(1)
+                self.elegir(self.sel["calidad_descarga"], espera=3)
+            return Path(d.value.path()).read_bytes()
+        except PWError as e:
+            log.warning("Descarga con botón falló: %s", e)
+            return b""
+
+    def inventario(self, ruta: str) -> str:
+        datos = {"url": self.page.url, "elementos": self.page.evaluate(JS_INVENTARIO)}
+        Path(ruta).write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+        return ruta

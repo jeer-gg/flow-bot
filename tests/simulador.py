@@ -1,0 +1,209 @@
+"""Simulador local de Google Flow, de la API de Gemini y de la API de Telegram.
+
+Sirve para probar el bot completo sin gastar créditos ni tocar cuentas reales.
+OJO: imita el comportamiento de Flow (sesión, ajustes, créditos, fallos, descargas),
+pero NO es una copia exacta de su diseño; los selectores reales se calibran con `explorar`.
+"""
+from __future__ import annotations
+
+from email.parser import BytesParser
+from email.policy import HTTP
+import json
+import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+COSTOS = {"Veo 3.1 - Lite": 10, "Veo 3.1 - Fast": 20, "Veo 3.1 - Quality": 100}
+
+PAGINA_INICIO_SIN_SESION = """<!doctype html><html><body>
+<h1>Flow</h1><p>Create with Flow</p>
+<a href="/login" role="button">Sign in</a>
+</body></html>"""
+
+PAGINA_APP = r"""<!doctype html><html><head><meta charset="utf-8"><style>
+body{font-family:sans-serif} #panel,#menuModelo,#toast{display:none}
+video{width:120px;height:200px;background:#000;margin:4px}
+</style></head><body>
+<header><span id="creditos"></span> credits</header>
+<main id="inicio"><button id="nuevo">add New project</button></main>
+<section id="proyecto" style="display:none">
+  <div id="galeria"></div>
+  <textarea placeholder="What do you want to create?" id="prompt"></textarea>
+  <button id="ajustes"><span id="nombreModelo">Veo 3.1 - Fast</span></button>
+  <button id="generar" aria-label="Generate">arrow_forward</button>
+</section>
+<div id="toast" role="alert"></div>
+<!-- los menús van al final del body, como en las apps reales -->
+<div id="panel" role="dialog">
+  <div role="tablist"><button role="tab" id="tabImg">Image</button><button role="tab" id="tabVid">Video</button></div>
+  <div><button data-asp="16:9">crop_landscape Landscape</button><button data-asp="9:16">crop_portrait Portrait</button></div>
+  <div role="radiogroup" aria-label="Outputs per prompt">
+    <span role="radio" data-n="1">x1</span><span role="radio" data-n="2">x2</span>
+    <span role="radio" data-n="3">x3</span><span role="radio" data-n="4">x4</span></div>
+  <button id="abreModelo">Veo 3.1 - Fast arrow_drop_down</button>
+</div>
+<div id="menuModelo" role="listbox">
+  <div role="option">Veo 3.1 - Lite</div><div role="option">Veo 3.1 - Fast</div><div role="option">Veo 3.1 - Quality</div>
+</div>
+<script>
+const MODO = __MODO__;
+let st = {modo:'Image', asp:'16:9', n:2, modelo:'Veo 3.1 - Fast'};
+const $ = s => document.querySelector(s);
+async function creditos(){ const r = await fetch('/api/creditos'); $('#creditos').textContent = (await r.json()).creditos; }
+creditos();
+let tt; function toast(t){ const e=$('#toast'); clearTimeout(tt); e.style.display='block'; e.textContent=t;
+  tt = setTimeout(()=>{e.style.display='none'; e.textContent='';}, MODO.toast); }
+$('#nuevo').onclick = () => { $('#inicio').style.display='none'; $('#proyecto').style.display='block'; };
+$('#ajustes').onclick = () => { const p=$('#panel'); p.style.display = p.style.display==='block'?'none':'block'; $('#menuModelo').style.display='none'; };
+$('#tabVid').onclick = () => st.modo='Video';
+$('#tabImg').onclick = () => st.modo='Image';
+document.querySelectorAll('[data-asp]').forEach(b => b.onclick = () => st.asp=b.dataset.asp);
+document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => st.n=+b.dataset.n);
+$('#abreModelo').onclick = () => $('#menuModelo').style.display='block';
+document.querySelectorAll('[role=option]').forEach(o => o.onclick = () => {
+  st.modelo=o.textContent; $('#nombreModelo').textContent=st.modelo;
+  $('#abreModelo').textContent = st.modelo + ' arrow_drop_down'; $('#menuModelo').style.display='none'; });
+document.addEventListener('keydown', e => { if(e.key==='Escape'){ $('#panel').style.display='none'; $('#menuModelo').style.display='none'; }});
+$('#generar').onclick = async () => {
+  const prompt = $('#prompt').value; if(!prompt) return;
+  const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt})});
+  const j = await r.json();
+  setTimeout(async () => {
+    if (j.error === 'credits') { toast("You don't have enough credits"); return; }
+    if (j.error === 'failed') { toast('Generation failed. Please try again.'); return; }
+    for (const url of j.clips) {
+      const v = document.createElement('video'); v.controls = true;
+      if (MODO.blob) { const b = await (await fetch(url)).blob(); v.src = URL.createObjectURL(b); }
+      else v.src = url;
+      const card = document.createElement('div'); card.textContent = prompt;  // Flow repite el prompt
+      card.appendChild(v); $('#galeria').appendChild(card);
+    }
+    creditos();
+  }, MODO.retraso);
+};
+</script></body></html>"""
+
+
+class Estado:
+    def __init__(self, clips: list[str], creditos: int = 50):
+        self.clips = clips          # rutas mp4 que "genera" Flow
+        self.creditos = creditos
+        self.generaciones = []      # lo que pidió el bot (para revisar en los tests)
+        self.siguiente = 0
+        self.modo = {"blob": False, "retraso": 1500, "toast": 2500}  # avisos de 2.5 s
+        self.fallar_prompts_con = "FALLA_SIEMPRE"
+        self.gemini = {"llamadas": [], "respuesta": None, "rotos": set(), "envoltura": False}
+        self.telegram = []          # (metodo, datos, {campo: bytes})
+
+
+def _respuesta_gemini(n: int) -> dict:
+    escenas = []
+    nombres = ["Yefer", "Yuli", "Maikol"]
+    for i in range(n):
+        habla = nombres[i % 3]
+        escenas.append({
+            "personajes": [habla, nombres[(i + 1) % 3]],
+            "habla": habla,
+            "dialogo": f"Escena {i + 1}: ¡Tú me engañaste con la de la guardería!",
+            "accion": f"{habla} points angrily at the other baby in a luxury nursery, close-up shot {i + 1}",
+        })
+    return {"titulo": "El biberón de la discordia", "descripcion": "Drama #babynovela #bebes", "escenas": escenas}
+
+
+def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _enviar(self, codigo, cuerpo, tipo="application/json", extra=None):
+            datos = cuerpo if isinstance(cuerpo, bytes) else (
+                json.dumps(cuerpo).encode() if tipo == "application/json" else cuerpo.encode())
+            self.send_response(codigo)
+            self.send_header("Content-Type", tipo)
+            self.send_header("Content-Length", str(len(datos)))
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(datos)
+
+        def _sesion(self):
+            return "sesion=1" in (self.headers.get("Cookie") or "")
+
+        def do_GET(self):
+            p = self.path.split("?")[0]
+            if p == "/login":
+                return self._enviar(302, b"", "text/plain", {
+                    "Set-Cookie": "sesion=1; Path=/; Max-Age=31536000", "Location": "/fx/tools/flow"})
+            if p.startswith("/fx/tools/flow"):
+                if not self._sesion():
+                    return self._enviar(200, PAGINA_INICIO_SIN_SESION, "text/html")
+                return self._enviar(200, PAGINA_APP.replace("__MODO__", json.dumps(estado.modo)), "text/html")
+            if p == "/api/creditos":
+                return self._enviar(200, {"creditos": estado.creditos})
+            m = re.match(r"/clips/(\d+)\.mp4", p)
+            if m:
+                if not self._sesion():
+                    return self._enviar(403, {"error": "sin sesion"})
+                ruta = estado.clips[int(m.group(1)) % len(estado.clips)]
+                return self._enviar(200, Path(ruta).read_bytes(), "video/mp4")
+            self._enviar(404, {"error": "no existe"})
+
+        def do_POST(self):
+            largo = int(self.headers.get("Content-Length") or 0)
+            if self.path == "/api/generar":
+                j = json.loads(self.rfile.read(largo))
+                estado.generaciones.append(j)
+                costo = COSTOS[j["modelo"]] * j["n"]
+                if estado.fallar_prompts_con in j["prompt"]:
+                    return self._enviar(200, {"error": "failed"})
+                if j["modo"] != "Video" or estado.creditos < costo:
+                    return self._enviar(200, {"error": "credits"})
+                estado.creditos -= costo
+                urls = []
+                for _ in range(j["n"]):
+                    urls.append(f"/clips/{estado.siguiente}.mp4")
+                    estado.siguiente += 1
+                return self._enviar(200, {"clips": urls})
+
+            m = re.match(r"/v1beta/models/([^:]+):generateContent", self.path)
+            if m:
+                cuerpo = json.loads(self.rfile.read(largo))
+                modelo = m.group(1)
+                estado.gemini["llamadas"].append(modelo)
+                if modelo in estado.gemini["rotos"]:
+                    return self._enviar(404, {"error": {"message": "model not found"}})
+                pedido = cuerpo["contents"][0]["parts"][0]["text"]
+                n = int(re.search(r"exactamente (\d+) escenas", pedido).group(1))
+                resp = estado.gemini["respuesta"] or _respuesta_gemini(n)
+                texto = json.dumps(resp, ensure_ascii=False)
+                if estado.gemini["envoltura"]:
+                    texto = "Aquí tienes:\n```json\n" + texto + "\n```"
+                return self._enviar(200, {"candidates": [{"content": {"parts": [{"text": texto}]}}]})
+
+            m = re.match(r"/bot([^/]+)/(\w+)", self.path)
+            if m:
+                tipo = self.headers.get("Content-Type", "")
+                datos, archivos = {}, {}
+                if tipo.startswith("multipart/form-data"):
+                    crudo = self.rfile.read(largo)
+                    msg = BytesParser(policy=HTTP).parsebytes(
+                        f"Content-Type: {tipo}\r\n\r\n".encode() + crudo)
+                    for parte in msg.iter_parts():
+                        nombre = parte.get_param("name", header="content-disposition")
+                        if parte.get_filename():
+                            archivos[nombre] = parte.get_payload(decode=True)
+                        else:
+                            datos[nombre] = parte.get_payload(decode=True).decode()
+                else:
+                    from urllib.parse import parse_qs
+                    datos = {k: v[0] for k, v in parse_qs(self.rfile.read(largo).decode()).items()}
+                if m.group(1) != "TOKEN-PRUEBA":
+                    return self._enviar(401, {"ok": False, "description": "Unauthorized"})
+                estado.telegram.append((m.group(2), datos, archivos))
+                return self._enviar(200, {"ok": True, "result": {"message_id": len(estado.telegram)}})
+            self._enviar(404, {"error": "no existe"})
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv

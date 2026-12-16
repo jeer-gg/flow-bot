@@ -1,0 +1,69 @@
+# Configuración de flow-bot. Copia este archivo como config.yaml y edítalo.
+# Las claves secretas (Telegram, Gemini) van en el archivo .env, no aquí.
+
+# ---------- Créditos de Flow ----------
+creditos:
+  diarios: 50            # créditos gratis que da Flow cada día
+  costo_por_clip: 10     # Veo 3.1 Lite = 10, Veo 3.1 Fast = 20
+  maximo_escenas: 5      # tope de escenas por episodio aunque sobren créditos
+
+# ---------- Flow ----------
+flow:
+  url: "https://labs.google/fx/tools/flow"
+  modelo: "Veo 3.1 - Lite"        # texto tal como aparece en el menú de modelos de Flow
+  formato: "9:16"                 # vertical para Reels
+  salidas_por_prompt: 1           # MUY importante: Flow trae 2 por defecto y gasta el doble
+  espera_maxima_segundos: 600     # cuánto esperar cada clip antes de darlo por fallido
+  reintentos_por_escena: 1
+  # Si true, el bot se detiene cuando no logra poner el modelo / formato / salidas.
+  # Si false, avisa por Telegram con captura y sigue igual.
+  estricto_ajustes: false
+  pausa_entre_clips: [20, 60]     # segundos aleatorios entre clips (parece más humano)
+
+# ---------- Navegador ----------
+navegador:
+  # En el Alcatel (Debian dentro de Termux) Chromium está aquí:
+  ejecutable: "/usr/bin/chromium"
+  perfil: "~/.flowbot/perfil-chromium"   # aquí vive la sesión de Google
+  sin_ventana: false     # false = usa la pantalla virtual VNC (Google confía más)
+  ancho: 1280
+  alto: 900
+
+# ---------- Guion (Gemini, API gratis de Google AI Studio) ----------
+guion:
+  # Se prueban en orden: si uno falla o no existe, pasa al siguiente.
+  modelos: ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+  idioma_dialogos: "español dominicano"
+  estilo_visual: >-
+    Hyper-realistic cinematic 3D animation of cute chubby babies acting in a dramatic
+    Latin American telenovela, soft dramatic lighting, shallow depth of field,
+    vertical 9:16 framing, close and medium shots, expressive faces.
+  # Describe a cada personaje SIEMPRE igual para que Veo los mantenga parecidos.
+  personajes:
+    Yefer: >-
+      a chubby baby boy about 1 year old, light brown skin, short curly black hair,
+      wearing a white oversized t-shirt, a thin gold chain and a red cap turned backwards
+    Yuli: >-
+      a baby girl about 1 year old, tan skin, long dark wavy hair with a pink scrunchie,
+      big gold hoop earrings, wearing a pink crop hoodie and white sneakers
+    Maikol: >-
+      a baby boy about 1 year old, dark skin, short fade haircut, wearing a black
+      tank top, ripped jeans and small sunglasses
+  max_palabras_dialogo: 14   # Veo tiene ~8 s por clip: frases cortas
+
+# ---------- Montaje ----------
+montaje:
+  ancho: 720
+  alto: 1280
+  subtitulos: true
+  musica: ""            # ruta a un .mp3 opcional para poner de fondo
+  volumen_musica: 0.12
+  preset: "ultrafast"   # el Alcatel es lento: no cambiar
+
+# ---------- Telegram ----------
+telegram:
+  enviar_clips_sueltos: false   # true = además del video final manda cada clip
+
+# ---------- Carpetas ----------
+carpetas:
+  salida: "~/.flowbot/episodios"

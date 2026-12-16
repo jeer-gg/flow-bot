@@ -1,0 +1,211 @@
+"""Simulaciones con un navegador real (Chromium + Playwright) contra el Flow simulado,
+y corridas completas del bot de punta a punta."""
+import json
+from pathlib import Path
+
+import pytest
+
+from flowbot import main
+from flowbot.flow import FalloGeneracion, Flow, SinCreditos
+from tests.conftest import iniciar_sesion
+
+
+def _flow(cfg, tmp_path):
+    return Flow(cfg, str(tmp_path / "capturas"))
+
+
+# ---------- control de Flow ----------
+def test_detecta_sesion_cerrada(cfg, tmp_path):
+    with _flow(cfg, tmp_path) as f:
+        assert f.sesion_activa() is False
+
+
+def test_ajustes_y_generacion(cfg, sim, tmp_path):
+    iniciar_sesion(cfg)
+    with _flow(cfg, tmp_path) as f:
+        assert f.sesion_activa() is True
+        f.nuevo_proyecto()
+        f.ajustar()
+        assert f.avisos == []
+        destino = f.generar("prompt de prueba", str(tmp_path / "c1.mp4"))
+        destino2 = f.generar("otro prompt", str(tmp_path / "c2.mp4"))
+    g = sim.generaciones
+    assert len(g) == 2
+    # lo importante: Video, vertical, 1 salida, modelo Lite (10 créditos)
+    assert (g[0]["modo"], g[0]["asp"], g[0]["n"], g[0]["modelo"]) == ("Video", "9:16", 1, "Veo 3.1 - Lite")
+    assert sim.creditos == 30
+    for d in (destino, destino2):
+        datos = Path(d).read_bytes()
+        assert datos[4:8] == b"ftyp" and len(datos) > 10_000
+    # descargó clips distintos (el segundo no repite el primero)
+    assert Path(destino).read_bytes() != Path(destino2).read_bytes()
+
+
+def test_descarga_videos_blob(cfg, sim, tmp_path):
+    sim.modo["blob"] = True
+    iniciar_sesion(cfg)
+    with _flow(cfg, tmp_path) as f:
+        f.sesion_activa()
+        f.nuevo_proyecto()
+        f.ajustar()
+        d = f.generar("blob", str(tmp_path / "b.mp4"))
+    assert Path(d).read_bytes()[4:8] == b"ftyp"
+
+
+def test_fallo_y_sin_creditos(cfg, sim, tmp_path):
+    iniciar_sesion(cfg)
+    sim.creditos = 10
+    with _flow(cfg, tmp_path) as f:
+        f.sesion_activa()
+        f.nuevo_proyecto()
+        f.ajustar()
+        with pytest.raises(FalloGeneracion):
+            f.generar("esto FALLA_SIEMPRE", str(tmp_path / "x.mp4"))
+        # un guion que contiene la palabra "failed" no debe confundirse con un error
+        f.generar("after the failed wedding the baby cries", str(tmp_path / "ok.mp4"))
+        with pytest.raises(SinCreditos):
+            f.generar("ya no hay", str(tmp_path / "no.mp4"))
+
+
+def test_ajuste_imposible_avisa(cfg, sim, tmp_path):
+    """Si Google cambia un nombre (aquí: un modelo que no existe), avisa y sigue."""
+    iniciar_sesion(cfg)
+    cfg["flow"]["modelo"] = "Veo 9 - Turbo"
+    with _flow(cfg, tmp_path) as f:
+        f.sesion_activa()
+        f.nuevo_proyecto()
+        f.ajustar()
+        assert any("Veo 9 - Turbo" in a for a in f.avisos)
+
+
+def test_ajuste_imposible_estricto(cfg, sim, tmp_path):
+    from flowbot.flow import ErrorFlow
+    iniciar_sesion(cfg)
+    cfg["flow"]["modelo"] = "Veo 9 - Turbo"
+    cfg["flow"]["estricto_ajustes"] = True
+    with _flow(cfg, tmp_path) as f:
+        f.sesion_activa()
+        f.nuevo_proyecto()
+        with pytest.raises(ErrorFlow):
+            f.ajustar()
+
+
+# ---------- bot completo ----------
+def _estado(cfg, fecha):
+    return json.loads((Path(cfg["carpetas"]["salida"]) / fecha / "estado.json").read_text())
+
+
+def test_dia_completo(cfg, sim):
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
+    assert len(sim.generaciones) == 5 and sim.creditos == 0
+    videos = [x for x in sim.telegram if x[0] == "sendVideo"]
+    assert len(videos) == 1
+    _, datos, archivos = videos[0]
+    assert datos["caption"].startswith("El biberón de la discordia")
+    assert "Faltaron" not in datos["caption"]
+    assert archivos["video"][4:8] == b"ftyp"
+    # cada prompt lleva la ficha fija del personaje
+    assert all(cfg["guion"]["personajes"]["Yefer"].strip()[:40] in g["prompt"] or
+               cfg["guion"]["personajes"]["Maikol"].strip()[:40] in g["prompt"] for g in sim.generaciones)
+    est = _estado(cfg, "2026-12-20")
+    assert est["enviado"] and len(est["clips"]) == 5
+    hist = json.loads((Path(cfg["carpetas"]["salida"]) / "historial.json").read_text())
+    assert hist == ["El biberón de la discordia"]
+    # correr otra vez el mismo día no gasta nada ni reenvía
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
+    assert len(sim.generaciones) == 5
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
+
+
+def test_dia_sin_sesion_no_gasta(cfg, sim):
+    assert main.correr(cfg, "2026-12-21") == main.SALIDA_SESION
+    assert sim.generaciones == []
+    aviso = sim.telegram[-1]
+    assert aviso[0] == "sendPhoto" and "login.sh" in aviso[1]["caption"]
+    # el guion quedó guardado: mañana no se pierde
+    assert _estado(cfg, "2026-12-21")["episodio"]["titulo"]
+
+
+def test_creditos_alcanzan_para_menos(cfg, sim):
+    iniciar_sesion(cfg)
+    sim.creditos = 20
+    assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
+    cap = [x for x in sim.telegram if x[0] == "sendVideo"][0][1]["caption"]
+    assert "Faltaron las escenas 3, 4, 5: se acabaron los créditos" in cap
+
+
+def test_escena_fallida_se_salta(cfg, sim):
+    iniciar_sesion(cfg)
+    from tests.simulador import _respuesta_gemini
+    r = _respuesta_gemini(5)
+    r["escenas"][1]["accion"] = "FALLA_SIEMPRE scene"
+    sim.gemini["respuesta"] = r
+    assert main.correr(cfg, "2026-12-23") == main.SALIDA_OK
+    # escena 2: intento + 1 reintento = 2 pedidos; total 6
+    assert len(sim.generaciones) == 6
+    cap = [x for x in sim.telegram if x[0] == "sendVideo"][0][1]["caption"]
+    assert "Faltaron las escenas 2)" in cap
+    assert _estado(cfg, "2026-12-23")["fallidas"] == [1]
+
+
+def test_reanuda_sin_repetir(cfg, sim, clips):
+    """Simula que el teléfono se apagó después de 2 clips: al volver solo genera los 3 que faltan."""
+    iniciar_sesion(cfg)
+    from tests.simulador import _respuesta_gemini
+    from flowbot.guion import validar_episodio
+    carpeta = Path(cfg["carpetas"]["salida"]) / "2026-12-24"
+    (carpeta / "clips").mkdir(parents=True)
+    hechos = {}
+    for i in range(2):
+        dst = carpeta / "clips" / f"escena_{i + 1:02d}.mp4"
+        dst.write_bytes(Path(clips[0]).read_bytes())
+        hechos[str(i)] = str(dst)
+    ep = validar_episodio(_respuesta_gemini(5), cfg, 5)
+    (carpeta / "estado.json").write_text(json.dumps(
+        {"episodio": ep, "clips": hechos, "fallidas": [], "enviado": False}))
+    assert main.correr(cfg, "2026-12-24") == main.SALIDA_OK
+    assert len(sim.generaciones) == 3
+    assert sim.gemini["llamadas"] == []  # no pidió otro guion
+    assert _estado(cfg, "2026-12-24")["enviado"]
+
+
+def test_comando_principal_y_candado(cfg, sim, monkeypatch):
+    """Prueba la entrada real `python -m flowbot correr` y que no corran dos a la vez."""
+    import fcntl
+    iniciar_sesion(cfg)
+    salida = Path(cfg["carpetas"]["salida"])
+    salida.mkdir(parents=True, exist_ok=True)
+    with open(salida / ".candado", "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        with pytest.raises(SystemExit) as e:
+            main.principal(["correr", "--config", cfg["_ruta"], "--fecha", "2026-12-25"])
+        assert e.value.code == main.SALIDA_OCUPADO
+    assert main.principal(["correr", "--config", cfg["_ruta"], "--fecha", "2026-12-25"]) == main.SALIDA_OK
+
+
+def test_error_inesperado_avisa(cfg, sim, monkeypatch):
+    iniciar_sesion(cfg)
+
+    def explota(*a, **k):
+        raise RuntimeError("disco lleno")
+    original = main.montar
+    monkeypatch.setattr(main, "montar", explota)
+    assert main.principal(["correr", "--config", cfg["_ruta"], "--fecha", "2026-12-26"]) == main.SALIDA_ERROR
+    assert "disco lleno" in sim.telegram[-1][1]["text"]
+    # los clips quedaron guardados: la próxima corrida solo monta y envía
+    monkeypatch.setattr(main, "montar", original)
+    n = len(sim.generaciones)
+    assert main.principal(["correr", "--config", cfg["_ruta"], "--fecha", "2026-12-26"]) == main.SALIDA_OK
+    assert len(sim.generaciones) == n
+
+
+def test_explorar_y_sesion(cfg, sim):
+    iniciar_sesion(cfg)
+    assert main.explorar(cfg) == main.SALIDA_OK
+    docs = [x for x in sim.telegram if x[0] == "sendDocument"]
+    assert len(docs) == 3
+    inv = json.loads(docs[-1][2]["document"])
+    assert any("Portrait" in (e["texto"] or "") for e in inv["elementos"])
+    assert sim.generaciones == []  # explorar no gasta créditos
+    assert main.sesion(cfg) == main.SALIDA_OK

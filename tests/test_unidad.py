@@ -1,0 +1,156 @@
+"""Pruebas de las piezas sueltas: config, guion, montaje y Telegram."""
+import copy
+import os
+import subprocess
+
+import pytest
+import yaml
+
+from flowbot import config as cfgmod
+from flowbot import guion, montaje
+from flowbot.telegram import Telegram
+
+
+# ---------- config ----------
+def test_escenas_por_dia_por_defecto(cfg):
+    assert cfgmod.escenas_por_dia(cfg) == 5  # 50 créditos / 10 (Lite) = 5
+
+
+@pytest.mark.parametrize("cambios,esperado", [
+    ({"flow": {"salidas_por_prompt": 2}}, 2),       # 2 salidas = 20 por escena
+    ({"creditos": {"costo_por_clip": 20}}, 2),      # Veo Fast
+    ({"creditos": {"maximo_escenas": 3}}, 3),
+    ({"creditos": {"diarios": 1000}}, 5),           # tope de escenas
+])
+def test_escenas_por_dia_variantes(cfg, cambios, esperado):
+    c = copy.deepcopy(cfg)
+    for k, v in cambios.items():
+        c[k].update(v)
+    assert cfgmod.escenas_por_dia(c) == esperado
+
+
+@pytest.mark.parametrize("cambios,texto", [
+    ({"flow": {"formato": "4:3"}}, "formato"),
+    ({"flow": {"salidas_por_prompt": 7}}, "salidas"),
+    ({"creditos": {"diarios": 5}}, "no alcanza"),
+    ({"guion": {"personajes": {}}}, "personajes"),
+    ({"montaje": {"musica": "/no/existe.mp3"}}, "música"),
+])
+def test_config_invalida(tmp_path, cambios, texto):
+    ruta = tmp_path / "c.yaml"
+    ruta.write_text(yaml.safe_dump(cambios))
+    with pytest.raises(cfgmod.ErrorConfig, match=texto):
+        cfgmod.cargar(str(ruta), str(tmp_path / "x.env"))
+
+
+def test_lee_env(tmp_path, monkeypatch):
+    for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GEMINI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    env = tmp_path / ".env"
+    env.write_text('# comentario\nTELEGRAM_BOT_TOKEN="abc:123"\nTELEGRAM_CHAT_ID=55\n')
+    c = cfgmod.cargar(str(tmp_path / "no.yaml"), str(env))
+    assert c["secretos"]["telegram_token"] == "abc:123"
+    assert cfgmod.faltan_secretos(c) == ["GEMINI_API_KEY"]
+
+
+# ---------- guion ----------
+def test_validar_episodio_limpia(cfg):
+    ep = {"titulo": "T", "escenas": [
+        {"personajes": ["Yefer", "Inventado"], "habla": "Yuli",
+         "dialogo": 'uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince "dieciseis"',
+         "accion": "cries"},
+        {"personajes": ["Maikol"], "dialogo": "", "accion": "laughs"},
+    ]}
+    out = guion.validar_episodio(ep, cfg, 2)
+    e1 = out["escenas"][0]
+    assert e1["personajes"] == ["Yefer", "Yuli"]        # quita el inventado, agrega a quien habla
+    assert len(e1["dialogo"].split()) == 14 and e1["dialogo"].endswith("...")
+    assert '"' not in e1["dialogo"]
+    assert out["escenas"][1]["habla"] == "Maikol"
+
+
+@pytest.mark.parametrize("ep", [
+    {"escenas": []},
+    {"titulo": "T", "escenas": [{"personajes": ["Nadie"], "accion": "x"}]},
+    {"titulo": "T", "escenas": [{"personajes": ["Yefer"], "accion": ""}]},
+    {"titulo": "T", "escenas": [{"personajes": ["Yefer"], "accion": "x"}]},  # pide 2, da 1
+])
+def test_validar_episodio_rechaza(cfg, ep):
+    with pytest.raises(guion.ErrorGuion):
+        guion.validar_episodio(ep, cfg, 2)
+
+
+def test_prompt_veo_usa_fichas_fijas(cfg):
+    e = {"personajes": ["Yefer", "Yuli"], "habla": "Yuli", "dialogo": "¡Ese biberón es mío!", "accion": "fight"}
+    p = guion.prompt_veo(e, cfg)
+    assert cfg["guion"]["personajes"]["Yefer"].strip() in p
+    assert cfg["guion"]["personajes"]["Yuli"].strip() in p
+    assert '"¡Ese biberón es mío!"' in p and "No subtitles" in p
+
+
+def test_gemini_salta_modelo_roto_y_lee_markdown(cfg, sim):
+    sim.gemini["rotos"].add("gemini-3.6-flash")
+    sim.gemini["envoltura"] = True
+    ep = guion.escribir_episodio(cfg, 5, ["Historia vieja"], os.environ["FLOWBOT_GEMINI_API"])
+    assert ep["modelo"] == "gemini-3.5-flash"
+    assert len(ep["escenas"]) == 5
+    assert sim.gemini["llamadas"][:2] == ["gemini-3.6-flash", "gemini-3.5-flash"]
+
+
+def test_gemini_todo_falla(cfg, sim):
+    sim.gemini["rotos"].update(cfg["guion"]["modelos"])
+    with pytest.raises(guion.ErrorGuion, match="Ningún modelo"):
+        guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+
+
+# ---------- montaje ----------
+def test_montaje_normaliza_todo(cfg, clips, tmp_path):
+    final = montaje.montar([(clips[0], "¡Tú me engañaste con la vecina del piso dos!"),
+                            (clips[1], "Horizontal"), (clips[2], "Sin audio {raro}")],
+                           str(tmp_path / "final.mp4"), cfg)
+    i = montaje.info(final)
+    assert (i["ancho"], i["alto"]) == (720, 1280)
+    assert i["audio"]
+    assert 23.0 <= i["duracion"] <= 25.5
+
+
+def test_montaje_con_musica(cfg, clips, tmp_path):
+    musica = tmp_path / "m.mp3"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=3",
+                    str(musica)], check=True)
+    cfg["montaje"]["musica"] = str(musica)
+    final = montaje.montar([(clips[0], "hola"), (clips[2], "")], str(tmp_path / "f.mp4"), cfg)
+    i = montaje.info(final)
+    assert i["audio"] and 15.0 <= i["duracion"] <= 17.0
+
+
+def test_subtitulo_se_ve(cfg, clips, tmp_path):
+    """Compara un fotograma con y sin subtítulo: tienen que ser distintos."""
+    cfg["montaje"]["subtitulos"] = True
+    montaje.preparar_clip(clips[0], str(tmp_path / "con.mp4"), "TEXTO GRANDE DE PRUEBA", cfg)
+    cfg["montaje"]["subtitulos"] = False
+    montaje.preparar_clip(clips[0], str(tmp_path / "sin.mp4"), "TEXTO GRANDE DE PRUEBA", cfg)
+
+    def cuadro(r):
+        return subprocess.run(["ffmpeg", "-v", "error", "-ss", "3", "-i", r, "-frames:v", "1",
+                               "-vf", "crop=720:300:0:850", "-f", "rawvideo", "-"], capture_output=True).stdout
+    assert cuadro(str(tmp_path / "con.mp4")) != cuadro(str(tmp_path / "sin.mp4"))
+
+
+# ---------- telegram ----------
+def test_telegram_video_y_mensaje(sim, clips):
+    tg = Telegram("TOKEN-PRUEBA", "777", sim.url)
+    tg.mensaje("hola")
+    tg.video(clips[0], "titulo")
+    metodos = [m for m, _, _ in sim.telegram]
+    assert metodos == ["sendMessage", "sendVideo"]
+    _, datos, archivos = sim.telegram[1]
+    assert datos["caption"] == "titulo" and datos["chat_id"] == "777"
+    assert archivos["video"][4:8] == b"ftyp"
+
+
+def test_telegram_token_malo(sim):
+    tg = Telegram("TOKEN-MALO", "777", sim.url)
+    with pytest.raises(RuntimeError, match="Unauthorized"):
+        tg.mensaje("x")
+    tg.avisar("esto no debe lanzar")  # los avisos nunca tumban el bot

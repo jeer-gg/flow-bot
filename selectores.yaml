@@ -1,0 +1,56 @@
+# Cómo encuentra el bot cada cosa en la página de Flow.
+# Google cambia el diseño de Flow de vez en cuando. Si algo deja de funcionar,
+# corre `python -m flowbot explorar`, mira el reporte que llega a Telegram y ajusta aquí.
+#
+# Cada elemento tiene una lista de candidatos; se usa el primero que aparezca visible.
+#   role + name : botón/caja por su rol accesible y su nombre (regex, (?i) = sin mayúsculas)
+#   css         : selector CSS
+#   text        : texto visible (regex)
+
+nuevo_proyecto:
+  - {role: button, name: "(?i)new project|nuevo proyecto"}
+  - {role: link, name: "(?i)new project|nuevo proyecto"}
+  - {css: "a[href*='/project/new']"}
+
+# Aparece cuando NO hay sesión iniciada
+sin_sesion:
+  - {role: button, name: "(?i)^\\s*(sign in|iniciar sesi[oó]n|acceder)\\s*$"}
+  - {role: link, name: "(?i)^\\s*(sign in|iniciar sesi[oó]n|acceder)\\s*$"}
+  - {css: "input[type='email']"}
+
+caja_prompt:
+  - {css: "textarea:visible"}
+  - {role: textbox}
+  - {css: "[contenteditable='true']"}
+
+boton_generar:
+  - {role: button, name: "(?i)^\\s*(arrow_forward\\s*)?(generate|generar|create|crear|send|enviar)\\s*$"}
+  - {css: "button[aria-label*='enerat']"}
+  - {role: button, name: "(?i)^\\s*arrow_forward\\s*$"}
+
+# Botón que abre los ajustes de generación (suele mostrar el nombre del modelo)
+abrir_ajustes:
+  - {role: button, name: "(?i)veo|omni|nano banana|settings|ajustes|tune"}
+  - {css: "button[aria-label*='ettings']"}
+
+# Opciones dentro de los ajustes (regex del nombre visible)
+opcion_video: "(?i)^\\s*(videocam\\s*)?v[ií]deo\\s*$"
+opcion_formato:
+  "9:16": "(?i)9\\s*:\\s*16|portrait|vertical"
+  "16:9": "(?i)16\\s*:\\s*9|landscape|horizontal"
+  "1:1": "(?i)1\\s*:\\s*1|square|cuadrado"
+# {n} se reemplaza por salidas_por_prompt
+opcion_salidas: "(?i)^\\s*(x\\s*)?{n}\\s*(outputs?|salidas?)?\\s*$"
+# menú desplegable del modelo de video
+abrir_modelos:
+  - {role: button, name: "(?i)veo|omni"}
+  - {role: combobox, name: "(?i)model|modelo"}
+
+descargar:
+  - {role: button, name: "(?i)download|descargar"}
+  - {css: "button[aria-label*='ownload']"}
+calidad_descarga: "(?i)original|720p"
+
+# Textos que indican problemas
+texto_sin_creditos: "(?i)enough credits|out of credits|insufficient credits|no credits left|cr[eé]ditos (insuficientes|suficientes)|sin cr[eé]ditos|te quedaste sin cr[eé]ditos"
+texto_fallo: "(?i)generation failed|failed to generate|couldn.t generate|no se pudo generar|fall[oó] la generaci[oó]n|might violate|policy|pol[ií]ticas|something went wrong|algo sali[oó] mal"
