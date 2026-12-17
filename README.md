@@ -23,7 +23,36 @@ desde un Android secundario, y te la manda a **Telegram**.
 - **Si se acaban los créditos**, monta con lo que haya.
 - **Los personajes** (Yefer, Yuli, Maikol) se describen siempre igual en cada prompt, desde `config.yaml`.
 
-## Instalación en el Alcatel (una sola vez)
+## Instalación en Oracle Cloud (recomendada, todo desde el iPhone)
+
+1. **Telegram:** crea un bot con @BotFather y guarda el token. Escríbele cualquier cosa al bot,
+   abre `https://api.telegram.org/bot<TOKEN>/getUpdates` y copia el número de `"chat":{"id":...}`.
+2. **Gemini:** saca una clave gratis en aistudio.google.com → Get API key.
+3. **Oracle:** crea la cuenta en cloud.oracle.com (plan Always Free). Luego:
+   Compute → Instances → **Create instance**
+   - Image: **Canonical Ubuntu 24.04**
+   - Shape: **Ampere VM.Standard.A1.Flex**, 2 OCPU y 12 GB de RAM (entra en lo gratis)
+   - Networking: deja lo que viene (IP pública incluida)
+   - SSH keys: "Save private key" (no la vas a usar, pero guárdala)
+   - **Show advanced options → Management → Initialization script → Paste cloud-init script:**
+     pega `scripts/oracle/instalar-oracle.sh` con tus 3 claves puestas arriba.
+4. Dale a **Create** y espera unos 15 minutos. Te llega a Telegram "flow-bot instalado en Oracle".
+5. En Telegram manda **/login**: te llega un enlace y una contraseña. Ábrelo en Safari, entra con la
+   **cuenta secundaria** de Google y manda **/listo**.
+6. Manda **/explorar** (no gasta créditos) y pásale a Claude lo que llegue si algo no encaja.
+7. Manda **/correr** para la primera prueba. Después corre solo todos los días.
+
+Comandos de Telegram: `/estado` `/correr` `/login` `/listo` `/explorar` `/ayuda`.
+El bot solo obedece a tu chat. El navegador remoto se cierra solo a los 20 minutos y el enlace deja de existir.
+
+**Para que Oracle no apague el servidor:** Oracle puede recuperar servidores gratis que pasan días
+casi sin uso. Si pasa, o para evitarlo desde el principio, sube la cuenta a "Pay As You Go":
+sigue sin cobrar mientras no te pases de lo gratis.
+
+**Actualizaciones:** antes de cada corrida el servidor baja los cambios del repositorio, así que
+los ajustes que se hagan en GitHub llegan solos.
+
+## Instalación en el Alcatel (alternativa)
 
 1. Instala desde **F-Droid** (no Play Store): **Termux**, **Termux:Boot** y **AVNC**.
    Abre Termux:Boot una vez para que quede activo.

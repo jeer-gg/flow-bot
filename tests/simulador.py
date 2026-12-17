@@ -95,6 +95,7 @@ class Estado:
         self.fallar_prompts_con = "FALLA_SIEMPRE"
         self.gemini = {"llamadas": [], "respuesta": None, "rotos": set(), "envoltura": False}
         self.telegram = []          # (metodo, datos, {campo: bytes})
+        self.updates = []           # mensajes que "escribe" el usuario al bot
 
 
 def _respuesta_gemini(n: int) -> dict:
@@ -200,6 +201,9 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                     datos = {k: v[0] for k, v in parse_qs(self.rfile.read(largo).decode()).items()}
                 if m.group(1) != "TOKEN-PRUEBA":
                     return self._enviar(401, {"ok": False, "description": "Unauthorized"})
+                if m.group(2) == "getUpdates":
+                    off = int(datos.get("offset") or 0)
+                    return self._enviar(200, {"ok": True, "result": [u for u in estado.updates if u["update_id"] >= off]})
                 estado.telegram.append((m.group(2), datos, archivos))
                 return self._enviar(200, {"ok": True, "result": {"message_id": len(estado.telegram)}})
             self._enviar(404, {"error": "no existe"})

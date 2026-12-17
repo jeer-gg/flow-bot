@@ -113,7 +113,7 @@ class LoginRemoto:
         os.chmod(tmp / "passwd", 0o600)
         for f in ("/tmp/.X2-lock", "/tmp/.X11-unix/X2"):
             Path(f).unlink(missing_ok=True)
-        self._lanzar(["Xvnc", ":2", "-geometry", "1280x900", "-depth", "24", "-localhost", "yes",
+        self._lanzar(["Xvnc", ":2", "-geometry", "600x1040", "-depth", "24", "-localhost", "yes",
                       "-rfbport", "5902", "-SecurityTypes", "VncAuth", "-PasswordFile", str(tmp / "passwd")],
                      str(tmp / "xvnc.log"))
         for _ in range(40):
@@ -128,7 +128,7 @@ class LoginRemoto:
         Path(nav["perfil"], "SingletonLock").unlink(missing_ok=True)
         self._lanzar([exe, "--no-sandbox", "--password-store=basic", "--no-first-run",
                       "--no-default-browser-check", "--disable-dev-shm-usage",
-                      f"--user-data-dir={nav['perfil']}", "--window-size=1280,900",
+                      f"--user-data-dir={nav['perfil']}", "--window-size=600,1040",
                       "--window-position=0,0", "--lang=es-419", self.cfg["flow"]["url"]],
                      str(tmp / "chromium.log"), env)
         tunel_log = tmp / "cloudflared.log"
@@ -217,10 +217,11 @@ class Control:
         return comandos
 
     # ---------- acciones ----------
+    @property
+    def trabajando(self) -> bool:
+        return bool(self.trabajo and self.trabajo.is_alive())
+
     def _en_segundo_plano(self, nombre: str, script: str, al_terminar) -> None:
-        if self.trabajo and self.trabajo.is_alive():
-            self.responder("Ya estoy haciendo otra cosa, espera a que termine.")
-            return
 
         def tarea():
             p = subprocess.run(["bash", str(self.scripts / script)], capture_output=True, text=True)
@@ -230,6 +231,9 @@ class Control:
         self.trabajo.start()
 
     def manejar(self, cmd: str) -> None:
+        if cmd in ("/correr", "/explorar", "/listo", "/login") and self.trabajando:
+            self.responder(f"Ya estoy haciendo otra cosa ({self.trabajo.name}), espera a que termine.")
+            return
         if cmd in ("/start", "/ayuda", "/help"):
             self.responder(AYUDA)
         elif cmd == "/estado":
