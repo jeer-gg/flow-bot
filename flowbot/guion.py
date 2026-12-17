@@ -1,8 +1,17 @@
-"""Escribe el episodio del día con la API gratis de Gemini y arma los prompts para Veo."""
+"""Escribe el episodio del día con la API gratis de Gemini y arma los prompts para Veo.
+
+La fórmula de las novelas virales:
+  1. GANCHO: se empieza en el momento más fuerte, sin presentar a nadie, con una incógnita.
+  2. Bucle abierto: cada escena responde algo pequeño y abre una pregunta más grande.
+  3. GIRO: una revelación que cambia lo que el público creía.
+  4. CLIFFHANGER: la verdad está a punto de salir... y se corta. Continúa en la parte siguiente.
+  5. Historias por partes: cada parte retoma el suspenso anterior y deja uno nuevo.
+"""
 from __future__ import annotations
 
 import json
 import logging
+import random
 import re
 
 import requests
@@ -15,33 +24,120 @@ class ErrorGuion(Exception):
     pass
 
 
-def _instrucciones(cfg: dict, n: int, historial: list[str]) -> str:
+# ---------- estructura ----------
+ROLES = {
+    "gancho": "GANCHO: arranca en el momento MÁS fuerte de la historia, a mitad de la acción, sin presentar "
+              "a nadie ni dar contexto. Una frase-bomba o pregunta que abre la incógnita principal. "
+              "El público tiene que pensar '¿qué pasó aquí?' en el primer segundo.",
+    "pista": "PISTA: responde la incógnita solo A MEDIAS y abre una pregunta nueva. Alguien sospecha de alguien.",
+    "escalada": "ESCALADA: alguien miente o esconde algo; sube lo que está en juego. Reacción exagerada.",
+    "giro": "GIRO: una revelación que cambia lo que el público creía. Nadie se lo esperaba.",
+    "cliffhanger": "CLIFFHANGER: alguien está a punto de revelar la gran verdad y SE CORTA a mitad de la frase "
+                   "(el diálogo termina en '...'), o aparece alguien inesperado. NUNCA se resuelve.",
+    "final": "FINAL: se revela por fin la gran verdad con un giro sorprendente y gracioso; cierra la historia "
+             "pero con una última mirada o frase que deje una semilla de algo nuevo.",
+}
+
+CAMARA = {
+    "gancho": "Open mid-action on an extreme dramatic close-up of a shocked face, fast push-in, intense telenovela mood.",
+    "pista": "Medium shot with suspicious side glances between the babies, quick cut to a reaction close-up.",
+    "escalada": "Tense handheld feel, quick reaction close-ups, a dramatic gasp.",
+    "giro": "Sudden dramatic zoom-in on a stunned face, jaw drop, telenovela-style reveal.",
+    "cliffhanger": "Slow dramatic push-in; the baby starts to reveal the secret and freezes mid-sentence, "
+                   "everyone gasps, the shot ends abruptly on the frozen shocked faces.",
+    "final": "Big dramatic reveal, everyone reacts in exaggerated shock, then one last mischievous look to camera.",
+}
+
+
+def estructura(n: int, final: bool = False) -> list[str]:
+    """Rol de cada escena según cuántas escenas alcanzan los créditos."""
+    cierre = "final" if final else "cliffhanger"
+    base = {1: ["gancho"], 2: ["gancho", cierre], 3: ["gancho", "giro", cierre],
+            4: ["gancho", "escalada", "giro", cierre], 5: ["gancho", "pista", "escalada", "giro", cierre]}
+    if n in base:
+        return base[n]
+    return ["gancho", "pista"] + ["escalada"] * (n - 4) + ["giro", cierre]
+
+
+# ---------- historias por partes ----------
+def _como_dict(h) -> dict:
+    return h if isinstance(h, dict) else {"titulo": str(h)}
+
+
+def siguiente_parte(cfg: dict, historial: list) -> dict:
+    """Decide si hoy continúa la historia de ayer o empieza una nueva."""
+    g = cfg["guion"]
+    hist = [_como_dict(h) for h in historial]
+    ultimo = hist[-1] if hist else {}
+    total = max(1, int(g.get("partes_por_historia", 3)))
+    if g.get("serial", True) and ultimo.get("historia") and ultimo.get("parte", total) < total:
+        parte = ultimo["parte"] + 1
+        return {"historia": ultimo["historia"], "parte": parte, "total": total, "final": parte == total,
+                "tropo": ultimo.get("tropo", ""), "resumen": ultimo.get("resumen", ""),
+                "cliffhanger": ultimo.get("cliffhanger", ""), "nueva": False}
+    tropos = list(g.get("tropos") or [])
+    usados = [h.get("tropo") for h in hist[-max(1, len(tropos) - 1):]]
+    libres = [t for t in tropos if t not in usados] or tropos
+    return {"historia": "", "parte": 1, "total": total if g.get("serial", True) else 1,
+            "final": not g.get("serial", True) or total == 1,
+            "tropo": random.choice(libres) if libres else "", "resumen": "", "cliffhanger": "", "nueva": True}
+
+
+def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
     g = cfg["guion"]
     nombres = ", ".join(g["personajes"].keys())
-    previos = "\n".join(f"- {t}" for t in historial[-20:]) or "(ninguno todavía)"
-    return f"""Eres guionista de "babynovelas": mini telenovelas virales donde bebés actúan dramas
-exagerados (celos, traiciones, chismes, herencias, embarazos falsos de muñecas, etc.) en tono de comedia.
+    roles = estructura(n, plan["final"])
+    pasos = "\n".join(f"  Escena {i + 1} ({r}): {ROLES[r]}" for i, r in enumerate(roles))
+    previas = "\n".join(f"- {h.get('historia') or h.get('titulo')}" for h in
+                        [_como_dict(x) for x in historial[-30:]]) or "(ninguna todavía)"
+    if plan["nueva"]:
+        contexto = (f"Empieza una HISTORIA NUEVA de {plan['total']} partes. Esta es la PARTE 1.\n"
+                    f"Tropo principal de telenovela: {plan['tropo'] or 'el que más enganche'}.\n"
+                    f"No repitas estas historias ya hechas:\n{previas}")
+    else:
+        contexto = (f"Esta es la PARTE {plan['parte']} de {plan['total']} de la historia \"{plan['historia']}\".\n"
+                    f"Lo que pasó antes: {plan['resumen']}\n"
+                    f"Quedó en suspenso: {plan['cliffhanger']}\n"
+                    "La escena 1 retoma ESE suspenso en el primer segundo (respóndelo a medias o con un giro), "
+                    "y enseguida abre una incógnita nueva y más grande.")
+        if plan["final"]:
+            contexto += "\nEs la ÚLTIMA parte: la gran incógnita se resuelve en la última escena."
+    return f"""Eres el guionista de una cuenta viral de "babynovelas": mini telenovelas donde bebés actúan
+dramas de telenovela exagerados. El humor sale de que son bebés tomándose todo con dramatismo total.
 
-Escribe UN episodio nuevo de exactamente {n} escenas. Cada escena dura 8 segundos.
-Personajes disponibles (usa solo estos nombres, exactos): {nombres}.
-Los diálogos van en {g['idioma_dialogos']}, cortos y con gancho, máximo {g['max_palabras_dialogo']} palabras por escena,
-y los dice UN solo personaje por escena.
-La escena 1 debe enganchar en el primer segundo. La última termina en suspenso o en un giro.
-Nada sexual, violento ni de lenguaje vulgar: son bebés.
+{contexto}
 
-No repitas estas historias ya hechas:
-{previos}
+FÓRMULA (es lo que hace que la gente vea hasta el final y pida la parte 2):
+- Bucle abierto: en TODO momento el público tiene al menos una pregunta sin responder.
+  Cada escena responde algo pequeño y abre algo más grande.
+- Nada de presentaciones ni contexto al principio: se entiende sobre la marcha.
+- Cada escena termina en tensión: una mirada, un grito, un "¿quéee?".
+- Frases cortas de telenovela, fáciles de recordar y de repetir en comentarios.
+- Tropos clásicos llevados al mundo bebé (biberones, chupetes, guardería, pañales, juguetes, la abuela).
+
+Escribe exactamente {n} escenas de 8 segundos, con esta estructura:
+{pasos}
+
+Personajes (usa solo estos nombres, exactos): {nombres}.
+Diálogos en {g['idioma_dialogos']}, máximo {g['max_palabras_dialogo']} palabras por escena, UN solo personaje habla por escena.
+Nada sexual, violento ni vulgar: son bebés.
 
 Responde SOLO con JSON con esta forma:
 {{
-  "titulo": "título corto del episodio",
-  "descripcion": "texto para publicar con 2-3 hashtags",
+  "historia": "nombre de la historia (el mismo en todas sus partes)",
+  "titulo": "título de esta parte, con gancho",
+  "gancho_pantalla": "3 a 6 palabras en MAYÚSCULAS que plantean la incógnita sin resolverla, ej. ¿QUIÉN ES EL PAPÁ?",
+  "pregunta_comentarios": "pregunta para que la gente comente su teoría",
+  "descripcion": "texto corto para publicar con 2-3 hashtags",
+  "resumen": "2 frases de lo que pasó en esta parte",
+  "cliffhanger": "qué quedó sin resolver al final",
   "escenas": [
     {{
+      "rol": "{roles[0]}",
       "personajes": ["Nombre1", "Nombre2"],
       "habla": "Nombre1",
       "dialogo": "lo que dice",
-      "accion": "in English: what happens, setting, camera shot, emotions (1-2 sentences)"
+      "accion": "in English: what happens, setting, emotions (1-2 sentences)"
     }}
   ]
 }}"""
@@ -58,13 +154,26 @@ def _extraer_json(texto: str) -> dict:
     return json.loads(texto[ini : fin + 1])
 
 
-def validar_episodio(ep: dict, cfg: dict, n: int) -> dict:
+def _gancho(texto: str, respaldo: str) -> str:
+    t = re.sub(r"\s+", " ", str(texto or "")).strip().strip('"')
+    if not t:
+        t = respaldo
+    palabras = t.split()
+    if len(palabras) > 7:
+        t = " ".join(palabras[:6]) + "..."
+    return t.upper()
+
+
+def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> dict:
     personajes = cfg["guion"]["personajes"]
+    plan = plan or {"historia": "", "parte": 1, "total": 1, "final": True, "tropo": "", "nueva": True}
     if not isinstance(ep, dict) or not ep.get("titulo") or not isinstance(ep.get("escenas"), list):
         raise ErrorGuion("Falta título o escenas")
     escenas = ep["escenas"][:n]
     if len(escenas) < n:
         raise ErrorGuion(f"Gemini dio {len(escenas)} escenas y se pidieron {n}")
+    roles = estructura(n, plan["final"])
+    maxp = cfg["guion"]["max_palabras_dialogo"]
     limpias = []
     for i, e in enumerate(escenas, 1):
         nombres = [p for p in (e.get("personajes") or []) if p in personajes]
@@ -78,38 +187,70 @@ def validar_episodio(ep: dict, cfg: dict, n: int) -> dict:
             raise ErrorGuion(f"Escena {i} sin acción")
         dialogo = re.sub(r"\s+", " ", str(e.get("dialogo") or "")).strip().replace('"', "'")
         palabras = dialogo.split()
-        maxp = cfg["guion"]["max_palabras_dialogo"]
         if len(palabras) > maxp:
             dialogo = " ".join(palabras[:maxp]).rstrip(",;") + "..."
-        limpias.append({"personajes": nombres, "habla": habla or nombres[0], "dialogo": dialogo, "accion": accion})
+        rol = roles[i - 1]  # el rol lo fija la estructura, no Gemini
+        if rol == "cliffhanger" and dialogo and not dialogo.endswith("..."):
+            # se corta ANTES de revelar: quita la última palabra (suele ser el nombre o la respuesta)
+            pal = dialogo.rstrip(".!?¡¿ ").split()
+            dialogo = " ".join(pal[:-1] if len(pal) > 2 else pal) + "..."
+        limpias.append({"rol": rol, "personajes": nombres, "habla": habla or nombres[0],
+                        "dialogo": dialogo, "accion": accion})
+    titulo = str(ep["titulo"]).strip()[:120]
     return {
-        "titulo": str(ep["titulo"]).strip()[:120],
-        "descripcion": str(ep.get("descripcion") or ep["titulo"]).strip()[:900],
+        "historia": (plan["historia"] or str(ep.get("historia") or titulo)).strip()[:120],
+        "parte": plan["parte"],
+        "total": plan["total"],
+        "final": plan["final"],
+        "tropo": plan.get("tropo", ""),
+        "titulo": titulo,
+        "gancho_pantalla": _gancho(ep.get("gancho_pantalla"), titulo),
+        "pregunta_comentarios": str(ep.get("pregunta_comentarios") or "").strip()[:200],
+        "descripcion": str(ep.get("descripcion") or titulo).strip()[:700],
+        "resumen": str(ep.get("resumen") or "").strip()[:500],
+        "cliffhanger": "" if plan["final"] else str(ep.get("cliffhanger") or limpias[-1]["dialogo"]).strip()[:300],
         "escenas": limpias,
     }
 
 
 def prompt_veo(escena: dict, cfg: dict) -> str:
-    """Prompt final para Veo: las descripciones de los personajes las ponemos nosotros
-    (no Gemini) para que sean idénticas en todas las escenas."""
+    """Prompt final para Veo: las fichas de los personajes las ponemos nosotros (no Gemini)
+    para que sean idénticas en todas las escenas, y la cámara sale del rol de la escena."""
     g = cfg["guion"]
     fichas = "; ".join(f"{n} is {g['personajes'][n].strip()}" for n in escena["personajes"])
     partes = [g["estilo_visual"].strip(), f"Characters: {fichas}.", f"Scene: {escena['accion']}"]
+    camara = CAMARA.get(escena.get("rol", ""))
+    if camara:
+        partes.append(f"Camera: {camara}")
     if escena["dialogo"]:
+        corte = " The line is cut off mid-sentence." if escena["dialogo"].endswith("...") else ""
         partes.append(
-            f'{escena["habla"]} says in Spanish ({g["idioma_dialogos"]}), lip-synced, clear baby-like voice: '
-            f'"{escena["dialogo"]}"'
+            f'{escena["habla"]} says in Spanish ({g["idioma_dialogos"]}), lip-synced, clear baby-like voice, '
+            f'dramatic telenovela delivery: "{escena["dialogo"]}"{corte}'
         )
     partes.append("No subtitles, no text on screen.")
     return " ".join(partes)
 
 
-def escribir_episodio(cfg: dict, n: int, historial: list[str], api_base: str | None = None) -> dict:
+def texto_publicacion(ep: dict) -> str:
+    parte = f" | Parte {ep['parte']}" if ep.get("total", 1) > 1 else ""
+    lineas = [f"{ep['titulo']}{parte}"]
+    if ep.get("pregunta_comentarios"):
+        lineas.append(ep["pregunta_comentarios"])
+    lineas.append(ep["descripcion"])
+    if ep.get("total", 1) > 1 and not ep.get("final"):
+        lineas.append(f"Parte {ep['parte'] + 1} mañana.")
+    return "\n\n".join(lineas)
+
+
+def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None = None,
+                      plan: dict | None = None) -> dict:
     clave = cfg["secretos"]["gemini_key"]
     if not clave:
         raise ErrorGuion("Falta GEMINI_API_KEY en .env")
+    plan = plan or siguiente_parte(cfg, historial)
     cuerpo = {
-        "contents": [{"role": "user", "parts": [{"text": _instrucciones(cfg, n, historial)}]}],
+        "contents": [{"role": "user", "parts": [{"text": _instrucciones(cfg, n, historial, plan)}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
     }
     errores = []
@@ -123,10 +264,8 @@ def escribir_episodio(cfg: dict, n: int, historial: list[str], api_base: str | N
                     break  # modelo no existe o petición rechazada: pasar al siguiente
                 r.raise_for_status()
                 datos = r.json()
-                texto = "".join(
-                    p.get("text", "") for p in datos["candidates"][0]["content"]["parts"]
-                )
-                ep = validar_episodio(_extraer_json(texto), cfg, n)
+                texto = "".join(p.get("text", "") for p in datos["candidates"][0]["content"]["parts"])
+                ep = validar_episodio(_extraer_json(texto), cfg, n, plan)
                 ep["modelo"] = modelo
                 return ep
             except (requests.RequestException, KeyError, IndexError, ValueError, ErrorGuion) as e:

@@ -15,7 +15,7 @@ import traceback
 from pathlib import Path
 
 from . import config as cfgmod
-from .guion import ErrorGuion, escribir_episodio, prompt_veo
+from .guion import ErrorGuion, escribir_episodio, prompt_veo, siguiente_parte, texto_publicacion
 from .montaje import montar
 from .telegram import Telegram
 
@@ -86,7 +86,8 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
 
     if not estado.get("episodio"):
         try:
-            estado["episodio"] = escribir_episodio(cfg, n, historial, os.environ.get("FLOWBOT_GEMINI_API"))
+            plan = siguiente_parte(cfg, historial)
+            estado["episodio"] = escribir_episodio(cfg, n, historial, os.environ.get("FLOWBOT_GEMINI_API"), plan)
         except ErrorGuion as e:
             tg.avisar(f"flow-bot: no pude escribir el guion de hoy.\n{e}")
             return SALIDA_ERROR
@@ -150,12 +151,17 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         return SALIDA_ERROR
 
     final = str(carpeta / f"{hoy}_babynovela.mp4")
-    montar(clips, final, cfg)
+    if ep.get("total", 1) > 1 and not ep.get("final"):
+        cierre = f"CONTINUARÁ... PARTE {ep.get('parte', 1) + 1}"
+    else:
+        cierre = "FIN"
+    # si faltó la última escena, el cartel final igual va al cierre del video
+    montar(clips, final, cfg, ep.get("gancho_pantalla", ""), cierre)
     faltaron = [str(int(i) + 1) for i in range(len(ep["escenas"])) if str(i) not in estado["clips"]]
     nota = ""
     if faltaron:
         nota = f"\n\n(Faltaron las escenas {', '.join(faltaron)}" + (": se acabaron los créditos)" if sin_creditos else ")")
-    tg.video(final, f"{ep['titulo']}\n\n{ep['descripcion']}{nota}")
+    tg.video(final, texto_publicacion(ep) + nota)
     if cfg["telegram"]["enviar_clips_sueltos"]:
         for ruta, texto in clips:
             tg.video(ruta, texto)
@@ -163,7 +169,11 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     estado["enviado"] = True
     estado["video_final"] = final
     _guardar(ruta_estado, estado)
-    historial.append(ep["titulo"])
+    entrada = {k: ep.get(k) for k in ("historia", "parte", "total", "titulo", "tropo", "resumen", "cliffhanger")}
+    if str(len(ep["escenas"]) - 1) not in estado["clips"] and not ep.get("final"):
+        # el cliffhanger planeado no salió en video: la próxima parte retoma lo último que sí se vio
+        entrada["cliffhanger"] = clips[-1][1] or entrada["cliffhanger"]
+    historial.append(entrada)
     _guardar(ruta_hist, historial[-200:])
     log.info("Listo: %s", final)
     return SALIDA_OK

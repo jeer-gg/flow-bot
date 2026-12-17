@@ -50,12 +50,31 @@ guion:
       a baby boy about 1 year old, dark skin, short fade haircut, wearing a black
       tank top, ripped jeans and small sunglasses
   max_palabras_dialogo: 14   # Veo tiene ~8 s por clip: frases cortas
+  # Historias por partes: cada día sale la parte siguiente y termina en cliffhanger.
+  serial: true
+  partes_por_historia: 3     # la última parte resuelve el misterio y arranca otra historia
+  # Temas de telenovela. Se rotan para no repetir el mismo seguido.
+  tropos:
+    - "infidelidad: alguien vio a su pareja con otro bebé en la guardería"
+    - "¿quién es el papá?: aparece un muñeco bebé y nadie sabe de quién es"
+    - "el gemelo malvado que nadie sabía que existía"
+    - "la herencia de la abuela: un biberón de oro y todos lo quieren"
+    - "la boda interrumpida en la guardería"
+    - "amnesia: un bebé se golpea con un juguete y no recuerda a su pareja"
+    - "la mejor amiga traicionera que roba el chupete y el novio"
+    - "el secreto del pañal: alguien esconde algo en la pañalera"
+    - "la suegra (la abuela) que no acepta la relación"
+    - "intercambiados al nacer: la verdad sale en la fiesta de cumpleaños"
+    - "venganza: el bebé humillado vuelve rico y con lentes oscuros"
+    - "el chisme del barrio que destruye una amistad"
 
 # ---------- Montaje ----------
 montaje:
   ancho: 720
   alto: 1280
   subtitulos: true
+  texto_gancho: true    # la incógnita en grande arriba durante la primera escena
+  texto_final: true     # "CONTINUARÁ..." al final de cada parte (o "FIN")
   musica: ""            # ruta a un .mp3 opcional para poner de fondo
   volumen_musica: 0.12
   preset: "ultrafast"   # el Alcatel es lento: no cambiar

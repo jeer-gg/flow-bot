@@ -52,12 +52,30 @@ def _partir(texto: str, max_chars: int = 26) -> str:
     return r"\N".join(lineas)
 
 
-def _ass(texto: str, duracion: float, ancho: int, alto: int, ruta: Path) -> None:
-    fin = max(0.5, duracion - 0.1)
-    h, m, s = int(fin // 3600), int(fin % 3600 // 60), fin % 60
+def _t(seg: float) -> str:
+    seg = max(0.0, seg)
+    return f"{int(seg // 3600)}:{int(seg % 3600 // 60):02d}:{seg % 60:05.2f}"
+
+
+def _ass(texto: str, duracion: float, ancho: int, alto: int, ruta: Path,
+         arriba: str = "", final: str = "") -> None:
+    """Subtítulo abajo; opcional: incógnita grande arriba y cartel final al centro."""
     tam = round(alto * 0.04)
     # cuántas letras caben por línea (letra en negrita ≈ 0.62 del tamaño)
     max_chars = max(10, int((ancho - 100) / (tam * 0.62)))
+    tam_g = round(alto * 0.05)
+    chars_g = max(8, int((ancho - 80) / (tam_g * 0.66)))
+    tam_f = round(alto * 0.065)
+    fin = max(0.5, duracion - 0.05)
+    eventos = []
+    if texto:
+        eventos.append(f"Dialogue: 0,{_t(0.1)},{_t(fin)},Base,{_partir(_escapar_ass(texto), max_chars)}")
+    if arriba:
+        eventos.append(f"Dialogue: 1,{_t(0)},{_t(fin)},Gancho,{_partir(_escapar_ass(arriba), chars_g)}")
+    if final:
+        eventos.append(f"Dialogue: 2,{_t(max(0, duracion - 1.8))},{_t(fin)},Final,"
+                       r"{\fad(200,0)}" + _escapar_ass(final))
+    borde = max(3, tam // 10)
     ruta.write_text(
         f"""[Script Info]
 ScriptType: v4.00+
@@ -67,18 +85,20 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: Base,DejaVu Sans,{tam},&H00FFFFFF,&H00000000,&H80000000,1,1,{max(3, tam // 10)},2,2,40,40,{round(alto * 0.22)}
+Style: Base,DejaVu Sans,{tam},&H00FFFFFF,&H00000000,&H80000000,1,1,{borde},2,2,40,40,{round(alto * 0.22)}
+Style: Gancho,DejaVu Sans,{tam_g},&H0000E1FF,&H00000000,&HA0000000,1,3,{borde},0,8,30,30,{round(alto * 0.07)}
+Style: Final,DejaVu Sans,{tam_f},&H00FFFFFF,&H000000C0,&H80000000,1,1,{borde + 2},3,5,30,30,0
 
 [Events]
 Format: Layer, Start, End, Style, Text
-Dialogue: 0,0:00:00.10,{h}:{m:02d}:{s:05.2f},Base,{_partir(_escapar_ass(texto), max_chars)}
-""",
+""" + "\n".join(eventos) + "\n",
         encoding="utf-8",
     )
 
 
-def preparar_clip(entrada: str, salida: str, texto: str, cfg: dict) -> None:
-    """Normaliza a vertical 720x1280 30fps con audio, y quema el subtítulo."""
+def preparar_clip(entrada: str, salida: str, texto: str, cfg: dict,
+                  arriba: str = "", final: str = "") -> None:
+    """Normaliza a vertical 720x1280 30fps con audio, y quema los textos."""
     m = cfg["montaje"]
     W, H = m["ancho"], m["alto"]
     i = info(entrada)
@@ -87,8 +107,9 @@ def preparar_clip(entrada: str, salida: str, texto: str, cfg: dict) -> None:
         f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30"
     )
     ass = Path(salida).with_suffix(".ass")
-    if m.get("subtitulos") and texto:
-        _ass(texto, i["duracion"], W, H, ass)
+    texto = texto if m.get("subtitulos") else ""
+    if texto or arriba or final:
+        _ass(texto, i["duracion"], W, H, ass, arriba, final)
         # rutas con caracteres raros rompen el filtro: usamos ruta relativa desde su carpeta
         filtro += f",subtitles=filename='{ass.name}'"
     args = ["ffmpeg", "-y", "-v", "error", "-i", os.path.abspath(entrada)]
@@ -105,8 +126,10 @@ def preparar_clip(entrada: str, salida: str, texto: str, cfg: dict) -> None:
         raise ErrorMontaje(f"ffmpeg falló en {entrada}:\n{p.stderr[-1500:]}")
 
 
-def montar(clips: list[tuple[str, str]], salida: str, cfg: dict) -> str:
-    """clips = [(ruta_mp4, subtítulo), ...]. Devuelve la ruta del video final."""
+def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
+           gancho: str = "", cierre: str = "") -> str:
+    """clips = [(ruta_mp4, subtítulo), ...]. gancho va arriba en el primer clip,
+    cierre ("CONTINUARÁ...") al final del último. Devuelve la ruta del video final."""
     if not clips:
         raise ErrorMontaje("No hay clips para montar")
     carpeta = Path(salida).parent / "montaje"
@@ -114,7 +137,10 @@ def montar(clips: list[tuple[str, str]], salida: str, cfg: dict) -> str:
     listos = []
     for n, (ruta, texto) in enumerate(clips, 1):
         dst = carpeta / f"parte_{n:02d}.mp4"
-        preparar_clip(ruta, str(dst), texto, cfg)
+        m = cfg["montaje"]
+        arriba = gancho if (n == 1 and m.get("texto_gancho", True)) else ""
+        final = cierre if (n == len(clips) and m.get("texto_final", True)) else ""
+        preparar_clip(ruta, str(dst), texto, cfg, arriba, final)
         listos.append(dst)
     lista = carpeta / "lista.txt"
     lista.write_text("".join(f"file '{p.name}'\n" for p in listos), encoding="utf-8")

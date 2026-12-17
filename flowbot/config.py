@@ -88,6 +88,10 @@ def validar(cfg: dict) -> None:
     g = cfg["guion"]
     if not g.get("personajes"):
         errores.append("guion.personajes no puede estar vacío")
+    if not isinstance(g.get("partes_por_historia", 3), int) or g.get("partes_por_historia", 3) < 1:
+        errores.append("guion.partes_por_historia debe ser un entero de 1 en adelante")
+    if not isinstance(g.get("tropos", []), list):
+        errores.append("guion.tropos debe ser una lista")
     if not g.get("modelos"):
         errores.append("guion.modelos no puede estar vacío")
     if cfg["montaje"].get("musica") and not Path(cfg["montaje"]["musica"]).exists():

@@ -111,7 +111,8 @@ def test_dia_completo(cfg, sim):
     est = _estado(cfg, "2026-12-20")
     assert est["enviado"] and len(est["clips"]) == 5
     hist = json.loads((Path(cfg["carpetas"]["salida"]) / "historial.json").read_text())
-    assert hist == ["El biberón de la discordia"]
+    assert [(h["historia"], h["parte"]) for h in hist] == [("El biberón de la discordia", 1)]
+    assert hist[0]["cliffhanger"] == "Secreto pendiente de la parte 1"
     # correr otra vez el mismo día no gasta nada ni reenvía
     assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
     assert len(sim.generaciones) == 5

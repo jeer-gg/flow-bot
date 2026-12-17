@@ -98,18 +98,22 @@ class Estado:
         self.updates = []           # mensajes que "escribe" el usuario al bot
 
 
-def _respuesta_gemini(n: int) -> dict:
+def _respuesta_gemini(n: int, parte: int = 1) -> dict:
     escenas = []
     nombres = ["Yefer", "Yuli", "Maikol"]
     for i in range(n):
         habla = nombres[i % 3]
         escenas.append({
+            "rol": "x",
             "personajes": [habla, nombres[(i + 1) % 3]],
             "habla": habla,
             "dialogo": f"Escena {i + 1}: ¡Tú me engañaste con la de la guardería!",
             "accion": f"{habla} points angrily at the other baby in a luxury nursery, close-up shot {i + 1}",
         })
-    return {"titulo": "El biberón de la discordia", "descripcion": "Drama #babynovela #bebes", "escenas": escenas}
+    return {"historia": "El biberón de la discordia", "titulo": f"El biberón de la discordia",
+            "gancho_pantalla": "¿de quién es este biberón?", "pregunta_comentarios": "¿Quién crees que fue?",
+            "descripcion": "Drama #babynovela #bebes", "resumen": f"Resumen de la parte {parte}.",
+            "cliffhanger": f"Secreto pendiente de la parte {parte}", "escenas": escenas}
 
 
 def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
@@ -175,8 +179,10 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                 if modelo in estado.gemini["rotos"]:
                     return self._enviar(404, {"error": {"message": "model not found"}})
                 pedido = cuerpo["contents"][0]["parts"][0]["text"]
+                estado.gemini.setdefault("pedidos", []).append(pedido)
                 n = int(re.search(r"exactamente (\d+) escenas", pedido).group(1))
-                resp = estado.gemini["respuesta"] or _respuesta_gemini(n)
+                parte = int(re.search(r"PARTE (\d+)", pedido).group(1))
+                resp = estado.gemini["respuesta"] or _respuesta_gemini(n, parte)
                 texto = json.dumps(resp, ensure_ascii=False)
                 if estado.gemini["envoltura"]:
                     texto = "Aquí tienes:\n```json\n" + texto + "\n```"

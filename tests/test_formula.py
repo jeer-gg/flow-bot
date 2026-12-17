@@ -1,0 +1,139 @@
+"""La fórmula viral: estructura de ganchos, historias por partes, textos en pantalla."""
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from flowbot import guion, main, montaje
+from tests.conftest import iniciar_sesion
+from tests.simulador import _respuesta_gemini
+
+
+# ---------- estructura ----------
+@pytest.mark.parametrize("n,esperado", [
+    (1, ["gancho"]),
+    (2, ["gancho", "cliffhanger"]),
+    (3, ["gancho", "giro", "cliffhanger"]),
+    (5, ["gancho", "pista", "escalada", "giro", "cliffhanger"]),
+    (7, ["gancho", "pista", "escalada", "escalada", "escalada", "giro", "cliffhanger"]),
+])
+def test_estructura(n, esperado):
+    assert guion.estructura(n) == esperado
+
+
+def test_estructura_final_resuelve():
+    assert guion.estructura(5, final=True)[-1] == "final"
+
+
+# ---------- historias por partes ----------
+def test_primera_historia(cfg):
+    plan = guion.siguiente_parte(cfg, [])
+    assert plan["nueva"] and plan["parte"] == 1 and plan["total"] == 3 and not plan["final"]
+    assert plan["tropo"] in cfg["guion"]["tropos"]
+
+
+def test_continua_la_historia(cfg):
+    h = [{"historia": "El biberón", "parte": 1, "total": 3, "tropo": "t", "resumen": "R1", "cliffhanger": "C1"}]
+    plan = guion.siguiente_parte(cfg, h)
+    assert (plan["nueva"], plan["parte"], plan["historia"], plan["cliffhanger"]) == (False, 2, "El biberón", "C1")
+    h.append({**h[0], "parte": 2, "cliffhanger": "C2"})
+    plan = guion.siguiente_parte(cfg, h)
+    assert plan["parte"] == 3 and plan["final"]
+    h.append({**h[0], "parte": 3})
+    plan = guion.siguiente_parte(cfg, h)
+    assert plan["nueva"] and plan["parte"] == 1
+
+
+def test_rota_los_temas(cfg):
+    tropos = cfg["guion"]["tropos"]
+    h = [{"historia": f"H{i}", "parte": 3, "total": 3, "tropo": t} for i, t in enumerate(tropos[:-1])]
+    assert guion.siguiente_parte(cfg, h)["tropo"] == tropos[-1]
+
+
+def test_sin_serial_y_historial_viejo(cfg):
+    cfg["guion"]["serial"] = False
+    plan = guion.siguiente_parte(cfg, ["Título viejo en texto"])
+    assert plan["final"] and plan["total"] == 1
+    assert guion.estructura(5, plan["final"])[-1] == "final"
+
+
+def test_instrucciones(cfg):
+    plan = {"historia": "El biberón", "parte": 2, "total": 3, "final": False, "tropo": "t",
+            "resumen": "Yuli descubrió el biberón", "cliffhanger": "Maikol iba a decir quién fue", "nueva": False}
+    txt = guion._instrucciones(cfg, 5, [], plan)
+    assert "PARTE 2 de 3" in txt and "Yuli descubrió el biberón" in txt and "Maikol iba a decir" in txt
+    orden = [txt.index(f"Escena {i} ({r})") for i, r in enumerate(guion.estructura(5), 1)]
+    assert orden == sorted(orden)
+    plan.update(parte=3, final=True)
+    assert "ÚLTIMA parte" in guion._instrucciones(cfg, 5, [], plan)
+
+
+def test_validar_fuerza_la_formula(cfg):
+    plan = guion.siguiente_parte(cfg, [])
+    ep = _respuesta_gemini(5)
+    ep["escenas"][-1]["dialogo"] = "El verdadero dueño del biberón es Maikol!"
+    ep["gancho_pantalla"] = "alguien en esta guardería esconde un secreto muy grande"
+    out = guion.validar_episodio(ep, cfg, 5, plan)
+    assert [e["rol"] for e in out["escenas"]] == guion.estructura(5)
+    assert out["escenas"][-1]["dialogo"] == "El verdadero dueño del biberón es..."  # se corta antes del nombre
+    assert out["gancho_pantalla"] == "ALGUIEN EN ESTA GUARDERÍA ESCONDE UN..."
+    assert out["cliffhanger"]
+
+
+def test_prompt_de_cliffhanger(cfg):
+    e = {"rol": "cliffhanger", "personajes": ["Yuli"], "habla": "Yuli", "dialogo": "El papá es...", "accion": "x"}
+    p = guion.prompt_veo(e, cfg)
+    assert "freezes mid-sentence" in p and "cut off mid-sentence" in p
+    e["rol"] = "gancho"
+    assert "extreme dramatic close-up" in guion.prompt_veo(e, cfg)
+
+
+def test_texto_publicacion():
+    ep = {"titulo": "El biberón", "parte": 1, "total": 3, "final": False,
+          "pregunta_comentarios": "¿Quién crees que fue?", "descripcion": "#babynovela"}
+    t = guion.texto_publicacion(ep)
+    assert "El biberón | Parte 1" in t and "¿Quién crees que fue?" in t and "Parte 2 mañana." in t
+    ep.update(parte=3, final=True)
+    assert "mañana" not in guion.texto_publicacion(ep)
+
+
+# ---------- textos en pantalla ----------
+def _cuadro(ruta, seg, zona):
+    return subprocess.run(["ffmpeg", "-v", "error", "-ss", str(seg), "-i", ruta, "-frames:v", "1",
+                           "-vf", f"crop={zona}", "-f", "rawvideo", "-"], capture_output=True).stdout
+
+
+def test_gancho_y_continuara_se_ven(cfg, clips, tmp_path):
+    con = montaje.montar([(clips[0], "uno"), (clips[0], "dos")], str(tmp_path / "con.mp4"), cfg,
+                         "¿QUIÉN ES EL PAPÁ?", "CONTINUARÁ... PARTE 2")
+    sin = montaje.montar([(clips[0], "uno"), (clips[0], "dos")], str(tmp_path / "sin.mp4"), cfg)
+    arriba, centro = "720:200:0:40", "720:200:0:540"
+    assert _cuadro(con, 3, arriba) != _cuadro(sin, 3, arriba)      # gancho arriba en la escena 1
+    assert _cuadro(con, 11, arriba) == _cuadro(sin, 11, arriba)    # ya no está en la escena 2
+    assert _cuadro(con, 15.5, centro) != _cuadro(sin, 15.5, centro)  # CONTINUARÁ al final
+    assert _cuadro(con, 10, centro) == _cuadro(sin, 10, centro)    # pero no antes
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "3", "-i", con, "-frames:v", "1",
+                    "-vf", "scale=360:-1", "/tmp/flowbot_gancho.jpg"])
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "15.5", "-i", con, "-frames:v", "1",
+                    "-vf", "scale=360:-1", "/tmp/flowbot_final.jpg"])
+
+
+# ---------- tres días seguidos ----------
+def test_historia_de_tres_partes(cfg, sim):
+    iniciar_sesion(cfg)
+    caps = []
+    for dia, fecha in enumerate(["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"]):
+        sim.creditos = 50
+        assert main.correr(cfg, fecha) == main.SALIDA_OK
+        caps.append([d for m, d, _ in sim.telegram if m == "sendVideo"][-1]["caption"])
+    pedidos = sim.gemini["pedidos"]
+    assert "HISTORIA NUEVA" in pedidos[0]
+    assert "Secreto pendiente de la parte 1" in pedidos[1]   # la parte 2 retoma el cliffhanger
+    assert "Secreto pendiente de la parte 2" in pedidos[2] and "ÚLTIMA parte" in pedidos[2]
+    assert "HISTORIA NUEVA" in pedidos[3]                    # día 4: arranca otra historia
+    assert "| Parte 1" in caps[0] and "Parte 2 mañana." in caps[0]
+    assert "| Parte 3" in caps[2] and "mañana" not in caps[2]
+    hist = json.loads((Path(cfg["carpetas"]["salida"]) / "historial.json").read_text())
+    assert [h["parte"] for h in hist] == [1, 2, 3, 1]
+    assert hist[2]["cliffhanger"] == ""  # la última parte no deja suspenso pendiente

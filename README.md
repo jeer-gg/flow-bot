@@ -23,6 +23,26 @@ desde un Android secundario, y te la manda a **Telegram**.
 - **Si se acaban los créditos**, monta con lo que haya.
 - **Los personajes** (Yefer, Yuli, Maikol) se describen siempre igual en cada prompt, desde `config.yaml`.
 
+## La fórmula de los guiones
+
+Cada parte sigue la estructura de las novelas virales (5 escenas con los créditos gratis):
+
+| Escena | Rol | Qué pasa |
+|---|---|---|
+| 1 | Gancho | Empieza en el momento más fuerte, sin presentar a nadie, con una incógnita |
+| 2 | Pista | Responde a medias y abre otra pregunta |
+| 3 | Escalada | Alguien miente o esconde algo |
+| 4 | Giro | Revelación que cambia todo |
+| 5 | Cliffhanger | Van a decir la verdad... y se corta |
+
+- **Historias por partes** (3 por defecto): cada parte retoma el suspenso de ayer y deja uno nuevo;
+  la última resuelve el misterio y al día siguiente arranca otra historia.
+- **Temas de telenovela** (infidelidad, ¿quién es el papá?, gemelo malvado, herencia...) que se rotan.
+- **En pantalla:** la incógnita en grande arriba en la primera escena y "CONTINUARÁ... PARTE 2" al final.
+- **Al publicar:** "Título | Parte 1", una pregunta para que comenten su teoría y "Parte 2 mañana."
+- Si Gemini escribe un cliffhanger que revela la respuesta, el bot le corta la última palabra.
+- Todo se ajusta en la sección `guion` de `config.yaml`.
+
 ## Instalación en Oracle Cloud (recomendada, todo desde el iPhone)
 
 1. **Telegram:** crea un bot con @BotFather y guarda el token. Escríbele cualquier cosa al bot,
