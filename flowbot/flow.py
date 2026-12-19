@@ -390,11 +390,19 @@ class Flow:
         modelo, formato y cantidad; luego se VERIFICA leyendo el resumen. Devuelve False si no es este Flow."""
         f = self.cfg["flow"]
         boton = self.page.get_by_role("button", name=_rx(self.sel["config_agentes"]))
-        try:
-            if not (boton.count() and boton.first.is_visible()):
+        # el proyecto nuevo tarda en cargar ("Creando..."): esperar al panel del agente
+        fin = time.time() + float(self.cfg["flow"].get("espera_panel_agente", 45))
+        while True:
+            try:
+                if boton.count() and boton.first.is_visible():
+                    break
+                if self.buscar("abrir_ajustes", espera=0):   # Flow clásico: no hay agente, no esperar
+                    return False
+            except PWError:
+                pass
+            if time.time() >= fin:
                 return False
-        except PWError:
-            return False
+            time.sleep(1)
         self.modo_agente = True
         boton.first.click()
         time.sleep(1.5)

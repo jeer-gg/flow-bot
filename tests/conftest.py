@@ -70,7 +70,7 @@ def cfg(sim, tmp_path, monkeypatch):
     monkeypatch.setenv("FLOWBOT_TELEGRAM_API", sim.url)
     monkeypatch.setenv("FLOWBOT_GEMINI_API", sim.url + "/v1beta/models/{modelo}:generateContent")
     datos = {
-        "flow": {"url": sim.url + "/fx/tools/flow", "espera_maxima_segundos": 20, "pausa_entre_clips": [0, 0]},
+        "flow": {"url": sim.url + "/fx/tools/flow", "espera_maxima_segundos": 20, "pausa_entre_clips": [0, 0], "espera_panel_agente": 15},
         "navegador": {"ejecutable": CHROME, "perfil": str(tmp_path / "perfil"), "sin_ventana": not os.environ.get("FLOWBOT_TEST_CON_VENTANA")},
         "carpetas": {"salida": str(tmp_path / "salida")},
     }

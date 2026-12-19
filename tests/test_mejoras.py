@@ -339,6 +339,7 @@ def test_inicio_2026_proyecto_nuevo_en_pestana(cfg, sim, tmp_path):
 # ---------- Flow con agente (dic 2026) ----------
 def test_agente_pone_lite_vertical_y_verifica(cfg, sim, tmp_path):
     sim.modo["agente"] = True
+    sim.modo["agente_tarde"] = 6000   # el panel tarda en salir (pasó en la primera corrida real)
     iniciar_sesion(cfg)
     with Flow(cfg, str(tmp_path / "cap")) as f:
         assert f.estado_sesion() == "abierta"

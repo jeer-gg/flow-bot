@@ -115,7 +115,10 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
          <button role="radio" class="c" data-v="3">x3</button><button role="radio" class="c" data-v="4">x4</button></div>
        <button id="atras2" aria-label="Atrás">arrow_back</button></div>
      <button id="atras" aria-label="Atrás">arrow_back</button></div>`;
+  a.style.display = 'none';
   $('#proyecto').prepend(a);
+  // como en Flow real: el panel del agente aparece unos segundos después de crear el proyecto
+  $('#nuevo').addEventListener('click', () => setTimeout(() => a.style.display = '', MODO.agente_tarde || 0));
   const pinta = () => $('#vidDef').textContent =
     `videocam Configuración predeterminada del video ${st.modelo}, ${st.asp}, ${st.n} resultado${st.n>1?'s':''} arrow_forward`;
   pinta();
