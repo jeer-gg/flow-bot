@@ -32,9 +32,12 @@ sin_sesion:
   - {css: "input[type='email']"}
 
 caja_prompt:
+  # Flow con agente (dic 2026): la caja es "¿Qué quieres crear?". OJO: el nombre del proyecto
+  # también es un cuadro de texto ("Texto editable") y está antes en la página: nunca escribir ahí.
+  - {role: textbox, name: "(?i)qu[eé] quieres crear|what do you want to create"}
   - {role: textbox, name: "(?i)describe el v[ií]deo|describe the video|describe your video"}
   - {css: "textarea:visible"}
-  - {role: textbox}
+  - {role: textbox, name: "(?i)^(?!.*(texto editable|editable text|buscar|search|t[ií]tulo|title)).+"}
   - {css: "[contenteditable='true']"}
 
 boton_generar:

@@ -497,6 +497,9 @@ class Flow:
             boton.click()
         else:
             self.page.keyboard.press("Enter")
+        agente = getattr(self, "modo_agente", False)
+        if agente:
+            self._comprobar_envio(texto)
 
         fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
         while time.time() < fin:
@@ -518,7 +521,29 @@ class Flow:
                 raise SinCreditos("Flow dice que no quedan créditos")
             if rx_fallo.search(aparecido):
                 raise FalloGeneracion("Flow marcó la generación como fallida")
+        if agente and not self.huellas:
+            # todavía no sabemos reconocer el video en este Flow: parar en vez de gastar créditos a ciegas
+            raise ErrorFlow("Mandé la escena al agente pero no vi aparecer el video en "
+                            f"{self.cfg['flow']['espera_maxima_segundos'] // 60} min. Me detengo para no gastar "
+                            "más créditos; te mando lo que se ve en Flow.")
         raise FalloGeneracion("Se acabó el tiempo de espera del clip")
+
+    def _comprobar_envio(self, texto: str) -> None:
+        """Con "Borrar la instrucción al enviar" la caja queda vacía al mandar. Si el texto sigue ahí,
+        no se mandó: mejor avisar ya que esperar 10 minutos por nada."""
+        muestra = texto.strip()[:40]
+        for _ in range(10):
+            time.sleep(1)
+            caja = self.buscar("caja_prompt", espera=0)
+            try:
+                actual = (caja.inner_text(timeout=1000) if caja and caja.evaluate(
+                    "e => !['textarea','input'].includes(e.tagName.toLowerCase())") else
+                    caja.input_value(timeout=1000) if caja else "")
+            except PWError:
+                return
+            if muestra not in (actual or ""):
+                return
+        raise ErrorFlow("Escribí la escena pero el agente de Flow no la recibió (el texto sigue en la caja)")
 
     def descargar(self, src: str, destino: str) -> bool:
         """Baja el clip. False si resulta ser uno que ya se bajó antes (no es el nuevo)."""

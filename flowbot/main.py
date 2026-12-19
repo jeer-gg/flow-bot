@@ -224,6 +224,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
             log.warning("Se acabaron los créditos de hoy")
         except ErrorFlow as e:
             tg.avisar(f"flow-bot: problema con Flow: {e}", flow.captura("error"))
+            try:
+                tg.documento(flow.inventario(str(carpeta / "inventario_error.json")))
+            except Exception:  # noqa: BLE001
+                pass
             if not estado["clips"]:
                 return SALIDA_ERROR
         finally:

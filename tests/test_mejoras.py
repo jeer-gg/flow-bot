@@ -3,13 +3,14 @@ import json
 import os
 import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from flowbot import acciones, estado, guion, main, montaje
 from flowbot.control import LoginRemoto
-from flowbot.flow import SESION_DESCONOCIDA, Flow
+from flowbot.flow import SESION_DESCONOCIDA, ErrorFlow, Flow
 from tests.conftest import iniciar_sesion
 
 
@@ -348,6 +349,7 @@ def test_agente_pone_lite_vertical_y_verifica(cfg, sim, tmp_path):
         assert "Veo 3.1 - Lite, 9:16, 1 resultado" in f.resumen_verificado
         assert f.page.evaluate("window.__nunca || false")       # ya no pide confirmación
         f.generar("bebé llorando", str(tmp_path / "c.mp4"))
+        assert f.page.locator("#titulo").input_value() == "dic 19 - 17:31"   # el nombre del proyecto intacto
     g = sim.generaciones[-1]
     assert (g["modelo"], g["asp"], g["n"]) == ("Veo 3.1 - Lite", "9:16", 1)
     assert g["prompt"].startswith("Genera exactamente UN video") and g["prompt"].endswith("bebé llorando")
@@ -364,4 +366,20 @@ def test_agente_no_genera_si_no_puede_ajustar(cfg, sim, tmp_path):
         with pytest.raises(Exception):
             f.ajustar()
         assert not f.page.evaluate("window.__nunca || false")   # sigue pidiendo confirmación
+    assert sim.generaciones == []
+
+
+def test_agente_que_no_recibe_el_prompt_avisa_rapido(cfg, sim, tmp_path):
+    """Si el texto se queda en la caja, se avisa en segundos (no 10 min por escena) y no se gasta nada."""
+    sim.modo["agente"] = True
+    sim.modo["agente_sordo"] = True
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        t0 = time.time()
+        with pytest.raises(ErrorFlow, match="no la recibió"):
+            f.generar("bebé llorando", str(tmp_path / "c.mp4"))
+        assert time.time() - t0 < 20
     assert sim.generaciones == []

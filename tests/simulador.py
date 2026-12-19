@@ -115,6 +115,7 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
          <button role="radio" class="c" data-v="3">x3</button><button role="radio" class="c" data-v="4">x4</button></div>
        <button id="atras2" aria-label="Atrás">arrow_back</button></div>
      <button id="atras" aria-label="Atrás">arrow_back</button></div>`;
+  a.innerHTML = `<input aria-label="Texto editable" id="titulo" value="dic 19 - 17:31">` + a.innerHTML;
   a.style.display = 'none';
   $('#proyecto').prepend(a);
   // como en Flow real: el panel del agente aparece unos segundos después de crear el proyecto
@@ -135,6 +136,8 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
 $('#generar').onclick = async () => {
   const prompt = $('#prompt').value; if(!prompt) return;
   if (MODO.agente && window.__confirmar() === 'Siempre') { toast('¿Quieres que genere el video?'); return; }
+  if (MODO.agente_sordo) return;              // el agente no recibe nada
+  if (MODO.agente) $('#prompt').value = '';   // "Borrar la instrucción al enviar"
   const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt})});
   const j = await r.json();
   setTimeout(async () => {
