@@ -21,6 +21,7 @@ CACHES = {
 SUELTOS = ("SingletonLock", "SingletonSocket", "SingletonCookie", "lockfile", "DevToolsActivePort")
 LIMITE = 90 * 1024 * 1024  # GitHub rechaza archivos de más de 100 MB
 DIAS_RESUMEN = 3
+DIAS_CLIPS = 2  # igual que main.DIAS_PARA_RETOMAR (hoy + 2 días atrás)
 
 
 def _perfil(raiz: Path) -> list[Path]:
@@ -51,10 +52,10 @@ def _episodios(raiz: Path) -> list[Path]:
             enviado = json.loads(est.read_text(encoding="utf-8")).get("enviado")
         except ValueError:
             enviado = True
-        if enviado and n >= DIAS_RESUMEN:
+        if n >= DIAS_RESUMEN:
             continue
         out.append(est)
-        if not enviado:  # episodio a medias: hacen falta los clips para retomarlo
+        if not enviado and n <= DIAS_CLIPS:  # episodio a medias reciente: clips para retomarlo
             out += sorted((dia / "clips").glob("*.mp4"))
     return out
 

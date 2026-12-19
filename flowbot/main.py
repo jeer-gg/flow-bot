@@ -8,8 +8,11 @@ import json
 import logging
 import os
 import random
+import shlex
 import shutil
+import subprocess
 import sys
+import hashlib
 import time
 import traceback
 from pathlib import Path
@@ -61,8 +64,68 @@ class Candado:
         self.fh.close()
 
 
+DIAS_PARA_RETOMAR = 2
+
+
+def _clip(carpeta: Path, ruta: str) -> Path:
+    """Los clips se guardan con ruta relativa a la carpeta del día (las máquinas cambian)."""
+    p = Path(ruta)
+    return p if p.is_absolute() else carpeta / p
+
+
+def episodio_pendiente(base: Path, hoy: str) -> str | None:
+    """Fecha de un episodio reciente que quedó a medias (con clips ya pagados), si lo hay."""
+    try:
+        d_hoy = dt.date.fromisoformat(hoy)
+    except ValueError:
+        return None
+    for atras in range(1, DIAS_PARA_RETOMAR + 1):
+        fecha = (d_hoy - dt.timedelta(days=atras)).isoformat()
+        e = _json(base / fecha / "estado.json", {})
+        if e.get("episodio") and not e.get("enviado") and any(
+                _clip(base / fecha, r).exists() for r in e.get("clips", {}).values()):
+            return fecha
+    return None
+
+
+MARCA_SIN_CREDITOS = ".sin_creditos"
+
+
+def _sin_creditos_hoy(base: Path, hoy: str) -> bool:
+    try:
+        return (base / MARCA_SIN_CREDITOS).read_text().strip() == hoy
+    except OSError:
+        return False
+
+
+def ya_enviado_hoy(cfg: dict, hoy: str | None = None) -> bool:
+    """¿No queda nada que hacer hoy? (episodio enviado, o ya no hay créditos de Flow hoy)"""
+    hoy = hoy or dt.date.today().isoformat()
+    base = Path(cfg["carpetas"]["salida"])
+    return bool(_json(base / hoy / "estado.json", {}).get("enviado")) or _sin_creditos_hoy(base, hoy)
+
+
+def _al_salir_de_flow() -> None:
+    """Gancho opcional (GitHub Actions): deja de usar el Android en cuanto Flow termina,
+    para que el montaje y el envío a Telegram no gasten sus datos."""
+    cmd = os.environ.get("FLOWBOT_AL_SALIR_DE_FLOW")
+    if cmd:
+        subprocess.run(shlex.split(cmd), check=False)
+
+
+def _msg_sesion_cerrada() -> str:
+    if os.environ.get("FLOWBOT_LOGIN_AUTO") == "1":
+        return ("flow-bot: se cerró la sesión de Google en Flow. No gasté créditos.\n"
+                "Ahora te mando el enlace para iniciar sesión; cuando termines, sigo con el episodio.")
+    if os.environ.get("FLOWBOT_ENTORNO") == "actions":
+        return ("flow-bot: se cerró la sesión de Google en Flow. No gasté créditos.\n"
+                "Corre la acción login en GitHub y luego correr.")
+    return ("flow-bot: se cerró la sesión de Google en Flow. No gasté créditos.\n"
+            "Inicia sesión otra vez (/login, o login.sh en el teléfono) y vuelve a correr.")
+
+
 def correr(cfg: dict, hoy: str | None = None) -> int:
-    from .flow import ErrorFlow, FalloGeneracion, Flow, SinCreditos
+    from .flow import SESION_ABIERTA, SESION_CERRADA, ErrorFlow, FalloGeneracion, Flow, SinCreditos
 
     tg = _telegram(cfg)
     faltan = cfgmod.faltan_secretos(cfg)
@@ -72,13 +135,26 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
 
     base = Path(cfg["carpetas"]["salida"])
     hoy = hoy or dt.date.today().isoformat()
-    carpeta = base / hoy
+    if _json(base / hoy / "estado.json", {}).get("enviado"):
+        log.info("El episodio de %s ya se envió.", hoy)
+        return SALIDA_OK
+    if _sin_creditos_hoy(base, hoy):
+        log.info("Hoy ya se acabaron los créditos de Flow; se sigue mañana.")
+        return SALIDA_OK
+    dia = hoy
+    if not _json(base / hoy / "estado.json", {}).get("episodio"):
+        pendiente = episodio_pendiente(base, hoy)
+        if pendiente:
+            # los clips de ese día ya costaron créditos: se termina ese episodio primero
+            dia = pendiente
+            log.info("Retomo el episodio que quedó a medias el %s", dia)
+    carpeta = base / dia
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta_estado = carpeta / "estado.json"
     estado = _json(ruta_estado, {"clips": {}, "fallidas": [], "enviado": False})
-    if estado.get("enviado"):
-        log.info("El episodio de %s ya se envió.", hoy)
-        return SALIDA_OK
+    if dia != hoy:
+        tg.avisar(f"flow-bot: termino primero el episodio del {dia} que quedó a medias "
+                  f"({len(estado['clips'])} clips ya hechos).")
 
     n = cfgmod.escenas_por_dia(cfg)
     ruta_hist = base / "historial.json"
@@ -95,19 +171,25 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         log.info("Guion: %s", estado["episodio"]["titulo"])
     ep = estado["episodio"]
 
-    pendientes = [i for i in range(len(ep["escenas"])) if str(i) not in estado["clips"]]
+    pendientes = [i for i in range(len(ep["escenas"]))
+                  if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
     sin_creditos = False
     if pendientes:
         flow = Flow(cfg, str(carpeta / "capturas"), os.environ.get("FLOWBOT_SELECTORES"))
+        for r in estado["clips"].values():  # nunca aceptar como nuevo un clip que ya tenemos
+            if _clip(carpeta, r).exists():
+                flow.huellas.add(hashlib.sha256(_clip(carpeta, r).read_bytes()).hexdigest())
         try:
             flow.abrir()
-            if not flow.sesion_activa():
-                tg.avisar(
-                    "flow-bot: se cerró la sesión de Google en Flow. No gasté nada.\n"
-                    "Abre el visor VNC en el Alcatel y corre: bash ~/flow-bot/scripts/login.sh",
-                    flow.captura("sin_sesion"),
-                )
+            sesion = flow.estado_sesion()
+            if sesion == SESION_CERRADA:
+                tg.avisar(_msg_sesion_cerrada(), flow.captura("sin_sesion"))
                 return SALIDA_SESION
+            if sesion != SESION_ABIERTA:
+                tg.avisar("flow-bot: no reconozco la página de Flow (puede que Google la haya cambiado). "
+                          "La sesión parece seguir abierta. No gasté créditos.\n"
+                          "Corre explorar y pásale el reporte a Claude.", flow.captura("pagina_rara"))
+                return SALIDA_ERROR
             flow.nuevo_proyecto()
             flow.ajustar()
             if flow.avisos:
@@ -120,8 +202,11 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                 for intento in range(cfg["flow"]["reintentos_por_escena"] + 1):
                     try:
                         log.info("Generando escena %d (intento %d)", i + 1, intento + 1)
-                        flow.generar(prompt_veo(escena, cfg), destino)
-                        estado["clips"][str(i)] = destino
+                        # el reintento va con un prompt más tranquilo por si Flow lo rechazó
+                        flow.generar(prompt_veo(escena, cfg, suave=intento > 0), destino)
+                        estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
+                        if i in estado["fallidas"]:
+                            estado["fallidas"].remove(i)
                         _guardar(ruta_estado, estado)
                         break
                     except FalloGeneracion as e:
@@ -135,29 +220,42 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                     time.sleep(random.uniform(*pausa))
         except SinCreditos:
             sin_creditos = True
-            log.warning("Sin créditos: se monta con lo que hay")
+            (base / MARCA_SIN_CREDITOS).write_text(hoy)
+            log.warning("Se acabaron los créditos de hoy")
         except ErrorFlow as e:
             tg.avisar(f"flow-bot: problema con Flow: {e}", flow.captura("error"))
             if not estado["clips"]:
                 return SALIDA_ERROR
         finally:
             flow.cerrar()
+            _al_salir_de_flow()
 
     orden = sorted(estado["clips"], key=int)
-    clips = [(estado["clips"][i], ep["escenas"][int(i)]["dialogo"]) for i in orden
-             if Path(estado["clips"][i]).exists()]
+    clips = [(str(_clip(carpeta, estado["clips"][i])), ep["escenas"][int(i)]["dialogo"]) for i in orden
+             if _clip(carpeta, estado["clips"][i]).exists()]
     if not clips:
-        tg.avisar("flow-bot: hoy no salió ningún clip. Revisa las capturas en el teléfono.")
+        tg.avisar("flow-bot: hoy no salió ningún clip." + (" Se acabaron los créditos de Flow." if sin_creditos
+                  else " Flow rechazó o no terminó las escenas."))
         return SALIDA_ERROR
 
-    final = str(carpeta / f"{hoy}_babynovela.mp4")
+    hechos = {i for i in estado["clips"] if _clip(carpeta, estado["clips"][i]).exists()}
+    faltan_n = len(ep["escenas"]) - len(hechos)
+    dias_viejo = (dt.date.fromisoformat(hoy) - dt.date.fromisoformat(dia)).days
+    if sin_creditos and faltan_n and dias_viejo < DIAS_PARA_RETOMAR:
+        # sin el final no hay gancho: mejor terminarlo mañana con créditos nuevos que mandarlo cojo
+        tg.avisar(f"flow-bot: se acabaron los créditos de Flow con {len(hechos)} de {len(ep['escenas'])} "
+                  "escenas. Mañana termino las que faltan y te lo mando completo.\n"
+                  "(Si pasa seguido, puede que Flow haya cambiado el costo por video: revisa costo_por_clip.)")
+        return SALIDA_OK
+
+    final = str(carpeta / f"{dia}_babynovela.mp4")
     if ep.get("total", 1) > 1 and not ep.get("final"):
         cierre = f"CONTINUARÁ... PARTE {ep.get('parte', 1) + 1}"
     else:
         cierre = "FIN"
     # si faltó la última escena, el cartel final igual va al cierre del video
     montar(clips, final, cfg, ep.get("gancho_pantalla", ""), cierre)
-    faltaron = [str(int(i) + 1) for i in range(len(ep["escenas"])) if str(i) not in estado["clips"]]
+    faltaron = [str(i + 1) for i in range(len(ep["escenas"])) if str(i) not in hechos]
     nota = ""
     if faltaron:
         nota = f"\n\n(Faltaron las escenas {', '.join(faltaron)}" + (": se acabaron los créditos)" if sin_creditos else ")")
@@ -167,14 +265,19 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
             tg.video(ruta, texto)
 
     estado["enviado"] = True
-    estado["video_final"] = final
+    estado["video_final"] = Path(final).name
     _guardar(ruta_estado, estado)
     entrada = {k: ep.get(k) for k in ("historia", "parte", "total", "titulo", "tropo", "resumen", "cliffhanger")}
-    if str(len(ep["escenas"]) - 1) not in estado["clips"] and not ep.get("final"):
+    if str(len(ep["escenas"]) - 1) not in hechos and not ep.get("final"):
         # el cliffhanger planeado no salió en video: la próxima parte retoma lo último que sí se vio
         entrada["cliffhanger"] = clips[-1][1] or entrada["cliffhanger"]
     historial.append(entrada)
     _guardar(ruta_hist, historial[-200:])
+    if dia != hoy:
+        # los créditos de hoy se fueron en terminar el episodio anterior: el nuevo sale mañana completo
+        (base / hoy).mkdir(parents=True, exist_ok=True)
+        _guardar(base / hoy / "estado.json", {"enviado": True, "omitido": f"se terminó el episodio del {dia}",
+                                              "clips": {}, "fallidas": []})
     log.info("Listo: %s", final)
     return SALIDA_OK
 

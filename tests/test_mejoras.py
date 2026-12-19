@@ -1,0 +1,208 @@
+"""Pruebas de los arreglos del análisis a fondo."""
+import json
+import os
+import signal
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from flowbot import acciones, estado, guion, main, montaje
+from flowbot.control import LoginRemoto
+from flowbot.flow import SESION_DESCONOCIDA, Flow
+from tests.conftest import iniciar_sesion
+
+
+def _videos(sim):
+    return [x for x in sim.telegram if x[0] == "sendVideo"]
+
+
+# ---------- Flow: nunca confundir un clip viejo con el nuevo ----------
+@pytest.mark.parametrize("blob", [False, True])
+def test_clip_viejo_con_otra_url_no_cuenta(cfg, sim, tmp_path, blob):
+    sim.modo.update(duplicar_viejo=True, blob=blob)
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        f.sesion_activa()
+        f.nuevo_proyecto()
+        f.ajustar()
+        a = f.generar("primera escena", str(tmp_path / "1.mp4"))
+        b = f.generar("segunda escena", str(tmp_path / "2.mp4"))
+    assert Path(a).read_bytes() != Path(b).read_bytes()
+
+
+# ---------- sesión: página rara no dispara un login ----------
+def test_pagina_irreconocible_no_pide_login(cfg, sim, monkeypatch):
+    iniciar_sesion(cfg)
+    monkeypatch.setattr(Flow, "estado_sesion", lambda self: SESION_DESCONOCIDA)
+    assert main.correr(cfg, "2027-03-01") == main.SALIDA_ERROR
+    assert sim.generaciones == []
+    aviso = sim.telegram[-1][1]["caption"]
+    assert "no reconozco la página" in aviso and "explorar" in aviso
+
+
+def test_mensaje_de_sesion_segun_entorno(cfg, sim, monkeypatch):
+    monkeypatch.setenv("FLOWBOT_LOGIN_AUTO", "1")
+    assert main.correr(cfg, "2027-03-02") == main.SALIDA_SESION
+    assert "te mando el enlace" in sim.telegram[-1][1]["caption"]
+    assert "Alcatel" not in sim.telegram[-1][1]["caption"]
+
+
+# ---------- reintento suave ----------
+def test_reintento_con_prompt_suave(cfg, sim):
+    iniciar_sesion(cfg)
+    from tests.simulador import _respuesta_gemini
+    r = _respuesta_gemini(5)
+    r["escenas"][2]["accion"] = "Yuli slaps Maikol angrily in the nursery"
+    sim.gemini["respuesta"] = r
+    sim.rechazar_si_contiene = r"\bslaps\b"
+    assert main.correr(cfg, "2027-03-03") == main.SALIDA_OK
+    escena3 = [g["prompt"] for g in sim.generaciones if "nursery" in g["prompt"] and "Yuli" in g["prompt"]
+               and ("slaps" in g["prompt"] or "confronts" in g["prompt"])]
+    assert len(escena3) == 2 and "slaps" in escena3[0]
+    assert "confronts" in escena3[1] and "Wholesome" in escena3[1]
+    assert "Faltaron" not in _videos(sim)[0][1]["caption"]
+
+
+# ---------- Gemini: si los nombres de modelo cambian, busca los que hay ----------
+def test_gemini_descubre_modelos_nuevos(cfg, sim):
+    sim.gemini["rotos"].update(cfg["guion"]["modelos"])
+    sim.gemini["lista"] = ["gemini-9.0-flash", "gemini-9.0-flash-lite", "gemini-9.0-pro",
+                           "gemini-9.0-flash-image", "text-embedding-9", "gemini-8.5-flash"]
+    ep = guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+    assert ep["modelo"] == "gemini-9.0-flash"
+    assert "gemini-9.0-flash-image" not in sim.gemini["llamadas"]
+
+
+# ---------- retomar el episodio de ayer ----------
+def test_retoma_episodio_de_ayer(cfg, sim, clips_unicos):
+    iniciar_sesion(cfg)
+    from tests.simulador import _respuesta_gemini
+    ayer = Path(cfg["carpetas"]["salida"]) / "2027-03-04"
+    (ayer / "clips").mkdir(parents=True)
+    (ayer / "clips" / "escena_01.mp4").write_bytes(Path(clips_unicos[-1]).read_bytes())
+    ep = guion.validar_episodio(_respuesta_gemini(5), cfg, 5, guion.siguiente_parte(cfg, []))
+    (ayer / "estado.json").write_text(json.dumps(
+        {"episodio": ep, "clips": {"0": "clips/escena_01.mp4"}, "fallidas": [], "enviado": False}))
+    assert main.correr(cfg, "2027-03-05") == main.SALIDA_OK
+    assert len(sim.generaciones) == 4 and sim.gemini["llamadas"] == []
+    assert "termino primero el episodio del 2027-03-04" in sim.telegram[0][1]["text"]
+    assert _videos(sim)[0][2]["video"][4:8] == b"ftyp"
+    assert json.loads((ayer / "estado.json").read_text())["enviado"]
+    assert main.ya_enviado_hoy(cfg, "2027-03-05")
+    # las rutas de los clips quedan relativas: sirven en otra máquina
+    assert all(not Path(r).is_absolute() for r in json.loads((ayer / "estado.json").read_text())["clips"].values())
+
+
+def test_no_retoma_episodios_viejos(cfg, sim, clips):
+    viejo = Path(cfg["carpetas"]["salida"]) / "2027-03-01"
+    (viejo / "clips").mkdir(parents=True)
+    (viejo / "clips" / "escena_01.mp4").write_bytes(b"x")
+    (viejo / "estado.json").write_text(json.dumps({"episodio": {"x": 1}, "clips": {"0": "clips/escena_01.mp4"},
+                                                   "enviado": False}))
+    assert main.episodio_pendiente(Path(cfg["carpetas"]["salida"]), "2027-03-05") is None
+    assert main.episodio_pendiente(Path(cfg["carpetas"]["salida"]), "2027-03-03") == "2027-03-01"
+
+
+# ---------- el Android solo durante Flow ----------
+def test_gancho_al_salir_de_flow(cfg, sim, tmp_path, monkeypatch):
+    iniciar_sesion(cfg)
+    marca = tmp_path / "salida_apagada"
+    monkeypatch.setenv("FLOWBOT_AL_SALIR_DE_FLOW", f"touch {marca}")
+    monkeypatch.setattr(main, "montar", lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("montó antes de apagar la salida")) if not marca.exists() else montaje.montar(*a, **k))
+    assert main.correr(cfg, "2027-03-06") == main.SALIDA_OK
+    assert marca.exists()
+
+
+# ---------- orquestador de GitHub ----------
+def test_ciclo_login_automatico(cfg, monkeypatch):
+    llamadas = []
+    respuestas = iter([main.SALIDA_SESION, main.SALIDA_OK])
+    monkeypatch.setattr(acciones, "flowbot", lambda c: llamadas.append(c) or next(respuestas))
+    monkeypatch.setattr(acciones, "login", lambda cfg: llamadas.append("login") or 0)
+    monkeypatch.setattr(acciones, "_gancho", lambda v: llamadas.append(v))
+    monkeypatch.setenv("FLOWBOT_LOGIN_AUTO", "1")
+    assert acciones.ciclo(cfg, "correr") == main.SALIDA_OK
+    assert llamadas == ["correr", "FLOWBOT_AL_VOLVER_A_FLOW", "login", "FLOWBOT_AL_VOLVER_A_FLOW", "correr"]
+
+
+def test_ciclo_login_no_hecho(cfg, monkeypatch):
+    monkeypatch.setattr(acciones, "flowbot", lambda c: main.SALIDA_SESION)
+    monkeypatch.setattr(acciones, "login", lambda cfg: 2)
+    monkeypatch.setattr(acciones, "_gancho", lambda v: None)
+    monkeypatch.setenv("FLOWBOT_LOGIN_AUTO", "1")
+    assert acciones.ciclo(cfg, "correr") == main.SALIDA_SESION
+    monkeypatch.delenv("FLOWBOT_LOGIN_AUTO")
+    monkeypatch.setattr(acciones, "login", lambda cfg: pytest.fail("no debía abrir login"))
+    assert acciones.ciclo(cfg, "correr") == main.SALIDA_SESION
+
+
+def test_codigos_para_github(cfg, monkeypatch):
+    for codigo, esperado in [(0, 0), (1, 1), (2, 0), (3, 0)]:
+        monkeypatch.setattr(acciones, "ciclo", lambda cfg, a, c=codigo: c)
+        monkeypatch.setenv("FLOWBOT_CONFIG", cfg["_ruta"])
+        assert acciones.principal(["ciclo", "correr"]) == esperado
+
+
+# ---------- login: Chrome se cierra antes que la pantalla ----------
+def test_login_cierra_chrome_primero(monkeypatch):
+    orden = []
+
+    class P:
+        def __init__(self, nombre):
+            self.nombre, self.pid, self.vivo = nombre, hash(nombre) % 10000 + 1, True
+
+        def poll(self):
+            return None if self.vivo else 0
+
+        def wait(self, timeout=None):
+            self.vivo = False
+
+    procs = {n: P(n) for n in ("xvnc", "websockify", "chrome", "cloudflared")}
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: orden.append(
+        next(n for n, p in procs.items() if p.pid == pid)) if sig == signal.SIGTERM else None)
+    r = LoginRemoto.__new__(LoginRemoto)
+    r.procesos = list(procs.values())
+    r.chrome = procs["chrome"]
+    r._candado = None
+    r.detener()
+    assert orden[0] == "chrome" and orden[-1] == "xvnc"
+
+
+# ---------- Telegram: videos que pesan mucho ----------
+def test_video_grande_se_comprime(cfg, clips, tmp_path, monkeypatch):
+    monkeypatch.setattr(montaje, "MAX_TELEGRAM", 1_000_000)
+    cfg["montaje"]["preset"] = "ultrafast"
+    final = montaje.montar([(clips[0], "uno"), (clips[1], "dos")], str(tmp_path / "f.mp4"), cfg)
+    assert os.path.getsize(final) < 1_000_000
+    assert montaje.info(final)["audio"]
+
+
+# ---------- qué se guarda ----------
+def test_no_guarda_clips_de_episodios_viejos(tmp_path):
+    ep = tmp_path / "episodios"
+    for i, dia in enumerate(["2027-01-01", "2027-01-08", "2027-01-09", "2027-01-10"]):
+        (ep / dia / "clips").mkdir(parents=True)
+        (ep / dia / "estado.json").write_text(json.dumps({"enviado": False}))
+        (ep / dia / "clips" / "e.mp4").write_bytes(b"v")
+    sel = estado.seleccionar(tmp_path)
+    assert "episodios/2027-01-10/clips/e.mp4" in sel and "episodios/2027-01-08/clips/e.mp4" in sel
+    assert not any("2027-01-01" in s for s in sel)
+
+
+def test_ya_hecho_por_falta_de_creditos(cfg):
+    base = Path(cfg["carpetas"]["salida"])
+    base.mkdir(parents=True, exist_ok=True)
+    assert not main.ya_enviado_hoy(cfg, "2027-04-01")
+    (base / main.MARCA_SIN_CREDITOS).write_text("2027-04-01")
+    assert main.ya_enviado_hoy(cfg, "2027-04-01")
+    assert not main.ya_enviado_hoy(cfg, "2027-04-02")
+
+
+def test_workflow_lint():
+    r = subprocess.run(["actionlint", ".github/workflows/flowbot.yml"], cwd=Path(__file__).parent.parent,
+                       capture_output=True, text=True)
+    if r.returncode == 127:
+        pytest.skip("actionlint no instalado")
+    assert r.returncode == 0, r.stdout

@@ -1,7 +1,11 @@
 """Acciones para GitHub Actions: login remoto (con /listo por Telegram) y avisos sueltos.
 
-  python -m flowbot.acciones login       abre el navegador remoto y espera /listo (máx. 20 min)
-  python -m flowbot.acciones avisar "x"  manda un mensaje a tu Telegram
+  python -m flowbot.acciones ciclo ACCION  correr|login|explorar|sesion (lo que usa el workflow)
+  python -m flowbot.acciones login         abre el navegador remoto y espera /listo (máx. 20 min)
+  python -m flowbot.acciones avisar "x"    manda un mensaje a tu Telegram
+  python -m flowbot.acciones ya_hecho      sale con 0 si el episodio de hoy ya se envió
+
+Códigos de login: 0 sesión lista, 2 no quedó (tiempo, /cancelar o falló), 1 error.
 
 El repositorio es público y sus registros también: aquí nunca se imprime el enlace ni la
 contraseña del navegador remoto; solo viajan por Telegram.
@@ -16,6 +20,7 @@ import time
 
 from . import config as cfgmod
 from .control import LOGIN_MINUTOS, Control, LoginRemoto
+from .main import SALIDA_SESION, ya_enviado_hoy
 
 log = logging.getLogger("flowbot.acciones")
 
@@ -29,14 +34,48 @@ def avisar(cfg: dict, texto: str) -> int:
     return 0
 
 
-def revisar_sesion() -> int:
-    """Corre `flowbot sesion` en su propia pantalla virtual (manda captura a Telegram)."""
-    args = [sys.executable, "-m", "flowbot", "sesion"]
+def flowbot(comando: str) -> int:
+    """Corre `python -m flowbot COMANDO` en su propia pantalla virtual."""
+    args = [sys.executable, "-m", "flowbot", comando]
     if os.environ.get("FLOWBOT_CONFIG"):
         args += ["--config", os.environ["FLOWBOT_CONFIG"]]
     if os.environ.get("FLOWBOT_SIN_XVFB") != "1":
         args = ["xvfb-run", "-a", "-s", "-screen 0 1280x900x24"] + args
     return subprocess.run(args).returncode
+
+
+def revisar_sesion() -> int:
+    return flowbot("sesion")
+
+
+def _gancho(variable: str) -> None:
+    cmd = os.environ.get(variable)
+    if cmd:
+        subprocess.run(cmd, shell=True, check=False)
+
+
+def correr_con_login(cfg: dict) -> int:
+    """Corre el episodio; si la sesión de Google se cerró, abre el login, espera /listo
+    y vuelve a correr ese mismo día (el guion ya escrito se reutiliza)."""
+    codigo = flowbot("correr")
+    if codigo != SALIDA_SESION or os.environ.get("FLOWBOT_LOGIN_AUTO") != "1":
+        return codigo
+    _gancho("FLOWBOT_AL_VOLVER_A_FLOW")  # el login tiene que salir por la casa
+    if login(cfg) != 0:
+        return SALIDA_SESION
+    _gancho("FLOWBOT_AL_VOLVER_A_FLOW")
+    return flowbot("correr")
+
+
+def ciclo(cfg: dict, accion: str) -> int:
+    if accion == "correr":
+        return correr_con_login(cfg)
+    if accion in ("explorar", "sesion"):
+        return flowbot(accion)
+    if accion == "login":
+        return login(cfg)
+    log.error("Acción desconocida: %s", accion)
+    return 1
 
 
 def login(cfg: dict, minutos: int = LOGIN_MINUTOS, pausa: float = 5.0) -> int:
@@ -72,15 +111,16 @@ def login(cfg: dict, minutos: int = LOGIN_MINUTOS, pausa: float = 5.0) -> int:
                 break
             if "/cancelar" in cmds:
                 c.responder("Cancelado. No se cambió nada.")
-                return 0
+                return 2
             if any(x in cmds for x in ("/correr", "/login", "/estado", "/explorar")):
                 c.responder("Ahora mismo estoy esperando que inicies sesión. Manda /listo o /cancelar.")
             time.sleep(pausa)
     finally:
         remoto.detener()
     if not listo:
-        c.responder("Cerré el navegador remoto por tiempo. Vuelve a correr la acción login cuando quieras.")
-        return 0
+        c.responder("Cerré el navegador remoto por tiempo. Lo intento otra vez en la próxima corrida, "
+                    "o corre la acción login cuando quieras.")
+        return 2
     c.responder("Cerrado. Revisando la sesión...")
     time.sleep(2)
     codigo = revisar_sesion()
@@ -92,12 +132,18 @@ def login(cfg: dict, minutos: int = LOGIN_MINUTOS, pausa: float = 5.0) -> int:
 def principal(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] not in ("login", "avisar"):
+    if not argv or argv[0] not in ("login", "avisar", "ciclo", "ya_hecho"):
         print(__doc__)
         return 2
     cfg = cfgmod.cargar(os.environ.get("FLOWBOT_CONFIG"))
     if argv[0] == "avisar":
         return avisar(cfg, " ".join(argv[1:]))
+    if argv[0] == "ya_hecho":
+        return 0 if ya_enviado_hoy(cfg) else 1
+    if argv[0] == "ciclo":
+        codigo = ciclo(cfg, argv[1] if len(argv) > 1 else "correr")
+        # para GitHub: solo "1" es una falla de verdad (2 = sesión cerrada ya avisada, 3 = ocupado)
+        return 1 if codigo == 1 else 0
     return login(cfg)
 
 

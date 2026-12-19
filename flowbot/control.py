@@ -126,7 +126,7 @@ class LoginRemoto:
         exe = nav.get("ejecutable") or self._chromium_playwright()
         Path(nav["perfil"]).mkdir(parents=True, exist_ok=True)
         Path(nav["perfil"], "SingletonLock").unlink(missing_ok=True)
-        self._lanzar([exe, "--no-sandbox", "--password-store=basic", "--no-first-run",
+        self.chrome = self._lanzar([exe, "--no-sandbox", "--password-store=basic", "--no-first-run",
                       "--no-default-browser-check", "--disable-dev-shm-usage",
                       f"--user-data-dir={nav['perfil']}", "--window-size=600,1040",
                       "--window-position=0,0", "--lang=es-419", self.cfg["flow"]["url"]],
@@ -150,7 +150,25 @@ class LoginRemoto:
         with sync_playwright() as pw:
             return pw.chromium.executable_path
 
+    def _parar(self, p: subprocess.Popen, espera: float) -> None:
+        if p.poll() is not None:
+            return
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+            p.wait(timeout=espera)
+        except ProcessLookupError:
+            pass
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait(timeout=5)
+
     def detener(self) -> None:
+        # Chrome PRIMERO y con calma: al cerrarse guarda las cookies de la sesión en disco.
+        # Si se apaga antes la pantalla virtual, Chrome muere de golpe y la sesión se pierde.
+        chrome = getattr(self, "chrome", None)
+        if chrome is not None:
+            self._parar(chrome, 20)
+            self.chrome = None
         for p in reversed(self.procesos):
             if p.poll() is None:
                 try:

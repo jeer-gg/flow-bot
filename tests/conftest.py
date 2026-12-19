@@ -16,10 +16,11 @@ CHROME = os.environ.get("FLOWBOT_TEST_CHROME") or shutil.which("chromium") or sh
 TMP = RAIZ / "tests" / "_tmp"
 
 
-def _clip(ruta: Path, w: int, h: int, audio: bool, seg: int = 8):
+def _clip(ruta: Path, w: int, h: int, audio: bool, seg: int = 8, tono: int = 0):
     if ruta.exists():
         return
-    args = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=size={w}x{h}:rate=24:duration={seg}"]
+    fuente = f"testsrc2=size={w}x{h}:rate=24:duration={seg}" + (f",hue=h={tono}" if tono else "")
+    args = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", fuente]
     if audio:
         args += ["-f", "lavfi", "-i", f"sine=frequency=440:duration={seg}", "-c:a", "aac"]
     args += ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-shortest", str(ruta)]
@@ -37,9 +38,21 @@ def clips():
     return [str(r) for r in rutas]
 
 
+@pytest.fixture(scope="session")
+def clips_unicos(clips):
+    """Flow nunca devuelve dos veces el mismo video: el simulador tampoco."""
+    d = TMP / "clips"
+    extra = []
+    for i in range(1, 13):
+        r = d / f"unico_{i:02d}.mp4"
+        _clip(r, 720, 1280, True, tono=i * 27)
+        extra.append(str(r))
+    return clips + extra
+
+
 @pytest.fixture
-def sim(clips):
-    estado = Estado(clips)
+def sim(clips_unicos):
+    estado = Estado(clips_unicos)
     srv = crear_servidor(estado)
     estado.url = f"http://127.0.0.1:{srv.server_address[1]}"
     yield estado

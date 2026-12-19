@@ -20,7 +20,12 @@ desde un Android secundario, y te la manda a **Telegram**.
 - **Si se apaga el teléfono a mitad**, al volver a correr retoma donde iba: no repite clips ni gasta de más.
 - **Si se cierra la sesión de Google**, no gasta nada y te avisa por Telegram con captura.
 - **Si Flow falla una escena**, la reintenta una vez; si sigue fallando, la salta y te dice cuál faltó.
-- **Si se acaban los créditos**, monta con lo que haya.
+- **Si se acaban los créditos** a mitad del episodio, no lo manda sin final: guarda los clips y
+  al día siguiente termina las escenas que faltan y lo manda completo (ese día no empieza otro).
+  Si dos días seguidos no alcanza, manda lo que haya para no quedarse trabado.
+- **Si el episodio de ayer quedó a medias**, hoy lo termina primero (esos clips ya costaron créditos).
+- **Si Flow rechaza una escena**, el reintento va con un prompt más suave (sin golpes, llantos, etc.).
+- **Si Google cambia los nombres de los modelos de Gemini**, el bot busca solo los que haya disponibles.
 - **Los personajes** (Yefer, Yuli, Maikol) se describen siempre igual en cada prompt, desde `config.yaml`.
 
 ## La fórmula de los guiones
@@ -85,8 +90,19 @@ En **Actions → flow-bot → Run workflow** eliges la acción:
 - **correr**: hace el episodio de hoy.
 - **sesion**: revisa si la sesión sigue abierta.
 
-Todos los días a las **10:17 a. m.** corre solo (cambia la hora en `.github/workflows/flowbot.yml`,
-en hora UTC = hora dominicana + 4).
+**Si la sesión de Google se cierra**, el mismo "correr" te manda a Telegram el enlace para iniciar
+sesión; inicias, mandas /listo y sigue con el episodio de ese día. Si no respondes en 20 minutos,
+lo vuelve a intentar en la corrida de la tarde.
+
+**Datos del Android:** solo se usa mientras el bot está dentro de Flow (unos 30–60 MB por día).
+El guion, el montaje y el envío a Telegram salen directo desde GitHub.
+
+**Para que el Android no falle:** en Ajustes → Red → VPN → Tailscale activa **VPN siempre activa**
+(así Tailscale vuelve solo si el teléfono se reinicia), y déjalo en el cargador.
+
+Todos los días a las **10:17 a. m.** corre solo, con una corrida de respaldo a las **2:17 p. m.**
+(si el episodio ya salió, la de la tarde no hace nada ni usa el Android). Las horas se cambian en
+`.github/workflows/flowbot.yml`, en hora UTC (= hora dominicana + 4).
 
 **Privacidad:** el repositorio es público. La sesión se guarda cifrada en la rama `estado`,
 la IP de tu casa se oculta en los registros y el enlace del navegador remoto solo va por Telegram.

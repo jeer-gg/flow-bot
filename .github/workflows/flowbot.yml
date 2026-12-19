@@ -3,6 +3,7 @@ name: flow-bot
 on:
   schedule:
     - cron: "17 14 * * *"   # 10:17 a. m. en República Dominicana (14:17 UTC)
+    - cron: "17 18 * * *"   # 2:17 p. m.: respaldo. Si el episodio de hoy ya salió, no hace nada
   workflow_dispatch:
     inputs:
       accion:
@@ -21,10 +22,12 @@ concurrency:
 jobs:
   bot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 80
+    timeout-minutes: 100
     env:
       ACCION: ${{ github.event.inputs.accion || 'correr' }}
       TZ: America/Santo_Domingo
+      FLOWBOT_ENTORNO: actions
+      FLOWBOT_LOGIN_AUTO: "1"
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -48,12 +51,29 @@ jobs:
       - name: Instalar
         run: bash scripts/actions/instalar.sh
 
+      # El estado viene de GitHub, no hace falta el Android para esto
+      - name: Bajar estado
+        id: bajar
+        run: bash scripts/actions/estado.sh bajar
+
+      - name: ¿Ya salió el episodio de hoy?
+        id: hoy
+        run: |
+          if [ "$ACCION" = "correr" ] && python -m flowbot.acciones ya_hecho; then
+            echo "El episodio de hoy ya se envió. Nada que hacer."
+            echo "hecho=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hecho=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: IP de GitHub (antes de Tailscale)
         id: ip0
+        if: steps.hoy.outputs.hecho != 'true'
         run: echo "ip=$(curl -fsS -m 20 https://api.ipify.org)" >> "$GITHUB_OUTPUT"
 
       - name: Conectar al Android con Tailscale
         id: ts
+        if: steps.hoy.outputs.hecho != 'true'
         continue-on-error: true
         uses: tailscale/github-action@v4
         with:
@@ -64,19 +84,25 @@ jobs:
 
       - name: Verificar que sale por la casa
         id: casa
+        if: steps.hoy.outputs.hecho != 'true'
         run: bash scripts/actions/verificar_salida.sh "${{ steps.ip0.outputs.ip }}" "${{ steps.ts.outcome }}"
-
-      - name: Bajar estado
-        id: bajar
-        if: steps.casa.outputs.ok == 'true'
-        run: bash scripts/actions/estado.sh bajar
 
       - name: Correr
         if: steps.casa.outputs.ok == 'true'
-        run: bash scripts/actions/accion.sh
+        env:
+          # el Android solo se usa mientras se está en Flow (ahorra sus datos)
+          FLOWBOT_AL_SALIR_DE_FLOW: sudo tailscale set --exit-node=
+          FLOWBOT_AL_VOLVER_A_FLOW: sudo tailscale set --exit-node=${{ secrets.TS_EXIT_NODE }}
+        run: python -m flowbot.acciones ciclo "$ACCION"
 
       - name: Guardar estado
         if: always() && steps.bajar.outcome == 'success'
         run: |
-          sudo tailscale set --exit-node= || true   # subir a GitHub directo, más rápido
+          sudo tailscale set --exit-node= 2>/dev/null || true   # subir directo a GitHub
           bash scripts/actions/estado.sh subir
+
+      - name: Avisar si algo falló
+        if: failure()
+        run: |
+          sudo tailscale set --exit-node= 2>/dev/null || true
+          python -m flowbot.acciones avisar "flow-bot: la corrida de GitHub falló ($ACCION). Detalles: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true

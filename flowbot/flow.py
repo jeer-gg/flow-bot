@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import re
@@ -61,6 +62,15 @@ JS_INVENTARIO ="""() => {
 }"""
 
 
+SESION_ABIERTA, SESION_CERRADA, SESION_DESCONOCIDA = "abierta", "cerrada", "desconocida"
+COOKIES_SESION = {"SID", "__Secure-1PSID", "__Secure-3PSID", "SSID", "HSID"}
+
+
+def _sin_query(src: str) -> str:
+    """Las URL firmadas cambian sus parámetros cada tanto: el clip es el mismo."""
+    return src.split("?", 1)[0] if src.startswith("http") else src
+
+
 class ErrorFlow(Exception):
     pass
 
@@ -95,6 +105,7 @@ class Flow:
         self.capturas.mkdir(parents=True, exist_ok=True)
         self.sel = yaml.safe_load(Path(selectores or RAIZ / "selectores.yaml").read_text(encoding="utf-8"))
         self.avisos: list[str] = []
+        self.huellas: set[str] = set()  # clips ya descargados en esta sesión (nunca repetir uno)
         self._pw = self.ctx = self.page = None
 
     # ---------- ciclo de vida ----------
@@ -214,18 +225,31 @@ class Flow:
             return []
 
     # ---------- pasos ----------
-    def sesion_activa(self) -> bool:
+    def _cookies_google(self) -> bool:
+        """¿Hay cookies de sesión de Google? (no depende del diseño de la página)"""
+        try:
+            nombres = {c["name"] for c in self.ctx.cookies() if "google" in c.get("domain", "")}
+        except PWError:
+            return False
+        return bool(nombres & COOKIES_SESION)
+
+    def estado_sesion(self) -> str:
+        """'abierta', 'cerrada' o 'desconocida' (la página cambió y no la reconozco).
+        'desconocida' NO dispara un login: avisa con captura para revisar los selectores."""
         self.page.goto(self.cfg["flow"]["url"], wait_until="domcontentloaded", timeout=90_000)
         fin = time.time() + 60
         while time.time() < fin:
             if "accounts.google.com" in self.page.url:
-                return False
+                return SESION_CERRADA
             if self.buscar("nuevo_proyecto", espera=0):
-                return True
+                return SESION_ABIERTA
             if self.buscar("sin_sesion", espera=0):
-                return False
+                return SESION_CERRADA
             time.sleep(1)
-        return False
+        return SESION_DESCONOCIDA if self._cookies_google() else SESION_CERRADA
+
+    def sesion_activa(self) -> bool:
+        return self.estado_sesion() == SESION_ABIERTA
 
     def nuevo_proyecto(self) -> None:
         boton = self.buscar("nuevo_proyecto", espera=20)
@@ -288,7 +312,7 @@ class Flow:
 
     def generar(self, prompt: str, destino: str) -> str:
         """Genera un clip y lo guarda en `destino`. Devuelve la ruta."""
-        antes = set(self._srcs())
+        antes = {_sin_query(x) for x in self._srcs()}
         rx_cred, rx_fallo = _rx(self.sel["texto_sin_creditos"]), _rx(self.sel["texto_fallo"])
 
         self._escribir_prompt(prompt)
@@ -302,10 +326,12 @@ class Flow:
         fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
         while time.time() < fin:
             time.sleep(1)
-            nuevos = [s for s in self._srcs() if s not in antes]
-            if nuevos:
+            nuevos = [x for x in self._srcs() if _sin_query(x) not in antes]
+            for src in nuevos:
                 time.sleep(2)  # que termine de asentarse el elemento
-                return self.descargar(nuevos[0], destino)
+                if self.descargar(src, destino):
+                    return destino
+                antes.add(_sin_query(src))  # era un clip viejo con otra URL: seguir esperando
             try:
                 entradas = self.page.evaluate("() => window.__fbLog || []")
             except PWError:
@@ -319,7 +345,8 @@ class Flow:
                 raise FalloGeneracion("Flow marcó la generación como fallida")
         raise FalloGeneracion("Se acabó el tiempo de espera del clip")
 
-    def descargar(self, src: str, destino: str) -> str:
+    def descargar(self, src: str, destino: str) -> bool:
+        """Baja el clip. False si resulta ser uno que ya se bajó antes (no es el nuevo)."""
         Path(destino).parent.mkdir(parents=True, exist_ok=True)
         datos = b""
         try:
@@ -335,8 +362,13 @@ class Flow:
             datos = self._descargar_con_boton()
         if not _es_mp4(datos):
             raise FalloGeneracion("El clip se generó pero no pude descargarlo")
+        huella = hashlib.sha256(datos).hexdigest()
+        if huella in self.huellas:
+            log.warning("Ese video ya lo había bajado: no es el clip nuevo")
+            return False
+        self.huellas.add(huella)
         Path(destino).write_bytes(datos)
-        return destino
+        return True
 
     def _descargar_con_boton(self) -> bytes:
         try:

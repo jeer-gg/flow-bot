@@ -72,8 +72,18 @@ $('#generar').onclick = async () => {
   setTimeout(async () => {
     if (j.error === 'credits') { toast("You don't have enough credits"); return; }
     if (j.error === 'failed') { toast('Generation failed. Please try again.'); return; }
+    if (MODO.duplicar_viejo && document.querySelectorAll('video').length) {
+      // Flow re-renderiza un clip viejo con otra URL antes de mostrar el nuevo
+      const viejo = document.querySelector('video');
+      const v2 = document.createElement('video');
+      v2.src = MODO.blob ? URL.createObjectURL(await (await fetch(viejo.dataset.orig)).blob())
+                         : viejo.dataset.orig + '?v=' + Date.now();
+      v2.dataset.orig = viejo.dataset.orig;
+      $('#galeria').appendChild(v2);
+      await new Promise(r => setTimeout(r, 2500));
+    }
     for (const url of j.clips) {
-      const v = document.createElement('video'); v.controls = true;
+      const v = document.createElement('video'); v.controls = true; v.dataset.orig = url;
       if (MODO.blob) { const b = await (await fetch(url)).blob(); v.src = URL.createObjectURL(b); }
       else v.src = url;
       const card = document.createElement('div'); card.textContent = prompt;  // Flow repite el prompt
@@ -91,7 +101,8 @@ class Estado:
         self.creditos = creditos
         self.generaciones = []      # lo que pidió el bot (para revisar en los tests)
         self.siguiente = 0
-        self.modo = {"blob": False, "retraso": 1500, "toast": 2500}  # avisos de 2.5 s
+        self.modo = {"blob": False, "retraso": 1500, "toast": 2500, "duplicar_viejo": False}  # avisos de 2.5 s
+        self.rechazar_si_contiene = None   # palabra que hace que Flow rechace la escena
         self.fallar_prompts_con = "FALLA_SIEMPRE"
         self.gemini = {"llamadas": [], "respuesta": None, "rotos": set(), "envoltura": False}
         self.telegram = []          # (metodo, datos, {campo: bytes})
@@ -144,6 +155,10 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                 if not self._sesion():
                     return self._enviar(200, PAGINA_INICIO_SIN_SESION, "text/html")
                 return self._enviar(200, PAGINA_APP.replace("__MODO__", json.dumps(estado.modo)), "text/html")
+            if p == "/v1beta/models":
+                return self._enviar(200, {"models": [
+                    {"name": f"models/{m}", "supportedGenerationMethods": ["generateContent"]}
+                    for m in estado.gemini.get("lista", [])]})
             if p == "/api/creditos":
                 return self._enviar(200, {"creditos": estado.creditos})
             m = re.match(r"/clips/(\d+)\.mp4", p)
@@ -161,6 +176,8 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                 estado.generaciones.append(j)
                 costo = COSTOS[j["modelo"]] * j["n"]
                 if estado.fallar_prompts_con in j["prompt"]:
+                    return self._enviar(200, {"error": "failed"})
+                if estado.rechazar_si_contiene and re.search(estado.rechazar_si_contiene, j["prompt"]):
                     return self._enviar(200, {"error": "failed"})
                 if j["modo"] != "Video" or estado.creditos < costo:
                     return self._enviar(200, {"error": "credits"})

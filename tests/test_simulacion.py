@@ -128,12 +128,38 @@ def test_dia_sin_sesion_no_gasta(cfg, sim):
     assert _estado(cfg, "2026-12-21")["episodio"]["titulo"]
 
 
-def test_creditos_alcanzan_para_menos(cfg, sim):
+def test_sin_creditos_no_manda_episodio_cojo(cfg, sim):
+    """Si los créditos no alcanzan, NO manda el episodio sin final: lo termina mañana."""
     iniciar_sesion(cfg)
     sim.creditos = 20
     assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
-    cap = [x for x in sim.telegram if x[0] == "sendVideo"][0][1]["caption"]
-    assert "Faltaron las escenas 3, 4, 5: se acabaron los créditos" in cap
+    assert [x for x in sim.telegram if x[0] == "sendVideo"] == []
+    assert "Mañana termino" in sim.telegram[-1][1]["text"]
+    assert main.ya_enviado_hoy(cfg, "2026-12-22")          # la 2.ª corrida del día no hace nada
+    assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
+    assert len(sim.generaciones) == 3                        # 2 ok + 1 sin créditos, nada más
+    # día siguiente: créditos nuevos, termina las 3 escenas que faltaban y lo manda completo
+    sim.creditos = 50
+    assert main.correr(cfg, "2026-12-23") == main.SALIDA_OK
+    videos = [x for x in sim.telegram if x[0] == "sendVideo"]
+    assert len(videos) == 1 and "Faltaron" not in videos[0][1]["caption"]
+    assert len(sim.generaciones) == 6
+    assert _estado(cfg, "2026-12-22")["enviado"]
+    assert main.ya_enviado_hoy(cfg, "2026-12-23")            # hoy se usó para terminar el de ayer
+    assert sim.gemini["llamadas"].count("gemini-3.6-flash") == 1   # un solo guion para los dos días
+
+
+def test_dos_dias_sin_creditos_manda_lo_que_hay(cfg, sim):
+    """Si tampoco alcanzan al día siguiente, no se queda trabado: manda lo que hay."""
+    iniciar_sesion(cfg)
+    sim.creditos = 20
+    main.correr(cfg, "2027-02-01")
+    sim.creditos = 10
+    main.correr(cfg, "2027-02-02")
+    sim.creditos = 10
+    assert main.correr(cfg, "2027-02-03") == main.SALIDA_OK
+    cap = [x for x in sim.telegram if x[0] == "sendVideo"][-1][1]["caption"]
+    assert "Faltaron las escenas 5: se acabaron los créditos" in cap
 
 
 def test_escena_fallida_se_salta(cfg, sim):
@@ -150,7 +176,7 @@ def test_escena_fallida_se_salta(cfg, sim):
     assert _estado(cfg, "2026-12-23")["fallidas"] == [1]
 
 
-def test_reanuda_sin_repetir(cfg, sim, clips):
+def test_reanuda_sin_repetir(cfg, sim, clips_unicos):
     """Simula que el teléfono se apagó después de 2 clips: al volver solo genera los 3 que faltan."""
     iniciar_sesion(cfg)
     from tests.simulador import _respuesta_gemini
@@ -160,7 +186,7 @@ def test_reanuda_sin_repetir(cfg, sim, clips):
     hechos = {}
     for i in range(2):
         dst = carpeta / "clips" / f"escena_{i + 1:02d}.mp4"
-        dst.write_bytes(Path(clips[0]).read_bytes())
+        dst.write_bytes(Path(clips_unicos[-1 - i]).read_bytes())
         hechos[str(i)] = str(dst)
     ep = validar_episodio(_respuesta_gemini(5), cfg, 5)
     (carpeta / "estado.json").write_text(json.dumps(

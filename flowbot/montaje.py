@@ -10,6 +10,9 @@ from pathlib import Path
 log = logging.getLogger("flowbot.montaje")
 
 
+MAX_TELEGRAM = 45 * 1024 * 1024
+
+
 class ErrorMontaje(Exception):
     pass
 
@@ -159,4 +162,13 @@ def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
         ])
     else:
         os.replace(unido, salida)
+    # Telegram no acepta videos de más de 50 MB: si se pasa, se comprime más
+    if os.path.getsize(salida) > MAX_TELEGRAM:
+        dur = info(salida)["duracion"] or 60
+        kbps = int(MAX_TELEGRAM * 8 / 1000 / dur * 0.85) - 128
+        tmp = str(Path(salida).with_suffix(".liviano.mp4"))
+        _correr(["ffmpeg", "-y", "-v", "error", "-i", salida, "-c:v", "libx264", "-preset", m["preset"],
+                 "-b:v", f"{max(kbps, 300)}k", "-maxrate", f"{max(kbps, 300)}k", "-bufsize", f"{2 * max(kbps, 300)}k",
+                 "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp])
+        os.replace(tmp, salida)
     return salida

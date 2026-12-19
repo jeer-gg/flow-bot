@@ -223,8 +223,8 @@ def test_login_cancelar_y_tiempo(entorno_login, sim):
     from flowbot import acciones
     cfg = entorno_login
     threading.Timer(4, lambda: _upd(sim, 10, "/cancelar")).start()
-    assert acciones.login(cfg, minutos=1, pausa=1) == 0
+    assert acciones.login(cfg, minutos=1, pausa=1) == 2
     assert "Cancelado" in [d.get("text", "") for m, d, _ in sim.telegram if m == "sendMessage"][-1]
-    assert acciones.login(cfg, minutos=0.1, pausa=1) == 0   # nadie responde: se cierra solo
+    assert acciones.login(cfg, minutos=0.1, pausa=1) == 2   # nadie responde: se cierra solo
     assert "por tiempo" in [d.get("text", "") for m, d, _ in sim.telegram if m == "sendMessage"][-1]
     assert subprocess.run(["pgrep", "-f", "Xvnc :2"]).returncode != 0

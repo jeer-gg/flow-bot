@@ -213,12 +213,31 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
     }
 
 
-def prompt_veo(escena: dict, cfg: dict) -> str:
+# palabras que suelen hacer que Veo rechace la escena; en el reintento se suavizan
+SUAVIZAR = {
+    r"\b(slap|slaps|slapping|hit|hits|hitting|punch\w*|kick\w*|fight\w*|attack\w*)\b": "confronts",
+    r"\b(angrily|furious\w*|rage\w*)\b": "dramatically",
+    r"\b(cry|cries|crying|sob\w*)\b": "pouts",
+    r"\b(blood\w*|wound\w*|injur\w*|hurt\w*)\b": "upset",
+    r"\b(kiss\w*)\b": "hugs",
+    r"\b(naked|nude|diaper only|bath\w*)\b": "fully dressed",
+}
+
+
+def suavizar(texto: str) -> str:
+    for patron, cambio in SUAVIZAR.items():
+        texto = re.sub(patron, cambio, texto, flags=re.I)
+    return texto
+
+
+def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     """Prompt final para Veo: las fichas de los personajes las ponemos nosotros (no Gemini)
-    para que sean idénticas en todas las escenas, y la cámara sale del rol de la escena."""
+    para que sean idénticas en todas las escenas, y la cámara sale del rol de la escena.
+    suave=True: versión más tranquila para reintentar si Flow rechazó la escena."""
     g = cfg["guion"]
     fichas = "; ".join(f"{n} is {g['personajes'][n].strip()}" for n in escena["personajes"])
-    partes = [g["estilo_visual"].strip(), f"Characters: {fichas}.", f"Scene: {escena['accion']}"]
+    accion = suavizar(escena["accion"]) if suave else escena["accion"]
+    partes = [g["estilo_visual"].strip(), f"Characters: {fichas}.", f"Scene: {accion}"]
     camara = CAMARA.get(escena.get("rol", ""))
     if camara:
         partes.append(f"Camera: {camara}")
@@ -228,6 +247,8 @@ def prompt_veo(escena: dict, cfg: dict) -> str:
             f'{escena["habla"]} says in Spanish ({g["idioma_dialogos"]}), lip-synced, clear baby-like voice, '
             f'dramatic telenovela delivery: "{escena["dialogo"]}"{corte}'
         )
+    if suave:
+        partes.append("Wholesome, playful, family-friendly cartoon comedy tone; all babies fully dressed.")
     partes.append("No subtitles, no text on screen.")
     return " ".join(partes)
 
@@ -243,6 +264,31 @@ def texto_publicacion(ep: dict) -> str:
     return "\n\n".join(lineas)
 
 
+def _modelos_disponibles(clave: str, api_base: str | None) -> list[str]:
+    """Si los nombres de la config ya no existen, pregunta a Google cuáles hay y elige
+    los "flash" más nuevos (los del plan gratis)."""
+    base = (api_base or API).split("/models/")[0]
+    try:
+        r = requests.get(f"{base}/models", headers={"x-goog-api-key": clave}, timeout=30,
+                         params={"pageSize": 200})
+        r.raise_for_status()
+        modelos = r.json().get("models", [])
+    except (requests.RequestException, ValueError) as e:
+        log.warning("No pude listar modelos de Gemini: %s", e)
+        return []
+    nombres = []
+    for m in modelos:
+        nombre = m.get("name", "").removeprefix("models/")
+        if ("generateContent" in m.get("supportedGenerationMethods", []) and "flash" in nombre
+                and not re.search(r"image|tts|audio|live|embedding|thinking|exp", nombre)):
+            nombres.append(nombre)
+
+    def version(n: str):
+        num = re.search(r"gemini-(\d+(?:\.\d+)?)", n)
+        return (float(num.group(1)) if num else 0.0, "lite" not in n, "preview" not in n)
+    return sorted(set(nombres), key=version, reverse=True)[:4]
+
+
 def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None = None,
                       plan: dict | None = None) -> dict:
     clave = cfg["secretos"]["gemini_key"]
@@ -254,7 +300,14 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
         "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
     }
     errores = []
-    for modelo in cfg["guion"]["modelos"]:
+    modelos = list(cfg["guion"]["modelos"])
+    probados: set[str] = set()
+    descubiertos = False
+    while modelos:
+        modelo = modelos.pop(0)
+        if modelo in probados:
+            continue
+        probados.add(modelo)
         for intento in range(2):
             url = (api_base or API).format(modelo=modelo)
             try:
@@ -271,4 +324,10 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
             except (requests.RequestException, KeyError, IndexError, ValueError, ErrorGuion) as e:
                 errores.append(f"{modelo} intento {intento + 1}: {e}")
                 log.warning("Gemini %s falló: %s", modelo, e)
+        if not modelos and not descubiertos:
+            descubiertos = True
+            nuevos = [m for m in _modelos_disponibles(clave, api_base) if m not in probados]
+            if nuevos:
+                log.info("Probando modelos que ofrece Google ahora: %s", ", ".join(nuevos))
+                modelos.extend(nuevos)
     raise ErrorGuion("Ningún modelo de Gemini funcionó:\n" + "\n".join(errores[-6:]))
