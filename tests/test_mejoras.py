@@ -305,3 +305,17 @@ def test_sesion_sobrevive_al_navegador_del_login(cfg, sim, tmp_path, monkeypatch
     r.detener()
     with Flow(cfg, str(tmp_path / "cap")) as f:
         assert f.estado_sesion() == "abierta"
+
+
+# ---------- claves nuevas de Gemini "AQ." ----------
+def test_clave_aq_que_solo_va_como_parametro(cfg, sim):
+    sim.gemini["clave"] = "solo_param"
+    ep = guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+    assert len(ep["escenas"]) == 5
+
+
+def test_clave_mala_dice_el_motivo_y_no_insiste(cfg, sim):
+    sim.gemini["clave"] = "mala"
+    with pytest.raises(guion.ErrorClave, match="API_KEY_INVALID"):
+        guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+    assert sim.gemini["llamadas"] == ["gemini-3.6-flash", "gemini-3.6-flash"]   # header y ?key=, nada más

@@ -24,6 +24,10 @@ class ErrorGuion(Exception):
     pass
 
 
+class ErrorClave(ErrorGuion):
+    """La clave de Gemini no sirve: no tiene sentido probar otros modelos."""
+
+
 # ---------- estructura ----------
 ROLES = {
     "gancho": "GANCHO: arranca en el momento MÁS fuerte de la historia, a mitad de la acción, sin presentar "
@@ -264,6 +268,16 @@ def texto_publicacion(ep: dict) -> str:
     return "\n\n".join(lineas)
 
 
+def _motivo(r: requests.Response) -> str:
+    """Explica en corto por qué Google respondió con error (sin repetir la clave)."""
+    try:
+        err = r.json().get("error", {})
+        razones = [d.get("reason") for d in err.get("details", []) if d.get("reason")]
+        return f"{r.status_code} {err.get('status', '')} {' '.join(razones)} {err.get('message', '')[:160]}".strip()
+    except ValueError:
+        return f"{r.status_code} {r.text[:160]}"
+
+
 def _modelos_disponibles(clave: str, api_base: str | None) -> list[str]:
     """Si los nombres de la config ya no existen, pregunta a Google cuáles hay y elige
     los "flash" más nuevos (los del plan gratis)."""
@@ -271,6 +285,8 @@ def _modelos_disponibles(clave: str, api_base: str | None) -> list[str]:
     try:
         r = requests.get(f"{base}/models", headers={"x-goog-api-key": clave}, timeout=30,
                          params={"pageSize": 200})
+        if r.status_code in (401, 403):
+            r = requests.get(f"{base}/models", timeout=30, params={"pageSize": 200, "key": clave})
         r.raise_for_status()
         modelos = r.json().get("models", [])
     except (requests.RequestException, ValueError) as e:
@@ -312,8 +328,14 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
             url = (api_base or API).format(modelo=modelo)
             try:
                 r = requests.post(url, json=cuerpo, headers={"x-goog-api-key": clave}, timeout=120)
+                if r.status_code in (401, 403):
+                    # claves nuevas "AQ." : algunas cuentas solo las aceptan como parámetro ?key=
+                    r = requests.post(url, json=cuerpo, params={"key": clave}, timeout=120)
+                if r.status_code in (401, 403):
+                    raise ErrorClave("Google rechazó la clave de Gemini: " + _motivo(r)
+                                     + "\nRevisa que GEMINI_API_KEY esté copiada exacta (sin espacios).")
                 if r.status_code in (400, 404):
-                    errores.append(f"{modelo}: {r.status_code} {r.text[:200]}")
+                    errores.append(f"{modelo}: {r.status_code} {_motivo(r)}")
                     break  # modelo no existe o petición rechazada: pasar al siguiente
                 r.raise_for_status()
                 datos = r.json()
@@ -322,6 +344,8 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
                 ep["modelo"] = modelo
                 return ep
             except (requests.RequestException, KeyError, IndexError, ValueError, ErrorGuion) as e:
+                if isinstance(e, ErrorClave):
+                    raise
                 errores.append(f"{modelo} intento {intento + 1}: {e}")
                 log.warning("Gemini %s falló: %s", modelo, e)
         if not modelos and not descubiertos:

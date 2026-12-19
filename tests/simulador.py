@@ -235,11 +235,19 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                     estado.siguiente += 1
                 return self._enviar(200, {"clips": urls})
 
-            m = re.match(r"/v1beta/models/([^:]+):generateContent", self.path)
+            m = re.match(r"/v1beta/models/([^:?]+):generateContent", self.path)
             if m:
                 cuerpo = json.loads(self.rfile.read(largo))
                 modelo = m.group(1)
                 estado.gemini["llamadas"].append(modelo)
+                modo_clave = estado.gemini.get("clave")
+                trae_param = "key=" in self.path
+                if modo_clave == "solo_param" and not trae_param:
+                    return self._enviar(401, {"error": {"status": "UNAUTHENTICATED", "message": "x",
+                                                        "details": [{"reason": "ACCESS_TOKEN_TYPE_UNSUPPORTED"}]}})
+                if modo_clave == "mala":
+                    return self._enviar(401, {"error": {"status": "UNAUTHENTICATED", "message": "API key not valid",
+                                                        "details": [{"reason": "API_KEY_INVALID"}]}})
                 if modelo in estado.gemini["rotos"]:
                     return self._enviar(404, {"error": {"message": "model not found"}})
                 pedido = cuerpo["contents"][0]["parts"][0]["text"]
