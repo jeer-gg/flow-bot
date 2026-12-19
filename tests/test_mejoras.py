@@ -247,3 +247,26 @@ def test_listo_sin_barra(cfg, sim):
     for i, texto in enumerate(["Listo", "listo.", "/LISTO", "Cancelar", "hola", "listo por fin"], 1):
         sim.updates.append({"update_id": i, "message": {"chat": {"id": 777}, "text": texto}})
     assert Control(cfg, sim.url).leer_comandos(espera=0) == ["/listo", "/listo", "/listo", "/cancelar", "/listo"]
+
+
+# ---------- la sesión de Flow se borra al cerrar Chrome, la de Google no ----------
+def test_entra_solo_con_la_sesion_de_google(cfg, sim, tmp_path):
+    """Lo que pasó en la primera prueba real: Flow muestra la portada tras reabrir Chrome."""
+    iniciar_sesion(cfg)   # Chrome se cierra: la cookie de Flow muere, la de Google queda
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+
+
+def test_elige_la_cuenta_guardada(cfg, sim, tmp_path):
+    sim.modo["elegir_cuenta"] = True
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+
+
+def test_google_pide_contrasena_es_sesion_cerrada(cfg, sim, tmp_path):
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "cerrada"
+        assert "signin" in f.page.url          # se detuvo en la contraseña: no escribe nada
+        assert f.page.locator("input[type=password]").input_value() == ""

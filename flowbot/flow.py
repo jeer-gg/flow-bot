@@ -237,17 +237,50 @@ class Flow:
         """'abierta', 'cerrada' o 'desconocida' (la página cambió y no la reconozco).
         'desconocida' NO dispara un login: avisa con captura para revisar los selectores."""
         self.page.goto(self.cfg["flow"]["url"], wait_until="domcontentloaded", timeout=90_000)
-        fin = time.time() + 60
+        intentos_portada = 0
+        fin = time.time() + 90
         while time.time() < fin:
             if "accounts.google.com" in self.page.url:
-                return SESION_CERRADA
+                # Google pide elegir cuenta: si la cuenta ya está guardada, basta con tocarla
+                if self._elegir_cuenta_guardada():
+                    time.sleep(3)
+                    continue
+                return SESION_CERRADA  # pide correo o contraseña: la sesión de Google se cerró
             if self.buscar("nuevo_proyecto", espera=0) or self.buscar("con_sesion", espera=0):
                 self.cerrar_bienvenida()
                 return SESION_ABIERTA
-            if self.buscar("sin_sesion", espera=0):
-                return SESION_CERRADA
+            portada = self.buscar("sin_sesion", espera=0)
+            if portada:
+                # La sesión propia de Flow se borra al cerrar el navegador, pero la de Google no:
+                # al tocar "Crear con Google Flow" entra solo si Google todavía nos recuerda.
+                if intentos_portada >= 2:
+                    return SESION_CERRADA
+                intentos_portada += 1
+                try:
+                    portada.click()
+                except PWError:
+                    pass
+                time.sleep(4)
+                continue
             time.sleep(1)
         return SESION_DESCONOCIDA if self._cookies_google() else SESION_CERRADA
+
+    def _elegir_cuenta_guardada(self) -> bool:
+        """En la pantalla "Elige una cuenta" toca la cuenta ya iniciada (no escribe contraseñas)."""
+        if self.page.locator("input[type=password]:visible, input[type=email]:visible").count():
+            return False
+        cuenta = self.page.get_by_role("link", name=re.compile(r"@gmail\.com|@googlemail\.com", re.I))
+        try:
+            if cuenta.count() and cuenta.first.is_visible():
+                cuenta.first.click()
+                return True
+            boton = self.page.get_by_role("button", name=re.compile(r"^(continuar|continue)$", re.I))
+            if boton.count() and boton.first.is_visible():
+                boton.first.click()
+                return True
+        except PWError:
+            pass
+        return False
 
     def sesion_activa(self) -> bool:
         return self.estado_sesion() == SESION_ABIERTA

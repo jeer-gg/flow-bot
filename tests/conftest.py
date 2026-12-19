@@ -90,5 +90,5 @@ def iniciar_sesion(cfg):
             cfg["navegador"]["perfil"], headless=True, executable_path=CHROME or None,
             args=["--no-sandbox", "--password-store=basic"])
         p = ctx.new_page()
-        p.goto(cfg["flow"]["url"].replace("/fx/tools/flow", "/login"))
+        p.goto(cfg["flow"]["url"].replace("/fx/tools/flow", "/login?iniciar=1"))
         ctx.close()

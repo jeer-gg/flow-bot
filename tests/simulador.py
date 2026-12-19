@@ -18,7 +18,7 @@ COSTOS = {"Veo 3.1 - Lite": 10, "Veo 3.1 - Fast": 20, "Veo 3.1 - Quality": 100}
 
 PAGINA_INICIO_SIN_SESION = """<!doctype html><html><body>
 <h1>Flow</h1><p>Create with Flow</p>
-<a href="/login" role="button">Create with Google Flow</a>
+<a href="/login" role="button">Crear con Google Flow</a>
 </body></html>"""
 
 PAGINA_APP = r"""<!doctype html><html><head><meta charset="utf-8"><style>
@@ -167,9 +167,30 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
 
         def do_GET(self):
             p = self.path.split("?")[0]
+            cookies = self.headers.get("Cookie") or ""
             if p == "/login":
-                return self._enviar(302, b"", "text/plain", {
-                    "Set-Cookie": "sesion=1; Path=/; Max-Age=31536000", "Location": "/fx/tools/flow"})
+                # Como el Flow real: la sesión de Flow es "de navegador" (se borra al cerrarlo),
+                # la de Google es persistente. Con Google recordado, Flow entra solo.
+                if "iniciar=1" in self.path or "google=1" in cookies:
+                    if (estado.modo.get("elegir_cuenta") and "iniciar=1" not in self.path
+                            and "elegida=1" not in self.path):
+                        return self._enviar(302, b"", "text/plain", {"Location": "/accounts.google.com/chooser"})
+                    extra = {"Location": "/fx/tools/flow"}
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", "google=1; Path=/; Max-Age=31536000")
+                    self.send_header("Set-Cookie", "sesion=1; Path=/")
+                    self.send_header("Location", extra["Location"])
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                return self._enviar(302, b"", "text/plain", {"Location": "/accounts.google.com/v3/signin"})
+            if p == "/accounts.google.com/v3/signin":
+                return self._enviar(200, "<html><body><h1>Iniciar sesión</h1><input type='email'>"
+                                         "<input type='password'></body></html>", "text/html")
+            if p == "/accounts.google.com/chooser":
+                return self._enviar(200, "<html><body><h1>Elige una cuenta</h1>"
+                                         "<a href='/login?elegida=1'>Daniel Garcia danielyeyeco@gmail.com</a>"
+                                         "</body></html>", "text/html")
             if p.startswith("/fx/tools/flow"):
                 if not self._sesion():
                     return self._enviar(200, PAGINA_INICIO_SIN_SESION, "text/html")
