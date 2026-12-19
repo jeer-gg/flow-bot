@@ -32,6 +32,7 @@ from .config import RAIZ
 
 log = logging.getLogger("flowbot.control")
 AYUDA = __doc__.split("Comandos (solo responde a TU chat):")[1].strip()
+ALFABETO_CLARO = "abcdefghjkmnpqrstuvwxyzACDEFGHJKLMNPQRSTUVWXYZ23456789"
 SIN_BARRA = {"listo", "cancelar", "estado", "correr", "login", "explorar", "ayuda"}
 RX_TUNEL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 LOGIN_MINUTOS = 35
@@ -109,7 +110,8 @@ class LoginRemoto:
         tmp = Path("/tmp/flowbot-login")
         tmp.mkdir(exist_ok=True)
         # VNC solo acepta 8 caracteres de contraseña
-        self.clave = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(8))
+        # sin letras que se confunden en el teléfono (I/l/1, O/0, etc.)
+        self.clave = "".join(secrets.choice(ALFABETO_CLARO) for _ in range(8))
         pw = subprocess.run(["vncpasswd", "-f"], input=self.clave.encode(), capture_output=True, check=True)
         (tmp / "passwd").write_bytes(pw.stdout)
         os.chmod(tmp / "passwd", 0o600)
@@ -137,7 +139,8 @@ class LoginRemoto:
         while time.time() < fin:
             url = url_del_tunel(tunel_log.read_text(errors="ignore") if tunel_log.exists() else "")
             if url:
-                self.url = f"{url}/vnc.html?autoconnect=1&resize=scale"
+                # la contraseña va en el enlace: entra solo, sin escribir nada
+                self.url = f"{url}/vnc.html?autoconnect=1&resize=scale&password={self.clave}"
                 return self.url
             time.sleep(1)
         self.detener()
@@ -290,7 +293,7 @@ class Control:
                 return
             self.login_hasta = time.time() + LOGIN_MINUTOS * 60
             self.responder(
-                f"1. Abre este enlace en Safari:\n{url}\n\n2. Contraseña: {self.login.clave}\n\n"
+                f"1. Abre este enlace (entra solo):\n{url}\n\nSi pide contraseña: {self.login.clave}\n\n"
                 "3. Inicia sesión en Flow con la cuenta secundaria de Google.\n"
                 f"4. Cuando veas tus proyectos, manda /listo.\n\nSe cierra solo en {LOGIN_MINUTOS} minutos.")
         elif cmd == "/listo":

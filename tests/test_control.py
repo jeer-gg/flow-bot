@@ -106,7 +106,8 @@ def test_login_remoto_completo(cfg, sim, tmp_path, monkeypatch):
     login = LoginRemoto(cfg)
     url = login.iniciar()
     try:
-        assert url == "https://prueba-uno-dos.trycloudflare.com/vnc.html?autoconnect=1&resize=scale"
+        assert url == f"https://prueba-uno-dos.trycloudflare.com/vnc.html?autoconnect=1&resize=scale&password={login.clave}"
+        assert not set(login.clave) & set("Il1O0o")
         assert len(login.clave) == 8 and login.activo
         # mientras tanto, la corrida diaria no puede tocar el perfil
         with pytest.raises(SystemExit) as e:

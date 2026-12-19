@@ -92,11 +92,12 @@ def login(cfg: dict, minutos: int = LOGIN_MINUTOS, pausa: float = 5.0) -> int:
         return 1
     try:
         c.responder(
-            f"1. Abre este enlace (Safari o el Chrome del Android):\n{url}\n\n"
-            f"2. Contraseña: {remoto.clave}\n\n"
-            "3. Inicia sesión en Flow con la cuenta del Android.\n"
-            "4. Cuando veas tus proyectos de Flow, manda /listo aquí.\n"
-            f"   (o /cancelar). Se cierra solo en {minutos} minutos.")
+            f"1. Abre este enlace (entra solo, sin contraseña):\n{url}\n\n"
+            f"   Si aun así te pide contraseña, es: {remoto.clave}\n\n"
+            "2. Toca Crear con Google Flow e inicia sesión con la cuenta del Android.\n"
+            "3. Si sale un cartel de bienvenida, toca Siguiente.\n"
+            "4. Cuando veas Mis proyectos, escribe listo aquí (o cancelar).\n"
+            f"Se cierra solo en {minutos} minutos.")
         log.info("Navegador remoto abierto; esperando /listo")
         fin = time.time() + minutos * 60
         listo = False
