@@ -301,6 +301,19 @@ class Flow:
                 time.sleep(1.2)
             except PWError:
                 break
+        # recorridos tipo "1/3 Welcome to the new Flow... Next / Skip" (no siempre son ventanas)
+        rx_saltar = _rx(self.sel.get("saltar_recorrido", "(?!)"))
+        for _ in range(3):
+            loc = self.page.get_by_role("button", name=rx_saltar)
+            try:
+                visibles = [loc.nth(i) for i in range(min(loc.count(), 5)) if loc.nth(i).is_visible()]
+                if not visibles:
+                    break
+                visibles[0].click()
+                cerrados += 1
+                time.sleep(1)
+            except PWError:
+                break
         if cerrados:
             log.info("Cerré %d cartel(es) de bienvenida", cerrados)
         return cerrados

@@ -337,8 +337,29 @@ def explorar(cfg: dict) -> int:
         if not flow.sesion_activa():
             tg.avisar("explorar: no hay sesión iniciada", flow.captura("sin_sesion"))
             return SALIDA_SESION
+        flow.cerrar_bienvenida()
         tg.avisar("explorar: inicio de Flow", flow.captura("inicio"))
         tg.documento(flow.inventario(str(carpeta / "inventario_inicio.json")))
+        # pantallas extra de la página de inicio nueva (Crear video, Proyectos)
+        vistos = set()
+        for spec in flow.sel.get("explorar_extra", []):
+            nombre = spec["nombre"].replace("_texto", "")
+            if nombre in vistos:
+                continue
+            try:
+                loc = flow._locator({k: v for k, v in spec.items() if k != "nombre"})
+                if loc.count() and loc.first.is_visible():
+                    loc.first.click()
+                    time.sleep(3)
+                    flow.cerrar_bienvenida()
+                    vistos.add(nombre)
+                    tg.avisar(f"explorar: {nombre}", flow.captura(nombre))
+                    tg.documento(flow.inventario(str(carpeta / f"inventario_{nombre}.json")))
+                    flow.page.goto(flow.cfg["flow"]["url"], wait_until="domcontentloaded")
+                    time.sleep(4)
+                    flow.cerrar_bienvenida()
+            except Exception as e:  # noqa: BLE001
+                log.warning("explorar %s: %s", nombre, e)
         try:
             flow.nuevo_proyecto()
             tg.avisar("explorar: proyecto nuevo", flow.captura("proyecto"))
