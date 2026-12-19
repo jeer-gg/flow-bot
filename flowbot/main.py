@@ -359,6 +359,56 @@ def _explorar_panel_video(flow, tg, carpeta: Path) -> None:
         log.warning("explorar panel: %s", e)
 
 
+def _explorar_editor(flow, tg, carpeta: Path) -> None:
+    """Dentro del proyecto: escribe una idea SIN enviarla (a veces aparecen el modelo y el formato)
+    y abre los menús del editor uno por uno. Nunca toca 'Iniciar generación'."""
+    from .flow import _rx
+
+    def foto(nombre: str, texto: str) -> None:
+        tg.avisar(f"explorar: {texto}", flow.captura(nombre))
+        tg.documento(flow.inventario(str(carpeta / f"inventario_{nombre}.json")))
+
+    caja = flow.buscar("caja_prompt", espera=10)
+    try:
+        if caja:
+            caja.click()
+            flow.page.keyboard.insert_text("Un bebé llorando en una cocina, estilo telenovela")
+            time.sleep(3)
+            foto("proyecto_escrito", "proyecto con idea escrita (NO se envió)")
+    except Exception as e:  # noqa: BLE001
+        log.warning("explorar escribir: %s", e)
+    try:  # si ya hay un botón de modelo (p. ej. "Veo 3.1 - Fast"), abrirlo
+        boton = flow.buscar("abrir_ajustes", espera=3)
+        if boton:
+            boton.click()
+            time.sleep(1.5)
+            foto("ajustes", "ajustes del modelo abiertos")
+            flow.page.keyboard.press("Escape")
+            time.sleep(1)
+    except Exception as e:  # noqa: BLE001
+        log.warning("explorar ajustes: %s", e)
+    for spec in flow.sel.get("explorar_proyecto", []):
+        try:
+            loc = flow.page.get_by_role("button", name=_rx(spec["name"]))
+            if not (loc.count() and loc.first.is_visible()):
+                tg.avisar(f"explorar: no vi el botón {spec['nombre']}")
+                continue
+            loc.first.click()
+            time.sleep(2)
+            foto(spec["nombre"], f"menú {spec['nombre']}")
+            flow.page.keyboard.press("Escape")
+            time.sleep(1)
+        except Exception as e:  # noqa: BLE001
+            log.warning("explorar %s: %s", spec["nombre"], e)
+    try:
+        if caja:
+            caja.click()
+            flow.page.keyboard.press("Control+A")
+            flow.page.keyboard.press("Delete")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _rx_sel(flow, clave: str):
     from .flow import _rx
     return _rx(flow.sel.get(clave, "(?!)"))
@@ -404,14 +454,7 @@ def explorar(cfg: dict) -> int:
             flow.nuevo_proyecto()
             tg.avisar("explorar: proyecto nuevo", flow.captura("proyecto"))
             tg.documento(flow.inventario(str(carpeta / "inventario_proyecto.json")))
-            boton = flow.buscar("abrir_ajustes", espera=10)
-            if boton:
-                boton.click()
-                time.sleep(1.5)
-                tg.avisar("explorar: ajustes abiertos", flow.captura("ajustes"))
-                tg.documento(flow.inventario(str(carpeta / "inventario_ajustes.json")))
-            else:
-                tg.avisar("explorar: no encontré el botón de ajustes")
+            _explorar_editor(flow, tg, carpeta)
         except Exception as e:  # noqa: BLE001
             tg.avisar(f"explorar: {e}", flow.captura("error"))
     print(f"Reporte enviado a Telegram. Archivos en {carpeta}")

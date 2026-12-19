@@ -231,8 +231,10 @@ def test_explorar_y_sesion(cfg, sim):
     iniciar_sesion(cfg)
     assert main.explorar(cfg) == main.SALIDA_OK
     docs = [x for x in sim.telegram if x[0] == "sendDocument"]
-    assert len(docs) == 3
-    inv = json.loads(docs[-1][2]["document"])
+    nombres = [d[2].get("_nombre", "") for d in docs]
+    assert len(docs) >= 3, nombres
+    inv = next(json.loads(d[2]["document"]) for d in docs
+               if any("Portrait" in (e["texto"] or "") for e in json.loads(d[2]["document"])["elementos"]))
     assert any("Portrait" in (e["texto"] or "") for e in inv["elementos"])
     assert sim.generaciones == []  # explorar no gasta créditos
     assert main.sesion(cfg) == main.SALIDA_OK

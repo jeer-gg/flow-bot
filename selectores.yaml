@@ -45,7 +45,8 @@ boton_generar:
 
 # Botón que abre los ajustes de generación (suele mostrar el nombre del modelo)
 abrir_ajustes:
-  - {role: button, name: "(?i)^(?!.*(introducing|dismiss|banner)).*(veo|omni|settings|ajustes|configuraci[oó]n|tune)"}
+  # OJO: el botón "Configuración" del proyecto es de la vista (cuadrícula, sonido), NO del modelo
+  - {role: button, name: "(?i)^(?!.*(introducing|dismiss|banner)).*(veo|omni|modelo|model\\b|tune)"}
   - {css: "button[aria-label*='ettings']"}
 
 # Opciones dentro de los ajustes (regex del nombre visible)
@@ -90,3 +91,8 @@ cerrar_anuncio: "(?i)^dismiss .* banner$|^cerrar anuncio"
 destino_proyecto: "(?i)destino del proyecto|project destination"
 # Pestaña "Proyectos" de la página de inicio (ahí está el botón "Proyecto nuevo")
 pestana_proyectos: "(?i)(proyectos|projects)\\s*$"
+# Botones del editor del proyecto que explorar abre para buscar modelo / formato / cantidad
+explorar_proyecto:
+  - {nombre: ingredientes, name: "(?i)agregar ingredientes|add ingredients"}
+  - {nombre: config_agentes, name: "(?i)configuraci[oó]n de agentes|agent settings"}
+  - {nombre: filtros_avanzados, name: "(?i)filtros avanzados|advanced filters"}
