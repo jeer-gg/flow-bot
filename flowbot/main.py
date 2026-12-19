@@ -396,6 +396,8 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
             loc.first.click()
             time.sleep(2)
             foto(spec["nombre"], f"menú {spec['nombre']}")
+            if spec["nombre"] == "config_agentes":
+                _explorar_video_predeterminado(flow, tg, foto)
             flow.page.keyboard.press("Escape")
             time.sleep(1)
         except Exception as e:  # noqa: BLE001
@@ -407,6 +409,32 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
             flow.page.keyboard.press("Delete")
     except Exception:  # noqa: BLE001
         pass
+
+
+def _explorar_video_predeterminado(flow, tg, foto) -> None:
+    """Abre 'Configuración predeterminada del video' y cada desplegable de adentro (sin generar)."""
+    from .flow import _rx
+    try:
+        tg.avisar(f"explorar: ajustes de video actuales -> {flow.resumen_video() or '(no lo vi)'}")
+        boton = flow.page.get_by_role("button", name=_rx(flow.sel["video_predeterminado"]))
+        if not boton.count():
+            return
+        boton.first.click()
+        time.sleep(2)
+        foto("video_predeterminado", "configuración predeterminada del video")
+        menus = flow.page.locator("mat-select, [role=combobox], button[aria-haspopup]")
+        for i in range(min(menus.count(), 4)):
+            el = menus.nth(i)
+            if not el.is_visible():
+                continue
+            el.click()
+            time.sleep(1.5)
+            foto(f"video_menu_{i + 1}", f"desplegable {i + 1} de los ajustes de video")
+            flow.page.keyboard.press("Escape")
+            time.sleep(1)
+        flow.elegir(flow.sel["atras"], espera=2)
+    except Exception as e:  # noqa: BLE001
+        log.warning("explorar video predeterminado: %s", e)
 
 
 def _rx_sel(flow, clave: str):

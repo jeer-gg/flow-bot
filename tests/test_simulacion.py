@@ -68,7 +68,8 @@ def test_fallo_y_sin_creditos(cfg, sim, tmp_path):
 
 
 def test_ajuste_imposible_avisa(cfg, sim, tmp_path):
-    """Si Google cambia un nombre (aquí: un modelo que no existe), avisa y sigue."""
+    """Modo NO estricto: si Google cambia un nombre (aquí: un modelo que no existe), avisa y sigue."""
+    cfg["flow"]["estricto_ajustes"] = False
     iniciar_sesion(cfg)
     cfg["flow"]["modelo"] = "Veo 9 - Turbo"
     with _flow(cfg, tmp_path) as f:

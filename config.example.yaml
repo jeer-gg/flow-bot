@@ -17,7 +17,11 @@ flow:
   reintentos_por_escena: 1
   # Si true, el bot se detiene cuando no logra poner el modelo / formato / salidas.
   # Si false, avisa por Telegram con captura y sigue igual.
-  estricto_ajustes: false
+  # Flow nuevo (dic 2026): el proyecto es un "agente"; se le antepone esto al prompt
+  prefijo_agente: >-
+    Genera exactamente UN video (no imágenes, no variantes) con la configuración predeterminada de video,
+    sin hacerme preguntas, usando este prompt tal cual:
+  estricto_ajustes: true   # si no logra poner modelo/9:16/1 resultado, NO genera (no gasta créditos)
   pausa_entre_clips: [20, 60]     # segundos aleatorios entre clips (parece más humano)
 
 # ---------- Navegador ----------

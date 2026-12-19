@@ -96,3 +96,8 @@ explorar_proyecto:
   - {nombre: ingredientes, name: "(?i)agregar ingredientes|add ingredients"}
   - {nombre: config_agentes, name: "(?i)configuraci[oó]n de agentes|agent settings"}
   - {nombre: filtros_avanzados, name: "(?i)filtros avanzados|advanced filters"}
+# --- Flow con agente (dic 2026): los ajustes de video están en "Configuración de agentes" ---
+config_agentes: "(?i)configuraci[oó]n de agentes|agent settings"
+video_predeterminado: "(?i)configuraci[oó]n predeterminada del v[ií]deo|default video settings"
+confirmar_nunca: "(?i)^\\s*(nunca|never)\\b"
+atras: "(?i)^\\s*(atr[aá]s|back)\\s*$"

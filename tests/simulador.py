@@ -14,7 +14,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-COSTOS = {"Veo 3.1 - Lite": 10, "Veo 3.1 - Fast": 20, "Veo 3.1 - Quality": 100}
+COSTOS = {"Omni 1.2 Flash": 10, "Veo 3.1 - Lite": 10, "Veo 3.1 - Fast": 20, "Veo 3.1 - Quality": 100}
 
 PAGINA_INICIO_SIN_SESION = """<!doctype html><html><body>
 <h1>Flow</h1><p>Create with Flow</p>
@@ -53,7 +53,7 @@ video{width:120px;height:200px;background:#000;margin:4px}
 </div>
 <script>
 const MODO = __MODO__;
-let st = {modo:'Image', asp:'16:9', n:2, modelo:'Veo 3.1 - Fast'};
+var st = {modo:'Image', asp:'16:9', n:2, modelo:'Veo 3.1 - Fast'};
 const $ = s => document.querySelector(s);
 if (MODO.inicio_2026) {  // página de inicio real de dic 2026
   $('#inicio').innerHTML = `<h2>¡Hola Daniel! ¿Qué quieres crear?</h2>
@@ -97,8 +97,37 @@ document.querySelectorAll('[role=option]').forEach(o => o.onclick = () => {
   st.modelo=o.textContent; $('#nombreModelo').textContent=st.modelo;
   $('#abreModelo').textContent = st.modelo + ' arrow_drop_down'; $('#menuModelo').style.display='none'; });
 document.addEventListener('keydown', e => { if(e.key==='Escape'){ $('#panel').style.display='none'; $('#menuModelo').style.display='none'; }});
+if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de agentes"
+  st = {modo:'Video', asp:'16:9', n:1, modelo:'Omni 1.2 Flash'}; let confirmar = 'Siempre';
+  $('#ajustes').remove();
+  const a = document.createElement('div');
+  a.innerHTML = `<button id="cfgAg" aria-label="Configuración de agentes">settings_2</button>
+   <div id="panelAg" style="display:none">
+     <div role="radiogroup"><button role="radio" id="rSiempre">Siempre info</button><button role="radio" id="rNunca">Nunca info</button></div>
+     <button id="vidDef"></button>
+     <div id="subVid" style="display:none">
+       <button class="m">Veo 3.1 - Lite</button><button class="m">Omni 1.2 Flash</button><button class="m">Veo 3.1 - Quality</button>
+       <button class="a">9:16</button><button class="a">16:9</button>
+       <button class="c">1</button><button class="c">2</button>
+       <button id="atras2" aria-label="Atrás">arrow_back</button></div>
+     <button id="atras" aria-label="Atrás">arrow_back</button></div>`;
+  $('#proyecto').prepend(a);
+  const pinta = () => $('#vidDef').textContent =
+    `videocam Configuración predeterminada del video ${st.modelo}, ${st.asp}, ${st.n} resultado${st.n>1?'s':''} arrow_forward`;
+  pinta();
+  $('#cfgAg').onclick = () => $('#panelAg').style.display='block';
+  $('#rSiempre').onclick = () => confirmar='Siempre'; $('#rNunca').onclick = () => { confirmar='Nunca'; window.__nunca=true; };
+  $('#vidDef').onclick = () => { $('#subVid').style.display='block'; $('#vidDef').style.display='none'; };
+  $('#atras2').onclick = () => { $('#subVid').style.display='none'; $('#vidDef').style.display=''; pinta(); };
+  $('#atras').onclick = () => $('#panelAg').style.display='none';
+  document.querySelectorAll('#subVid .m').forEach(b => b.onclick = () => st.modelo=b.textContent);
+  document.querySelectorAll('#subVid .a').forEach(b => b.onclick = () => st.asp=b.textContent);
+  document.querySelectorAll('#subVid .c').forEach(b => b.onclick = () => st.n=+b.textContent);
+  window.__confirmar = () => confirmar;
+}
 $('#generar').onclick = async () => {
   const prompt = $('#prompt').value; if(!prompt) return;
+  if (MODO.agente && window.__confirmar() === 'Siempre') { toast('¿Quieres que genere el video?'); return; }
   const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt})});
   const j = await r.json();
   setTimeout(async () => {

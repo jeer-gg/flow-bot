@@ -334,3 +334,33 @@ def test_inicio_2026_proyecto_nuevo_en_pestana(cfg, sim, tmp_path):
         f.ajustar()
         f.generar("prueba 2026", str(tmp_path / "c.mp4"))
     assert len(sim.generaciones) == 1
+
+
+# ---------- Flow con agente (dic 2026) ----------
+def test_agente_pone_lite_vertical_y_verifica(cfg, sim, tmp_path):
+    sim.modo["agente"] = True
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        assert f.ajustes_correctos(f.resumen_video() or "Veo 3.1 - Lite, 9:16, 1 resultado")
+        assert f.page.evaluate("window.__nunca || false")       # ya no pide confirmación
+        f.generar("bebé llorando", str(tmp_path / "c.mp4"))
+    g = sim.generaciones[-1]
+    assert (g["modelo"], g["asp"], g["n"]) == ("Veo 3.1 - Lite", "9:16", 1)
+    assert g["prompt"].startswith("Genera exactamente UN video") and g["prompt"].endswith("bebé llorando")
+
+
+def test_agente_no_genera_si_no_puede_ajustar(cfg, sim, tmp_path):
+    """Si Flow no deja poner el modelo barato, NO se gasta ni un crédito (estricto)."""
+    sim.modo["agente"] = True
+    cfg["flow"]["modelo"] = "Modelo Que No Existe"
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        with pytest.raises(Exception):
+            f.ajustar()
+        assert not f.page.evaluate("window.__nunca || false")   # sigue pidiendo confirmación
+    assert sim.generaciones == []

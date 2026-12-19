@@ -364,7 +364,76 @@ class Flow:
         if self.cfg["flow"]["estricto_ajustes"]:
             raise ErrorFlow(msg)
 
+    def _patron_modelo(self) -> str:
+        m = self.cfg["flow"]["modelo"]
+        return "(?i)" + r"\s*[-–]?\s*".join(re.escape(p) for p in re.split(r"\s*[-–]\s*|\s+", m) if p)
+
+    def resumen_video(self) -> str:
+        """Texto del botón 'Configuración predeterminada del video' (p. ej. 'Omni 1.2 Flash, 16:9, 1 resultado')."""
+        loc = self.page.get_by_role("button", name=_rx(self.sel["video_predeterminado"]))
+        try:
+            if loc.count() and loc.first.is_visible():
+                return re.sub(r"\s+", " ", loc.first.inner_text(timeout=3000))
+        except PWError:
+            pass
+        return ""
+
+    def ajustes_correctos(self, texto: str) -> bool:
+        f = self.cfg["flow"]
+        n = int(f["salidas_por_prompt"])
+        formato = r"\s*:\s*".join(re.escape(x) for x in f["formato"].split(":"))
+        return bool(re.search(self._patron_modelo(), texto) and re.search(formato, texto)
+                    and re.search(rf"(?<!\d){n}\s*(resultados?|results?|outputs?)", texto, re.I))
+
+    def _ajustar_agente(self) -> bool:
+        """Flow con agente: Configuración de agentes → Configuración predeterminada del video →
+        modelo, formato y cantidad; luego se VERIFICA leyendo el resumen. Devuelve False si no es este Flow."""
+        f = self.cfg["flow"]
+        boton = self.page.get_by_role("button", name=_rx(self.sel["config_agentes"]))
+        try:
+            if not (boton.count() and boton.first.is_visible()):
+                return False
+        except PWError:
+            return False
+        self.modo_agente = True
+        boton.first.click()
+        time.sleep(1.5)
+        if not self.ajustes_correctos(self.resumen_video()):
+            video = self.page.get_by_role("button", name=_rx(self.sel["video_predeterminado"]))
+            if video.count():
+                video.first.click()
+                time.sleep(1.5)
+                self.captura("ajustes_video")
+                self.elegir(self.sel["opcion_formato"][f["formato"]], espera=3)
+                self.elegir(self.sel["opcion_salidas"].replace("{n}", str(f["salidas_por_prompt"])), espera=3)
+                if not self.elegir(self._patron_modelo(), espera=3):
+                    menu = self.buscar("abrir_modelos", espera=3, ultimo=True)
+                    if menu:
+                        menu.click()
+                        time.sleep(0.8)
+                        self.elegir(self._patron_modelo(), espera=3)
+                time.sleep(1)
+                for _ in range(2):   # volver al resumen
+                    if self.resumen_video():
+                        break
+                    if not self.elegir(self.sel["atras"], espera=2):
+                        self.page.keyboard.press("Escape")
+                    time.sleep(1)
+        resumen = self.resumen_video()
+        ok = self.ajustes_correctos(resumen)
+        log.info("ajustes de video: %r -> %s", resumen, ok)
+        self._paso(f"modelo {f['modelo']}, {f['formato']}, {f['salidas_por_prompt']} resultado "
+                   f"(Flow muestra: {resumen or 'nada'})", ok)
+        if ok:
+            # sin esto el agente pide confirmación y nunca genera solo
+            self._paso("confirmar antes de generar: Nunca", self.elegir(self.sel["confirmar_nunca"], espera=3))
+        self.elegir(self.sel["atras"], espera=2)
+        time.sleep(0.5)
+        return True
+
     def ajustar(self) -> None:
+        if self._ajustar_agente():
+            return
         f = self.cfg["flow"]
         boton = self.buscar("abrir_ajustes", espera=15)
         self._paso("abrir ajustes", boton is not None)
@@ -409,7 +478,10 @@ class Flow:
         antes = {_sin_query(x) for x in self._srcs()}
         rx_cred, rx_fallo = _rx(self.sel["texto_sin_creditos"]), _rx(self.sel["texto_fallo"])
 
-        self._escribir_prompt(prompt)
+        texto = prompt
+        if getattr(self, "modo_agente", False) and self.cfg["flow"].get("prefijo_agente"):
+            texto = self.cfg["flow"]["prefijo_agente"].strip() + "\n\n" + prompt
+        self._escribir_prompt(texto)
         self.page.evaluate(JS_VIGIA)  # desde aquí anota cada aviso nuevo
         boton = self.buscar("boton_generar", espera=10)
         if boton and boton.is_enabled():
