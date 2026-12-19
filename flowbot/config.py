@@ -9,7 +9,7 @@ import yaml
 
 RAIZ = Path(__file__).resolve().parent.parent
 EJEMPLO = RAIZ / "config.example.yaml"
-REEMPLAZAR = {"personajes"}
+REEMPLAZAR = {"personajes", "voces", "perfiles", "principales", "tropos"}
 
 
 class ErrorConfig(Exception):
@@ -88,6 +88,10 @@ def validar(cfg: dict) -> None:
     g = cfg["guion"]
     if not g.get("personajes"):
         errores.append("guion.personajes no puede estar vacío")
+    else:
+        raros = [n for n in (g.get("principales") or []) if n not in g["personajes"]]
+        if raros:
+            errores.append(f"guion.principales tiene nombres que no están en personajes: {raros}")
     if not isinstance(g.get("partes_por_historia", 3), int) or g.get("partes_por_historia", 3) < 1:
         errores.append("guion.partes_por_historia debe ser un entero de 1 en adelante")
     if not isinstance(g.get("tropos", []), list):

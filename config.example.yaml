@@ -33,40 +33,123 @@ navegador:
 guion:
   # Se prueban en orden: si uno falla o no existe, pasa al siguiente.
   modelos: ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
-  idioma_dialogos: "español dominicano"
+  # Sale del prompt maestro (análisis de 10 babynovelas virales). Para jerga dominicana cambia esta línea.
+  idioma_dialogos: "español mexicano norteño, con jerga natural"
   estilo_visual: >-
-    Hyper-realistic cinematic 3D animation of cute chubby babies acting in a dramatic
-    Latin American telenovela, soft dramatic lighting, shallow depth of field,
-    vertical 9:16 framing, close and medium shots, expressive faces.
-  # Describe a cada personaje SIEMPRE igual para que Veo los mantenga parecidos.
+    Ultra-detailed photorealistic cinematic film, vertical 9:16, 35mm lens, shallow depth of field,
+    warm golden-hour light or warm interiors. All characters are real-looking toddlers aged 1 to 3
+    acting out a serious adult Latin American telenovela drama. Realistic skin texture, subtle film grain,
+    subtle handheld camera.
+  # Ropa fija = "uniforme". Se repite completa en cada prompt: es lo que mantiene a los personajes iguales.
   personajes:
     Yefer: >-
-      a chubby baby boy about 1 year old, light brown skin, short curly black hair,
-      wearing a white oversized t-shirt, a thin gold chain and a red cap turned backwards
+      a chubby toddler boy about 2 years old, light brown skin, short black hair, a trucker cap worn
+      backwards, a green-and-cream varsity jacket, a thin gold chain with a small dice pendant,
+      baggy jeans and retro high-top sneakers
     Yuli: >-
-      a baby girl about 1 year old, tan skin, long dark wavy hair with a pink scrunchie,
-      big gold hoop earrings, wearing a pink crop hoodie and white sneakers
+      a toddler girl about 2 years old, tan skin, long brown hair in a high ponytail with a big pink satin
+      bow, a pastel pink knit two-piece outfit and white platform sneakers
     Maikol: >-
-      a baby boy about 1 year old, dark skin, short fade haircut, wearing a black
-      tank top, ripped jeans and small sunglasses
-  max_palabras_dialogo: 14   # Veo tiene ~8 s por clip: frases cortas
+      a toddler boy about 2 years old, fair skin, slicked-back blond hair, dark sunglasses, a cream knit
+      polo shirt, tailored trousers, suede loafers and a huge shiny watch
+    Brayitan: >-
+      a toddler boy about 2 years old, olive skin, buzz-cut hair, a tracksuit with side stripes,
+      a thick gold Cuban chain, slides with white socks
+    Don Cuco: >-
+      a toddler boy about 3 years old with a small fake black mustache, a white cowboy hat, an embroidered
+      western shirt, a brown leather vest and a big silver belt buckle
+    Jhonny: >-
+      a chubby toddler boy about 2 years old, messy brown hair, an oversized orange hoodie, cargo shorts,
+      skate sneakers, always holding a snack
+    Doña Cuca: >-
+      a toddler girl about 3 years old with grey hair in a bun, small reading glasses, a maroon velvet
+      tracksuit, holding a flip-flop sandal in her hand
+    Kimberlyn: >-
+      a toddler girl about 2 years old, long dark hair with colorful butterfly clips, a crop top,
+      flared jeans and a phone in her hand
+    Chepe: >-
+      a toddler boy about 3 years old in a white doctor coat with a stethoscope and tiny round glasses
+    Yahir: >-
+      a toddler boy about 2 years old, wavy dark hair, a black fedora hat, a black mariachi-style jacket
+      with silver details, holding a small guitar
+    Lupita: >-
+      a toddler girl about 3 years old with pink hair rollers and a floral house dress,
+      always peeking over a fence
+    Wilmer: >-
+      a toddler boy about 2 years old with a white apron, a paper cap and a little notepad
+    Dayana: >-
+      a toddler girl about 2 years old, sunglasses on her head, a white tennis outfit with a visor
+      and a tiny luxury-style handbag without logos
+    Don Pancho: >-
+      a toddler boy about 3 years old with a palm straw hat, a plaid shirt and a small debt notebook
+    Estiven: >-
+      a baby boy about 1 year old, diaper visible under his pants, a pacifier clipped to his shirt
+    Brithy: >-
+      a toddler girl about 2 years old, blonde high pigtails, heart-shaped sunglasses, a pastel pink set,
+      holding a phone on a mini ring light
+    Yese: >-
+      a toddler girl about 2 years old, dark curly hair with a red headband, giant hoop earrings,
+      a denim jacket and red sneakers
+  # Voz fija de cada personaje: va en cada prompt para que Veo le ponga siempre una voz parecida.
+  voces:
+    Yefer: "warm, slightly raspy toddler boy voice, talks fast, sweet but dramatic"
+    Yuli: "high-pitched sassy toddler girl voice, dramatic sighs"
+    Maikol: "slow, smug, deep-ish toddler boy voice, speaks with superiority"
+    Brayitan: "nasal, sly toddler boy voice, friendly tone that sounds fake"
+    Don Cuco: "low, gravelly, authoritative toddler voice, speaks slowly"
+    Jhonny: "goofy toddler boy voice, talks with his mouth full"
+    Doña Cuca: "strict, scolding toddler grandma voice"
+    Kimberlyn: "whispery gossip toddler girl voice"
+    Chepe: "calm, monotone toddler doctor voice"
+    Yahir: "romantic, soft singing toddler voice"
+    Lupita: "excited, nosy toddler girl voice, fast whispering"
+    Wilmer: "cheerful, clueless toddler boy voice"
+    Dayana: "snobby, stretched-out toddler girl voice"
+    Don Pancho: "grumpy toddler voice, impatient"
+    Estiven: "tiny babbling baby voice, says only a few words"
+    Brithy: "bubbly influencer toddler girl voice, talks to her phone"
+    Yese: "loud, angry, jealous toddler girl voice"
+  # Personalidad y frase típica (para Gemini; no se manda a Veo).
+  perfiles:
+    Yefer: "Yeferson 'el Yefer', protagonista humilde, trabajador, enamorado e ingenuo. Pierde al principio y gana o aprende al final."
+    Yuli: "Yuliana 'la Yuli', la novia dramática; a veces interesada, cambia de opinión rápido. Frase: 'Ay no, qué oso contigo.'"
+    Maikol: "El rival rico y presumido, con troca de lujo. Habla poco y con aire de superioridad."
+    Brayitan: "'El primo', parece leal y siempre traiciona. Frase: 'Confía en mí, primo.'"
+    Don Cuco: "El patrón; decide destinos. Frase: 'Ya está decidido, mijo.'"
+    Jhonny: "El mejor amigo fiel y chistoso, siempre comiendo algo. Frase: 'Te lo dije, wey.'"
+    Doña Cuca: "La mamá o abuela brava, con la chancla en la mano."
+    Kimberlyn: "La amiga intrigosa. Frase: 'Amiga, date cuenta.'"
+    Chepe: "El doctor que da malas noticias con cero tacto. Frase: 'Le tengo dos noticias, las dos malas.'"
+    Yahir: "El ex que vuelve con serenata."
+    Lupita: "La vecina chismosa, siempre asomada."
+    Wilmer: "El mesero o taquero que interrumpe las escenas dramáticas. Frase: '¿Ya están listos para ordenar?'"
+    Dayana: "La nueva novia presumida de Maikol."
+    Don Pancho: "El prestamista o dueño de la casa; cobra en el peor momento."
+    Estiven: "El hermanito menor; revela secretos sin querer."
+    Brithy: "La influencer fresa; todo lo graba. Frase: 'Esperen, esto lo subo a mis historias.'"
+    Yese: "La ex celosa y brava; aparece de la nada a reclamar. Frase: '¿Y esta quién es, Yeferson?'"
+  principales: ["Yefer", "Yuli", "Maikol", "Brayitan", "Don Cuco", "Jhonny"]
+  max_secundarios: 2          # secundarios por historia, como máximo
+  max_palabras_linea: 8       # cada línea de diálogo: 2 a 7 palabras, nunca más de 8
+  max_palabras_dialogo: 14    # total por escena de 8 s
   # Historias por partes: cada día sale la parte siguiente y termina en cliffhanger.
   serial: true
-  partes_por_historia: 3     # la última parte resuelve el misterio y arranca otra historia
-  # Temas de telenovela. Se rotan para no repetir el mismo seguido.
+  partes_por_historia: 3     # 1: gancho + plan/promesa · 2: traición/revelación · 3: clímax + remate
+  # Tramas tipo telenovela (amor, dinero, traición, migración). Se rotan para no repetir.
   tropos:
-    - "infidelidad: alguien vio a su pareja con otro bebé en la guardería"
-    - "¿quién es el papá?: aparece un muñeco bebé y nadie sabe de quién es"
-    - "el gemelo malvado que nadie sabía que existía"
-    - "la herencia de la abuela: un biberón de oro y todos lo quieren"
-    - "la boda interrumpida en la guardería"
-    - "amnesia: un bebé se golpea con un juguete y no recuerda a su pareja"
-    - "la mejor amiga traicionera que roba el chupete y el novio"
-    - "el secreto del pañal: alguien esconde algo en la pañalera"
-    - "la suegra (la abuela) que no acepta la relación"
-    - "intercambiados al nacer: la verdad sale en la fiesta de cumpleaños"
-    - "venganza: el bebé humillado vuelve rico y con lentes oscuros"
-    - "el chisme del barrio que destruye una amistad"
+    - "el Yefer se va a trabajar lejos por la Yuli y alguien de confianza lo traiciona"
+    - "pone un negocio (taquería, paletería, carwash) y alguien llega a arruinar la inauguración"
+    - "una pedida de mano que sale terriblemente mal"
+    - "le revisa el celular a su pareja y encuentra algo impactante"
+    - "boda interrumpida: '¿alguien se opone?'"
+    - "una serenata que termina descubriendo otra cosa"
+    - "una fiesta sorpresa que sale al revés"
+    - "deudas con Don Pancho y un plan desesperado para juntar la feria"
+    - "el ex vuelve rico y quiere recuperar a la novia"
+    - "el doctor da una mala noticia y todos tienen que juntar dinero"
+    - "Don Cuco decide mandar al Yefer a trabajar a otra ciudad"
+    - "la influencer graba un chisme y se hace viral en todo el barrio"
+    - "el primo se queda con la troca, el negocio y la novia"
 
 # ---------- Montaje ----------
 montaje:

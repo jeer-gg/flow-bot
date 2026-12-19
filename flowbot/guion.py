@@ -87,16 +87,64 @@ def siguiente_parte(cfg: dict, historial: list) -> dict:
             "tropo": random.choice(libres) if libres else "", "resumen": "", "cliffhanger": "", "nueva": True}
 
 
+ACTOS = {
+    # qué parte de la fórmula de 5 actos (prompt maestro) le toca a cada parte del día
+    1: "ACTO 1 GANCHO + ACTO 2 PLAN O PROMESA: arranca en medio del conflicto con la primera línea ya dramática; "
+       "el protagonista toma una decisión por amor o por dinero (irse a trabajar lejos, poner un negocio, "
+       "pedir matrimonio, juntar para algo) y suele haber una promesa. Al final asoma la amenaza.",
+    2: "ACTO 3 TRAICIÓN O REVELACIÓN: llega alguien inesperado o se descubre algo (celular, llamada, visita, "
+       "otra persona en la casa). Un giro nuevo en cada escena. Puedes usar saltos de tiempo "
+       "('1 año después', 'Mientras tanto en Monterrey…').",
+    3: "ACTO 4 CLÍMAX + ACTO 5 REMATE: confrontación, lágrimas, boda interrumpida o despedida; y al final un giro "
+       "irónico o de karma (el traidor pierde todo, el rico termina lavando trastes en la taquería). "
+       "Última línea corta y emocional.",
+}
+
+REGLAS_MAESTRO = """TONO Y LENGUAJE
+- Drama de telenovela SERIO vivido por bebés: el humor nace del contraste.
+- Cada línea de diálogo tiene 2 a 7 palabras, nunca más de 8. Suena natural, con jerga.
+- Los personajes se llaman por apodos ("el Yefer", "la Yuli"), "primo", "compa", "mi reina", "rey".
+- Sin groserías ni insultos: son bebés (y Veo rechaza las escenas groseras).
+- Cada parte necesita al menos 1 "detalle bebé" NUEVO que rompa el drama, del tipo:
+  "Empeñé mi carriola para comprarte el anillo." / una pelea que se detiene porque a alguien se le cayó
+  el chupón / "Mi abogado es mi peluche, habla con él." (no repitas estos tal cual, inventa).
+
+REGLA DE ORIGINALIDAD
+- Todo debe ser ORIGINAL. Nunca uses personajes, nombres, frases, títulos ni tramas de otras cuentas del
+  género (Abelito, Aldo, Sofi, Chacal, Bryan, Camila, Chalino). Usa solo el elenco de abajo.
+- Copia la estructura y el ritmo, no el contenido. Si una línea se parece a una frase famosa, reescríbela."""
+
+
+def _elenco(g: dict, plan: dict) -> str:
+    perfiles = g.get("perfiles") or {}
+    principales = [n for n in (g.get("principales") or []) if n in g["personajes"]] or list(g["personajes"])
+    secundarios = [n for n in g["personajes"] if n not in principales]
+    def linea(n):
+        return f"- {n}: {perfiles.get(n, '').strip() or 'personaje del elenco'}"
+    txt = "Principales:\n" + "\n".join(linea(n) for n in principales)
+    if secundarios:
+        txt += (f"\nSecundarios (máximo {g.get('max_secundarios', 2)} por historia; "
+                "si la historia ya usó alguno, sigue con el mismo):\n" + "\n".join(linea(n) for n in secundarios))
+    return txt
+
+
 def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
     g = cfg["guion"]
-    nombres = ", ".join(g["personajes"].keys())
     roles = estructura(n, plan["final"])
     pasos = "\n".join(f"  Escena {i + 1} ({r}): {ROLES[r]}" for i, r in enumerate(roles))
     previas = "\n".join(f"- {h.get('historia') or h.get('titulo')}" for h in
                         [_como_dict(x) for x in historial[-30:]]) or "(ninguna todavía)"
+    if plan["total"] <= 1:
+        acto = "Historia completa en una sola parte: gancho, plan, traición, clímax y remate."
+    elif plan["final"]:
+        acto = ACTOS[3]
+    elif plan["parte"] == 1:
+        acto = ACTOS[1]
+    else:
+        acto = ACTOS[2]
     if plan["nueva"]:
         contexto = (f"Empieza una HISTORIA NUEVA de {plan['total']} partes. Esta es la PARTE 1.\n"
-                    f"Tropo principal de telenovela: {plan['tropo'] or 'el que más enganche'}.\n"
+                    f"Trama: {plan['tropo'] or 'la que más enganche'}.\n"
                     f"No repitas estas historias ya hechas:\n{previas}")
     else:
         contexto = (f"Esta es la PARTE {plan['parte']} de {plan['total']} de la historia \"{plan['historia']}\".\n"
@@ -106,42 +154,52 @@ def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
                     "y enseguida abre una incógnita nueva y más grande.")
         if plan["final"]:
             contexto += "\nEs la ÚLTIMA parte: la gran incógnita se resuelve en la última escena."
-    return f"""Eres el guionista de una cuenta viral de "babynovelas": mini telenovelas donde bebés actúan
-dramas de telenovela exagerados. El humor sale de que son bebés tomándose todo con dramatismo total.
+    return f"""Eres guionista y director de "babynovelas": telenovelas verticales donde todos los personajes son
+bebés de 1 a 3 años, fotorrealistas, que viven dramas de adultos (amor, traición, dinero, negocios, migración).
 
 {contexto}
 
-FÓRMULA (es lo que hace que la gente vea hasta el final y pida la parte 2):
-- Bucle abierto: en TODO momento el público tiene al menos una pregunta sin responder.
-  Cada escena responde algo pequeño y abre algo más grande.
-- Nada de presentaciones ni contexto al principio: se entiende sobre la marcha.
-- Cada escena termina en tensión: una mirada, un grito, un "¿quéee?".
-- Frases cortas de telenovela, fáciles de recordar y de repetir en comentarios.
-- Tropos clásicos llevados al mundo bebé (biberones, chupetes, guardería, pañales, juguetes, la abuela).
+LO QUE LE TOCA A ESTA PARTE: {acto}
 
-Escribe exactamente {n} escenas de 8 segundos, con esta estructura:
+FÓRMULA VIRAL:
+- En TODO momento el público tiene al menos una pregunta sin responder.
+- Nada de presentaciones: se entiende sobre la marcha. Cada escena termina en tensión.
+
+{REGLAS_MAESTRO}
+
+ELENCO (usa solo estos nombres, exactos; su ropa y su voz las ponemos nosotros):
+{_elenco(g, plan)}
+
+Escribe exactamente {n} escenas. Cada escena = 1 video de 8 segundos cortado en 2 a 4 planos rápidos
+(multi-shot, 1 a 3 s cada uno). Estructura:
 {pasos}
 
-Personajes (usa solo estos nombres, exactos): {nombres}.
-Diálogos en {g['idioma_dialogos']}, máximo {g['max_palabras_dialogo']} palabras por escena, UN solo personaje habla por escena.
-Nada sexual, violento ni vulgar: son bebés.
+Diálogos en {g['idioma_dialogos']}. Por escena: 1 o 2 líneas, máximo {g.get('max_palabras_linea', 8)} palabras
+cada una y {g['max_palabras_dialogo']} en total. Cada línea con su tono de actuación.
 
 Responde SOLO con JSON con esta forma:
 {{
   "historia": "nombre de la historia (el mismo en todas sus partes)",
-  "titulo": "título de esta parte, con gancho",
-  "gancho_pantalla": "3 a 6 palabras en MAYÚSCULAS que plantean la incógnita sin resolverla, ej. ¿QUIÉN ES EL PAPÁ?",
+  "titulo": "formato del canal: [Personaje] [hace algo] pero [giro]",
+  "gancho_pantalla": "3 a 6 palabras en MAYÚSCULAS que plantean la incógnita sin resolverla",
   "pregunta_comentarios": "pregunta para que la gente comente su teoría",
-  "descripcion": "texto corto para publicar con 2-3 hashtags",
+  "descripcion": "texto corto para publicar + #bebés #memes #babynovelas y 2 hashtags del tema",
   "resumen": "2 frases de lo que pasó en esta parte",
   "cliffhanger": "qué quedó sin resolver al final",
   "escenas": [
     {{
       "rol": "{roles[0]}",
+      "lugar": "in English: setting (e.g. humble Mexican house with yellow wall at sunset, taco stand, church)",
       "personajes": ["Nombre1", "Nombre2"],
-      "habla": "Nombre1",
-      "dialogo": "lo que dice",
-      "accion": "in English: what happens, setting, emotions (1-2 sentences)"
+      "planos": [
+        {{"tipo": "close-up", "segundos": 2, "accion": "in English: what happens in this shot"}},
+        {{"tipo": "medium shot", "segundos": 3, "accion": "..."}}
+      ],
+      "dialogos": [
+        {{"habla": "Nombre1", "linea": "lo que dice", "tono": "in English: e.g. crying but determined"}}
+      ],
+      "efectos": ["in English: sound effect"],
+      "accion": "in English: one-sentence summary of the scene"
     }}
   ]
 }}"""
@@ -168,6 +226,52 @@ def _gancho(texto: str, respaldo: str) -> str:
     return t.upper()
 
 
+def _limpio(t) -> str:
+    return re.sub(r"\s+", " ", str(t or "")).strip().replace('"', "'")
+
+
+def _planos(crudos) -> list[dict]:
+    """2 a 4 planos de 1-3 s que suman ~8 s (multi-shot); si Gemini no los manda, no hay planos."""
+    planos = []
+    for p in (crudos or [])[:4] if isinstance(crudos, list) else []:
+        if not isinstance(p, dict) or not _limpio(p.get("accion")):
+            continue
+        try:
+            seg = max(1, min(4, round(float(p.get("segundos") or 2))))
+        except (TypeError, ValueError):
+            seg = 2
+        planos.append({"tipo": _limpio(p.get("tipo"))[:30] or "medium shot", "segundos": seg,
+                       "accion": _limpio(p.get("accion"))[:300]})
+    return planos
+
+
+def _lineas(e: dict, personajes: dict, nombres: list, habla, cfg: dict) -> list[dict]:
+    """Normaliza los diálogos: acepta el formato nuevo (dialogos con tono) y el viejo (dialogo + habla)."""
+    g = cfg["guion"]
+    maxl = int(g.get("max_palabras_linea", g["max_palabras_dialogo"]))
+    total = int(g["max_palabras_dialogo"])
+    crudos = e.get("dialogos")
+    if not isinstance(crudos, list) or not crudos:
+        crudos = [{"habla": habla, "linea": e.get("dialogo"), "tono": ""}] if _limpio(e.get("dialogo")) else []
+    lineas, usadas = [], 0
+    for d in crudos[:2]:
+        if not isinstance(d, dict):
+            continue
+        texto = _limpio(d.get("linea") or d.get("dialogo"))
+        if not texto:
+            continue
+        quien = d.get("habla") if d.get("habla") in personajes else (habla or nombres[0])
+        tope = min(maxl, total - usadas)
+        if tope < 2:
+            break
+        pal = texto.split()
+        if len(pal) > tope:   # se recorta sin "..." (los "..." solo marcan el corte del cliffhanger)
+            texto = " ".join(pal[:tope]).rstrip(",;:")
+        usadas += len(texto.split())
+        lineas.append({"habla": quien, "linea": texto, "tono": _limpio(d.get("tono"))[:100]})
+    return lineas
+
+
 def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> dict:
     personajes = cfg["guion"]["personajes"]
     plan = plan or {"historia": "", "parte": 1, "total": 1, "final": True, "tropo": "", "nueva": True}
@@ -186,20 +290,24 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
             nombres.append(habla)
         if not nombres:
             raise ErrorGuion(f"Escena {i} sin personajes válidos: {e.get('personajes')}")
-        accion = str(e.get("accion") or "").strip()
+        planos = _planos(e.get("planos"))
+        accion = str(e.get("accion") or "").strip() or "; ".join(p["accion"] for p in planos)
         if not accion:
             raise ErrorGuion(f"Escena {i} sin acción")
-        dialogo = re.sub(r"\s+", " ", str(e.get("dialogo") or "")).strip().replace('"', "'")
-        palabras = dialogo.split()
-        if len(palabras) > maxp:
-            dialogo = " ".join(palabras[:maxp]).rstrip(",;") + "..."
+        lineas = _lineas(e, personajes, nombres, habla, cfg)
+        for l in lineas:
+            if l["habla"] not in nombres:
+                nombres.append(l["habla"])
         rol = roles[i - 1]  # el rol lo fija la estructura, no Gemini
-        if rol == "cliffhanger" and dialogo and not dialogo.endswith("..."):
+        if rol == "cliffhanger" and lineas and not lineas[-1]["linea"].endswith("..."):
             # se corta ANTES de revelar: quita la última palabra (suele ser el nombre o la respuesta)
-            pal = dialogo.rstrip(".!?¡¿ ").split()
-            dialogo = " ".join(pal[:-1] if len(pal) > 2 else pal) + "..."
-        limpias.append({"rol": rol, "personajes": nombres, "habla": habla or nombres[0],
-                        "dialogo": dialogo, "accion": accion})
+            pal = lineas[-1]["linea"].rstrip(".!?¡¿ ").split()
+            lineas[-1]["linea"] = " ".join(pal[:-1] if len(pal) > 2 else pal) + "..."
+        dialogo = " ".join(l["linea"] for l in lineas)
+        efectos = [re.sub(r"\s+", " ", str(x)).strip()[:80] for x in (e.get("efectos") or []) if str(x).strip()][:3]
+        limpias.append({"rol": rol, "personajes": nombres, "habla": lineas[0]["habla"] if lineas else (habla or nombres[0]),
+                        "dialogo": dialogo, "dialogos": lineas, "planos": planos, "efectos": efectos,
+                        "lugar": str(e.get("lugar") or "").strip()[:200], "accion": accion})
     titulo = str(ep["titulo"]).strip()[:120]
     return {
         "historia": (plan["historia"] or str(ep.get("historia") or titulo)).strip()[:120],
@@ -235,25 +343,39 @@ def suavizar(texto: str) -> str:
 
 
 def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
-    """Prompt final para Veo: las fichas de los personajes las ponemos nosotros (no Gemini)
-    para que sean idénticas en todas las escenas, y la cámara sale del rol de la escena.
+    """Prompt final para Veo: las fichas (ropa) y las voces de los personajes las ponemos nosotros
+    (no Gemini) para que sean idénticas en todas las escenas.
     suave=True: versión más tranquila para reintentar si Flow rechazó la escena."""
     g = cfg["guion"]
+    voces = g.get("voces") or {}
+    s = suavizar if suave else (lambda t: t)
     fichas = "; ".join(f"{n} is {g['personajes'][n].strip()}" for n in escena["personajes"])
-    accion = suavizar(escena["accion"]) if suave else escena["accion"]
-    partes = [g["estilo_visual"].strip(), f"Characters: {fichas}.", f"Scene: {accion}"]
-    camara = CAMARA.get(escena.get("rol", ""))
-    if camara:
-        partes.append(f"Camera: {camara}")
-    if escena["dialogo"]:
-        corte = " The line is cut off mid-sentence." if escena["dialogo"].endswith("...") else ""
-        partes.append(
-            f'{escena["habla"]} says in Spanish ({g["idioma_dialogos"]}), lip-synced, clear baby-like voice, '
-            f'dramatic telenovela delivery: "{escena["dialogo"]}"{corte}'
-        )
+    partes = [g["estilo_visual"].strip(), f"Characters (keep outfits exactly): {fichas}."]
+    if escena.get("lugar"):
+        partes.append(f"Setting: {escena['lugar']}.")
+    planos = escena.get("planos") or []
+    if planos:
+        tomas = "; ".join(f"Shot {i} ({p['tipo']}, {p['segundos']}s): {s(p['accion'])}"
+                          for i, p in enumerate(planos, 1))
+        partes.append(f"8-second multi-shot sequence with fast cuts. {tomas}.")
+    else:
+        partes.append(f"Scene: {s(escena['accion'])}")
+        camara = CAMARA.get(escena.get("rol", ""))
+        if camara:
+            partes.append(f"Camera: {camara}")
+    lineas = escena.get("dialogos") or (
+        [{"habla": escena["habla"], "linea": escena["dialogo"], "tono": ""}] if escena.get("dialogo") else [])
+    for l in lineas:
+        voz = voces.get(l["habla"], "clear baby-like voice")
+        tono = s(l.get("tono") or "dramatic telenovela delivery")
+        corte = " The line is cut off mid-sentence." if l["linea"].endswith("...") else ""
+        partes.append(f'{l["habla"]} ({voz}) says in Spanish ({g["idioma_dialogos"]}), lip-synced, {tono}: '
+                      f'"{l["linea"]}"{corte}')
+    if escena.get("efectos"):
+        partes.append("Sound effects: " + ", ".join(escena["efectos"]) + ".")
     if suave:
-        partes.append("Wholesome, playful, family-friendly cartoon comedy tone; all babies fully dressed.")
-    partes.append("No subtitles, no text on screen.")
+        partes.append("Wholesome, playful, family-friendly comedy tone; all babies fully dressed.")
+    partes.append("Baby voices only. No music. No subtitles, no text on screen.")
     return " ".join(partes)
 
 

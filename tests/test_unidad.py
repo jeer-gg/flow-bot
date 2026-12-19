@@ -64,7 +64,7 @@ def test_validar_episodio_limpia(cfg):
     out = guion.validar_episodio(ep, cfg, 2)
     e1 = out["escenas"][0]
     assert e1["personajes"] == ["Yefer", "Yuli"]        # quita el inventado, agrega a quien habla
-    assert len(e1["dialogo"].split()) == 14 and e1["dialogo"].endswith("...")
+    assert len(e1["dialogo"].split()) == 8 and not e1["dialogo"].endswith("...")   # 8 palabras por línea
     assert '"' not in e1["dialogo"]
     assert out["escenas"][1]["habla"] == "Maikol"
 
@@ -154,3 +154,37 @@ def test_telegram_token_malo(sim):
     with pytest.raises(RuntimeError, match="Unauthorized"):
         tg.mensaje("x")
     tg.avisar("esto no debe lanzar")  # los avisos nunca tumban el bot
+
+
+def test_formato_maestro_planos_voces_tonos(cfg):
+    """Prompt maestro: multi-shot, 1-2 líneas con tono, voz fija del personaje y efectos."""
+    ep = {"titulo": "El Yefer pone una taquería pero llega la Yese", "escenas": [{
+        "personajes": ["Yefer", "Yese", "Inventada"], "lugar": "taco stand at night",
+        "planos": [{"tipo": "close-up", "segundos": 2, "accion": "Yefer flips a tortilla"},
+                   {"tipo": "medium shot", "segundos": "9", "accion": "Yese slams the counter"},
+                   {"tipo": "x", "accion": ""}, "basura"],
+        "dialogos": [{"habla": "Yese", "linea": "¿Y esta quién es, Yeferson?", "tono": "furious, jealous"},
+                     {"habla": "Yefer", "linea": "Es la del gas, mi reina", "tono": "nervous"},
+                     {"habla": "Yuli", "linea": "tercera línea sobra"}],
+        "efectos": ["sizzling grill"]}]}
+    e = guion.validar_episodio(ep, cfg, 1)["escenas"][0]
+    assert e["personajes"] == ["Yefer", "Yese"]
+    assert [p["segundos"] for p in e["planos"]] == [2, 4]          # 2 planos válidos, segundos acotados
+    assert [l["habla"] for l in e["dialogos"]] == ["Yese", "Yefer"]  # máximo 2 líneas
+    assert e["accion"]                                              # se arma con los planos
+    p = guion.prompt_veo(e, cfg)
+    assert cfg["guion"]["voces"]["Yese"] in p and cfg["guion"]["voces"]["Yefer"] in p
+    assert "furious, jealous" in p and "Shot 2 (medium shot, 4s)" in p and "sizzling grill" in p
+    assert cfg["guion"]["personajes"]["Yese"].strip() in p
+    assert "No music" in p
+
+
+def test_instrucciones_usan_el_maestro(cfg):
+    plan = guion.siguiente_parte(cfg, [])
+    t = guion._instrucciones(cfg, 5, [], plan)
+    for clave in ("REGLA DE ORIGINALIDAD", "ACTO 1", "Brayitan", "Confía en mí, primo", "dialogos", "planos"):
+        assert clave in t
+    plan3 = {**plan, "parte": 3, "final": True, "nueva": False, "historia": "X"}
+    assert "ACTO 4" in guion._instrucciones(cfg, 5, [], plan3)
+    plan2 = {**plan, "parte": 2, "final": False, "nueva": False, "historia": "X"}
+    assert "ACTO 3" in guion._instrucciones(cfg, 5, [], plan2)
