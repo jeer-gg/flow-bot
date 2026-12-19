@@ -321,10 +321,10 @@ class Flow:
     def nuevo_proyecto(self) -> None:
         self.cerrar_bienvenida()
         boton = self.buscar("nuevo_proyecto", espera=20)
-        if boton:
-            boton.click()
-        else:
-            self.page.goto(self.cfg["flow"]["url"].rstrip("/") + "/project/new", wait_until="domcontentloaded")
+        if not boton:
+            raise ErrorFlow("No encontré cómo empezar un video nuevo (ni 'Nuevo proyecto' ni 'Crear video')")
+        boton.click()
+        time.sleep(3)
         self.cerrar_bienvenida()
         if not self.buscar("caja_prompt", espera=60):
             raise ErrorFlow("No apareció la caja del prompt al crear el proyecto")
