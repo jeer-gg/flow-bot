@@ -26,6 +26,7 @@ from pathlib import Path
 
 import requests
 
+from . import chrome
 from . import config as cfgmod
 from .config import RAIZ
 
@@ -124,14 +125,11 @@ class LoginRemoto:
         self._lanzar(["websockify", "--web", "/usr/share/novnc", "127.0.0.1:6080", "127.0.0.1:5902"],
                      str(tmp / "websockify.log"))
         env = dict(os.environ, DISPLAY=":2")
-        exe = nav.get("ejecutable") or self._chromium_playwright()
-        Path(nav["perfil"]).mkdir(parents=True, exist_ok=True)
-        Path(nav["perfil"], "SingletonLock").unlink(missing_ok=True)
-        self.chrome = self._lanzar([exe, "--no-sandbox", "--password-store=basic", "--no-first-run",
-                      "--no-default-browser-check", "--disable-dev-shm-usage", "--allow-browser-signin=false",
-                      f"--user-data-dir={nav['perfil']}", "--window-size=600,1040",
-                      "--window-position=0,0", "--lang=es-419", self.cfg["flow"]["url"]],
-                     str(tmp / "chromium.log"), env)
+        # mismo Chrome y mismos ajustes que usa el bot después (ver flowbot/chrome.py)
+        self.chrome = chrome.lanzar(self.cfg, nav["perfil"],
+                                    ["--window-size=600,1040", "--window-position=0,0", self.cfg["flow"]["url"]],
+                                    str(tmp / "chromium.log"), env)
+        self.procesos.append(self.chrome)
         tunel_log = tmp / "cloudflared.log"
         self._lanzar(["cloudflared", "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:6080"],
                      str(tunel_log))
@@ -144,12 +142,6 @@ class LoginRemoto:
             time.sleep(1)
         self.detener()
         raise RuntimeError("No se pudo abrir el túnel de Cloudflare")
-
-    @staticmethod
-    def _chromium_playwright() -> str:
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as pw:
-            return pw.chromium.executable_path
 
     def _parar(self, p: subprocess.Popen, espera: float) -> None:
         if p.poll() is not None:
@@ -166,9 +158,9 @@ class LoginRemoto:
     def detener(self) -> None:
         # Chrome PRIMERO y con calma: al cerrarse guarda las cookies de la sesión en disco.
         # Si se apaga antes la pantalla virtual, Chrome muere de golpe y la sesión se pierde.
-        chrome = getattr(self, "chrome", None)
-        if chrome is not None:
-            self._parar(chrome, 20)
+        proc = getattr(self, "chrome", None)
+        if proc is not None:
+            chrome.cerrar(proc, self.cfg["navegador"]["perfil"])  # Chrome se cierra solo y guarda cookies
             self.chrome = None
         for p in reversed(self.procesos):
             if p.poll() is None:

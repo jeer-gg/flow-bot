@@ -13,22 +13,11 @@ import yaml
 from playwright.sync_api import Error as PWError
 from playwright.sync_api import Locator, Page, sync_playwright
 
+from . import chrome
 from .config import RAIZ
 
 log = logging.getLogger("flowbot.flow")
 
-ARGS_CHROMIUM = [
-    "--no-sandbox",               # obligatorio dentro de proot
-    "--disable-dev-shm-usage",
-    "--disable-gpu",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--password-store=basic",     # mismo almacén de cookies que usa login.sh
-    "--disable-blink-features=AutomationControlled",
-    "--renderer-process-limit=2", # poca RAM en el Alcatel
-    "--lang=es-419",
-    "--allow-browser-signin=false",  # la sesión vive en las cookies, no en la cuenta de Chrome
-]
 
 JS_SRCS = """() => Array.from(document.querySelectorAll('video')).map(v =>
     v.currentSrc || v.src || (v.querySelector('source') || {}).src || '').filter(Boolean)"""
@@ -107,37 +96,37 @@ class Flow:
         self.sel = yaml.safe_load(Path(selectores or RAIZ / "selectores.yaml").read_text(encoding="utf-8"))
         self.avisos: list[str] = []
         self.huellas: set[str] = set()  # clips ya descargados en esta sesión (nunca repetir uno)
-        self._pw = self.ctx = self.page = None
+        self._pw = self.ctx = self.page = self.browser = self.chrome = None
 
     # ---------- ciclo de vida ----------
     def abrir(self) -> None:
         nav = self.cfg["navegador"]
-        Path(nav["perfil"]).mkdir(parents=True, exist_ok=True)
+        perfil = nav["perfil"]
+        extra = [f"--window-size={nav['ancho']},{nav['alto']}", "--window-position=0,0",
+                 "--renderer-process-limit=2", "about:blank"]
+        if nav["sin_ventana"]:
+            extra.insert(0, "--headless=new")
+        self.chrome = chrome.lanzar(self.cfg, perfil, extra, str(self.capturas / "chrome.log"))
+        puerto = chrome.esperar_puerto(perfil, self.chrome)
         self._pw = sync_playwright().start()
-        opciones = dict(
-            user_data_dir=nav["perfil"],
-            headless=bool(nav["sin_ventana"]),
-            args=ARGS_CHROMIUM,
-            ignore_default_args=["--enable-automation"],
-            viewport={"width": nav["ancho"], "height": nav["alto"]},
-            accept_downloads=True,
-            locale="es-419",
-        )
-        if nav.get("ejecutable"):
-            opciones["executable_path"] = nav["ejecutable"]
-        self.ctx = self._pw.chromium.launch_persistent_context(**opciones)
+        self.browser = self._pw.chromium.connect_over_cdp(f"http://127.0.0.1:{puerto}")
+        self.ctx = self.browser.contexts[0]
         self.ctx.set_default_timeout(30_000)
         self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
 
     def cerrar(self) -> None:
-        for cosa in (self.ctx, self._pw):
+        def cierre_cdp():
+            # se le pide a Chrome que se cierre él mismo (guarda cookies como al cerrarlo a mano)
+            if self.browser:
+                self.browser.new_browser_cdp_session().send("Browser.close")
+        for paso in (cierre_cdp, lambda: self.browser and self.browser.close(),
+                     lambda: self._pw and self._pw.stop()):
             try:
-                if cosa is self._pw and cosa:
-                    cosa.stop()
-                elif cosa:
-                    cosa.close()
+                paso()
             except Exception:  # noqa: BLE001
                 pass
+        chrome.cerrar(getattr(self, "chrome", None))  # ya pidió cerrarse arriba; esto solo espera
+        self.chrome = None
 
     def __enter__(self):
         self.abrir()

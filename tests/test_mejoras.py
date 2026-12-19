@@ -147,6 +147,8 @@ def test_codigos_para_github(cfg, monkeypatch):
 
 # ---------- login: Chrome se cierra antes que la pantalla ----------
 def test_login_cierra_chrome_primero(monkeypatch):
+    """Chrome se cierra primero (pidiéndoselo, para que guarde cookies) y la pantalla al final."""
+    from flowbot import chrome as chromemod
     orden = []
 
     class P:
@@ -160,10 +162,12 @@ def test_login_cierra_chrome_primero(monkeypatch):
             self.vivo = False
 
     procs = {n: P(n) for n in ("xvnc", "websockify", "chrome", "cloudflared")}
+    monkeypatch.setattr(chromemod, "cerrar", lambda proc, perfil=None, espera=25: orden.append("chrome"))
     monkeypatch.setattr(os, "killpg", lambda pid, sig: orden.append(
         next(n for n, p in procs.items() if p.pid == pid)) if sig == signal.SIGTERM else None)
     r = LoginRemoto.__new__(LoginRemoto)
-    r.procesos = list(procs.values())
+    r.cfg = {"navegador": {"perfil": "/tmp/x"}}
+    r.procesos = [procs["xvnc"], procs["websockify"], procs["cloudflared"]]
     r.chrome = procs["chrome"]
     r._candado = None
     r.detener()
@@ -270,3 +274,34 @@ def test_google_pide_contrasena_es_sesion_cerrada(cfg, sim, tmp_path):
         assert f.estado_sesion() == "cerrada"
         assert "signin" in f.page.url          # se detuvo en la contraseña: no escribe nada
         assert f.page.locator("input[type=password]").input_value() == ""
+
+
+# ---------- la causa real de "sesión CERRADA": Chrome no guardaba las cookies ----------
+def test_cookies_quedan_en_disco_al_cerrar(cfg, sim):
+    """Con SIGTERM Chrome salía sin guardar cookies (la sesión de Google se perdía siempre).
+    Ahora se cierra pidiéndoselo a él mismo y las cookies quedan en el disco."""
+    import shutil
+    import sqlite3
+    iniciar_sesion(cfg)
+    db = Path(cfg["navegador"]["perfil"], "Default", "Cookies")
+    copia = db.with_name("copia.db")
+    shutil.copy(db, copia)
+    nombres = {r[0] for r in sqlite3.connect(copia).execute("select name from cookies")}
+    assert "google" in nombres
+
+
+@pytest.mark.skipif(not __import__("shutil").which("Xvnc"), reason="falta Xvnc")
+def test_sesion_sobrevive_al_navegador_del_login(cfg, sim, tmp_path, monkeypatch):
+    """Lo que falló en la prueba real: abrir y cerrar el Chrome del login no debe borrar la sesión."""
+    falso = tmp_path / "bin"
+    falso.mkdir()
+    (falso / "cloudflared").write_text("#!/bin/bash\necho 'INF https://x-y.trycloudflare.com'\nexec sleep 600\n")
+    (falso / "cloudflared").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{falso}:{os.environ['PATH']}")
+    iniciar_sesion(cfg)
+    r = LoginRemoto(cfg)
+    r.iniciar()
+    __import__("time").sleep(5)
+    r.detener()
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"

@@ -82,13 +82,19 @@ def cfg(sim, tmp_path, monkeypatch):
 
 
 def iniciar_sesion(cfg):
-    """Equivale a hacer login.sh: deja la cookie de sesión guardada en el perfil."""
+    """Equivale a hacer login: se abre Chrome IGUAL que en el login real (flowbot.chrome),
+    se inicia sesión y se cierra ordenadamente; la sesión debe quedar para el bot."""
     from playwright.sync_api import sync_playwright
+    from flowbot import chrome
 
-    with sync_playwright() as pw:
-        ctx = pw.chromium.launch_persistent_context(
-            cfg["navegador"]["perfil"], headless=True, executable_path=CHROME or None,
-            args=["--no-sandbox", "--password-store=basic"])
-        p = ctx.new_page()
-        p.goto(cfg["flow"]["url"].replace("/fx/tools/flow", "/login?iniciar=1"))
-        ctx.close()
+    perfil = cfg["navegador"]["perfil"]
+    proc = chrome.lanzar(cfg, perfil, ["--headless=new", "about:blank"], os.devnull)
+    try:
+        puerto = chrome.esperar_puerto(perfil, proc)
+        with sync_playwright() as pw:
+            b = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{puerto}")
+            p = b.contexts[0].new_page()
+            p.goto(cfg["flow"]["url"].replace("/fx/tools/flow", "/login?iniciar=1"))
+            b.close()   # solo se desconecta; Chrome se cierra abajo como en el login real
+    finally:
+        chrome.cerrar(proc, perfil)   # igual que el login real
