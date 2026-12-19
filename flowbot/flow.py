@@ -421,6 +421,7 @@ class Flow:
                     time.sleep(1)
         resumen = self.resumen_video()
         ok = self.ajustes_correctos(resumen)
+        self.resumen_verificado = resumen if ok else ""
         log.info("ajustes de video: %r -> %s", resumen, ok)
         self._paso(f"modelo {f['modelo']}, {f['formato']}, {f['salidas_por_prompt']} resultado "
                    f"(Flow muestra: {resumen or 'nada'})", ok)
