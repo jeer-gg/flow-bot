@@ -206,3 +206,44 @@ def test_workflow_lint():
     if r.returncode == 127:
         pytest.skip("actionlint no instalado")
     assert r.returncode == 0, r.stdout
+
+
+# ---------- arreglos de la primera prueba real ----------
+def test_cartel_de_bienvenida_se_cierra(cfg, sim, tmp_path):
+    sim.modo["bienvenida"] = True
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.sesion_activa()
+        f.nuevo_proyecto()
+        f.ajustar()
+        f.generar("despues del cartel", str(tmp_path / "c.mp4"))
+    assert sim.bienvenida == {"mkt": False}   # pasó los dos pasos sin aceptar correos de marketing
+    assert sim.salio is False                 # nunca tocó "Salir"
+    assert len(sim.generaciones) == 1
+
+
+def test_sesion_por_mis_proyectos(cfg, sim, tmp_path, monkeypatch):
+    """Flow cambió: aunque no encuentre el botón de proyecto nuevo, "Mis proyectos" = sesión abierta."""
+    iniciar_sesion(cfg)
+    import yaml
+    from flowbot import flow as flowmod
+    sel = yaml.safe_load((Path(flowmod.RAIZ) / "selectores.yaml").read_text())
+    sel["nuevo_proyecto"] = [{"css": "#no-existe"}]
+    ruta = tmp_path / "sel.yaml"
+    ruta.write_text(yaml.safe_dump(sel, allow_unicode=True))
+    with Flow(cfg, str(tmp_path / "cap"), str(ruta)) as f:
+        assert f.estado_sesion() == "abierta"
+
+
+def test_create_with_google_flow_es_sin_sesion(cfg, sim, tmp_path):
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        t0 = __import__("time").time()
+        assert f.estado_sesion() == "cerrada"
+        assert __import__("time").time() - t0 < 30   # lo reconoce enseguida, no espera al límite
+
+
+def test_listo_sin_barra(cfg, sim):
+    from flowbot.control import Control
+    for i, texto in enumerate(["Listo", "listo.", "/LISTO", "Cancelar", "hola", "listo por fin"], 1):
+        sim.updates.append({"update_id": i, "message": {"chat": {"id": 777}, "text": texto}})
+    assert Control(cfg, sim.url).leer_comandos(espera=0) == ["/listo", "/listo", "/listo", "/cancelar", "/listo"]

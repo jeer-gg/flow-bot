@@ -241,7 +241,8 @@ class Flow:
         while time.time() < fin:
             if "accounts.google.com" in self.page.url:
                 return SESION_CERRADA
-            if self.buscar("nuevo_proyecto", espera=0):
+            if self.buscar("nuevo_proyecto", espera=0) or self.buscar("con_sesion", espera=0):
+                self.cerrar_bienvenida()
                 return SESION_ABIERTA
             if self.buscar("sin_sesion", espera=0):
                 return SESION_CERRADA
@@ -251,12 +252,44 @@ class Flow:
     def sesion_activa(self) -> bool:
         return self.estado_sesion() == SESION_ABIERTA
 
+    def cerrar_bienvenida(self, maximo: int = 6) -> int:
+        """Cierra carteles de bienvenida o novedades (solo botones dentro de ventanas emergentes).
+        Deja las casillas de correos/encuestas sin marcar."""
+        rx = _rx(self.sel.get("bienvenida", "(?!)"))
+        cerrados = 0
+        for _ in range(maximo):
+            boton = None
+            for dialogo in ("[role=dialog]", "[role=alertdialog]", "dialog[open]"):
+                loc = self.page.locator(dialogo).get_by_role("button", name=rx)
+                try:
+                    for i in range(min(loc.count(), 5)):
+                        if loc.nth(i).is_visible():
+                            boton = loc.nth(i)
+                            break
+                except PWError:
+                    continue
+                if boton:
+                    break
+            if not boton:
+                break
+            try:
+                boton.click()
+                cerrados += 1
+                time.sleep(1.2)
+            except PWError:
+                break
+        if cerrados:
+            log.info("Cerré %d cartel(es) de bienvenida", cerrados)
+        return cerrados
+
     def nuevo_proyecto(self) -> None:
+        self.cerrar_bienvenida()
         boton = self.buscar("nuevo_proyecto", espera=20)
         if boton:
             boton.click()
         else:
             self.page.goto(self.cfg["flow"]["url"].rstrip("/") + "/project/new", wait_until="domcontentloaded")
+        self.cerrar_bienvenida()
         if not self.buscar("caja_prompt", espera=60):
             raise ErrorFlow("No apareció la caja del prompt al crear el proyecto")
 

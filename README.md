@@ -91,7 +91,7 @@ En **Actions → flow-bot → Run workflow** eliges la acción:
 - **sesion**: revisa si la sesión sigue abierta.
 
 **Si la sesión de Google se cierra**, el mismo "correr" te manda a Telegram el enlace para iniciar
-sesión; inicias, mandas /listo y sigue con el episodio de ese día. Si no respondes en 20 minutos,
+sesión; inicias, mandas /listo y sigue con el episodio de ese día. Si no respondes en 35 minutos,
 lo vuelve a intentar en la corrida de la tarde.
 
 **Datos del Android:** solo se usa mientras el bot está dentro de Flow (unos 30–60 MB por día).
@@ -130,7 +130,7 @@ se reactiva en Actions (o agrégalo al vigilante).
 7. Manda **/correr** para la primera prueba. Después corre solo todos los días.
 
 Comandos de Telegram: `/estado` `/correr` `/login` `/listo` `/explorar` `/ayuda`.
-El bot solo obedece a tu chat. El navegador remoto se cierra solo a los 20 minutos y el enlace deja de existir.
+El bot solo obedece a tu chat. El navegador remoto se cierra solo a los 35 minutos y el enlace deja de existir.
 
 **Para que Oracle no apague el servidor:** Oracle puede recuperar servidores gratis que pasan días
 casi sin uso. Si pasa, o para evitarlo desde el principio, sube la cuenta a "Pay As You Go":

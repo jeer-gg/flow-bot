@@ -31,8 +31,9 @@ from .config import RAIZ
 
 log = logging.getLogger("flowbot.control")
 AYUDA = __doc__.split("Comandos (solo responde a TU chat):")[1].strip()
+SIN_BARRA = {"listo", "cancelar", "estado", "correr", "login", "explorar", "ayuda"}
 RX_TUNEL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
-LOGIN_MINUTOS = 20
+LOGIN_MINUTOS = 35
 
 
 def url_del_tunel(texto: str) -> str | None:
@@ -230,8 +231,11 @@ class Control:
             if str((msg.get("chat") or {}).get("id")) != self.chat:
                 continue  # ignora a cualquiera que no seas tú
             texto = (msg.get("text") or "").strip()
-            if texto.startswith("/"):
-                comandos.append(texto.split()[0].split("@")[0].lower())
+            palabra = texto.split()[0].split("@")[0].lower().strip(".!¡¿?") if texto else ""
+            if palabra and not palabra.startswith("/") and palabra in SIN_BARRA:
+                palabra = "/" + palabra  # "Listo" o "listo" también valen
+            if palabra.startswith("/"):
+                comandos.append(palabra)
         return comandos
 
     # ---------- acciones ----------

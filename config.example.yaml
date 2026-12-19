@@ -9,7 +9,7 @@ creditos:
 
 # ---------- Flow ----------
 flow:
-  url: "https://labs.google/fx/tools/flow"
+  url: "https://flow.google.com"
   modelo: "Veo 3.1 - Lite"        # texto tal como aparece en el menú de modelos de Flow
   formato: "9:16"                 # vertical para Reels
   salidas_por_prompt: 1           # MUY importante: Flow trae 2 por defecto y gasta el doble

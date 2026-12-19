@@ -18,7 +18,7 @@ COSTOS = {"Veo 3.1 - Lite": 10, "Veo 3.1 - Fast": 20, "Veo 3.1 - Quality": 100}
 
 PAGINA_INICIO_SIN_SESION = """<!doctype html><html><body>
 <h1>Flow</h1><p>Create with Flow</p>
-<a href="/login" role="button">Sign in</a>
+<a href="/login" role="button">Create with Google Flow</a>
 </body></html>"""
 
 PAGINA_APP = r"""<!doctype html><html><head><meta charset="utf-8"><style>
@@ -26,7 +26,12 @@ body{font-family:sans-serif} #panel,#menuModelo,#toast{display:none}
 video{width:120px;height:200px;background:#000;margin:4px}
 </style></head><body>
 <header><span id="creditos"></span> credits</header>
-<main id="inicio"><button id="nuevo">add New project</button></main>
+<main id="inicio"><h2>Mis proyectos</h2><button id="nuevo">add New project</button></main>
+<div id="bienv" role="dialog" style="display:none">
+  <p id="bienvTexto">Experimenta y diseña herramientas de IA</p>
+  <label><input type="checkbox" id="mkt"> Aceptar los correos electrónicos de marketing</label>
+  <button id="salir">Salir</button><button id="sig">Siguiente</button>
+</div>
 <section id="proyecto" style="display:none">
   <div id="galeria"></div>
   <textarea placeholder="What do you want to create?" id="prompt"></textarea>
@@ -52,6 +57,18 @@ let st = {modo:'Image', asp:'16:9', n:2, modelo:'Veo 3.1 - Fast'};
 const $ = s => document.querySelector(s);
 async function creditos(){ const r = await fetch('/api/creditos'); $('#creditos').textContent = (await r.json()).creditos; }
 creditos();
+if (MODO.bienvenida) {
+  let paso = 0; const b = $('#bienv'); b.style.display = 'block';
+  const bloquea = e => { if (b.style.display === 'block' && !b.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } };
+  document.addEventListener('click', bloquea, true);   // el cartel tapa todo
+  $('#salir').onclick = () => { fetch('/api/salir', {method: 'POST', body: '{}'}); };
+  $('#sig').onclick = () => {
+    paso++;
+    if (paso === 1) { $('#bienvTexto').textContent = 'Novedades de Flow'; $('#sig').textContent = 'Entendido'; }
+    else { b.style.display = 'none';
+           fetch('/api/bienvenida', {method: 'POST', body: JSON.stringify({mkt: $('#mkt').checked})}); }
+  };
+}
 let tt; function toast(t){ const e=$('#toast'); clearTimeout(tt); e.style.display='block'; e.textContent=t;
   tt = setTimeout(()=>{e.style.display='none'; e.textContent='';}, MODO.toast); }
 $('#nuevo').onclick = () => { $('#inicio').style.display='none'; $('#proyecto').style.display='block'; };
@@ -101,7 +118,9 @@ class Estado:
         self.creditos = creditos
         self.generaciones = []      # lo que pidió el bot (para revisar en los tests)
         self.siguiente = 0
-        self.modo = {"blob": False, "retraso": 1500, "toast": 2500, "duplicar_viejo": False}  # avisos de 2.5 s
+        self.modo = {"blob": False, "retraso": 1500, "toast": 2500, "duplicar_viejo": False, "bienvenida": False}
+        self.bienvenida = None    # lo que respondió el bot al cartel de bienvenida
+        self.salio = False
         self.rechazar_si_contiene = None   # palabra que hace que Flow rechace la escena
         self.fallar_prompts_con = "FALLA_SIEMPRE"
         self.gemini = {"llamadas": [], "respuesta": None, "rotos": set(), "envoltura": False}
@@ -171,6 +190,13 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
 
         def do_POST(self):
             largo = int(self.headers.get("Content-Length") or 0)
+            if self.path == "/api/bienvenida":
+                estado.bienvenida = json.loads(self.rfile.read(largo))
+                return self._enviar(200, {})
+            if self.path == "/api/salir":
+                self.rfile.read(largo)
+                estado.salio = True
+                return self._enviar(200, {})
             if self.path == "/api/generar":
                 j = json.loads(self.rfile.read(largo))
                 estado.generaciones.append(j)

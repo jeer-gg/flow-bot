@@ -12,8 +12,14 @@ nuevo_proyecto:
   - {role: link, name: "(?i)new project|nuevo proyecto"}
   - {css: "a[href*='/project/new']"}
 
+# Aparece cuando SÍ hay sesión (la lista de proyectos)
+con_sesion:
+  - {text: "(?i)^\\s*(mis proyectos|my projects)\\s*$"}
+
 # Aparece cuando NO hay sesión iniciada
 sin_sesion:
+  - {role: button, name: "(?i)create with (google )?flow|crear con (google )?flow"}
+  - {role: link, name: "(?i)create with (google )?flow|crear con (google )?flow"}
   - {role: button, name: "(?i)^\\s*(sign in|iniciar sesi[oó]n|acceder)\\s*$"}
   - {role: link, name: "(?i)^\\s*(sign in|iniciar sesi[oó]n|acceder)\\s*$"}
   - {css: "input[type='email']"}
@@ -54,3 +60,7 @@ calidad_descarga: "(?i)original|720p"
 # Textos que indican problemas
 texto_sin_creditos: "(?i)enough credits|out of credits|insufficient credits|no credits left|cr[eé]ditos (insuficientes|suficientes)|sin cr[eé]ditos|te quedaste sin cr[eé]ditos"
 texto_fallo: "(?i)generation failed|failed to generate|couldn.t generate|no se pudo generar|fall[oó] la generaci[oó]n|might violate|policy|pol[ií]ticas|something went wrong|algo sali[oó] mal"
+
+# Carteles de bienvenida/novedades que tapan la página: se cierran con estos botones
+# (solo dentro de ventanas emergentes, nunca en la página principal)
+bienvenida: "(?i)^\\s*(siguiente|next|aceptar|accept|acepto|i agree|entendido|got it|continuar|continue|empezar|get started|cerrar|close|listo|done|ok|omitir|skip|no, gracias|no thanks)\\s*$"
