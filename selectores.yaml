@@ -8,7 +8,9 @@
 #   text        : texto visible (regex)
 
 nuevo_proyecto:
-  - {role: button, name: "(?i)new project|nuevo proyecto"}
+  # pestaña Proyectos (dic 2026): botón "add Proyecto nuevo" — NO el menú "Destino del proyecto"
+  - {role: button, name: "(?i)^\\s*(add\\s+)?(proyecto nuevo|nuevo proyecto|new project)\\s*$"}
+  - {role: button, name: "(?i)^(?!.*destino)(?!.*destination).*(new project|nuevo proyecto)"}
   # página de inicio nueva (dic 2026): se entra por el acceso rápido "Crear video"
   - {role: button, name: "(?i)^\\s*(crear v[ií]deo|create video)\\b"}
   - {role: link, name: "(?i)new project|nuevo proyecto"}
@@ -30,6 +32,7 @@ sin_sesion:
   - {css: "input[type='email']"}
 
 caja_prompt:
+  - {role: textbox, name: "(?i)describe el v[ií]deo|describe the video|describe your video"}
   - {css: "textarea:visible"}
   - {role: textbox}
   - {css: "[contenteditable='true']"}
@@ -42,7 +45,7 @@ boton_generar:
 
 # Botón que abre los ajustes de generación (suele mostrar el nombre del modelo)
 abrir_ajustes:
-  - {role: button, name: "(?i)veo|omni|nano banana|settings|ajustes|tune"}
+  - {role: button, name: "(?i)^(?!.*(introducing|dismiss|banner)).*(veo|omni|settings|ajustes|configuraci[oó]n|tune)"}
   - {css: "button[aria-label*='ettings']"}
 
 # Opciones dentro de los ajustes (regex del nombre visible)
@@ -80,3 +83,10 @@ explorar_extra:
   - {nombre: crear_video_texto, text: "(?i)^\\s*(crear v[ií]deo|create video)\\s*$"}
   - {nombre: proyectos, role: tab, name: "(?i)(proyectos|projects)\\s*$"}
   - {nombre: proyectos_texto, text: "(?i)^\\s*(proyectos|projects)\\s*$"}
+
+# Anuncios de novedades que se pueden cerrar (no son parte del trabajo)
+cerrar_anuncio: "(?i)^dismiss .* banner$|^cerrar anuncio"
+# Menú de "Destino del proyecto" en el panel Crear video
+destino_proyecto: "(?i)destino del proyecto|project destination"
+# Pestaña "Proyectos" de la página de inicio (ahí está el botón "Proyecto nuevo")
+pestana_proyectos: "(?i)(proyectos|projects)\\s*$"

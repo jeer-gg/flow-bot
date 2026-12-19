@@ -319,3 +319,18 @@ def test_clave_mala_dice_el_motivo_y_no_insiste(cfg, sim):
     with pytest.raises(guion.ErrorClave, match="API_KEY_INVALID"):
         guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
     assert sim.gemini["llamadas"] == ["gemini-3.6-flash", "gemini-3.6-flash"]   # header y ?key=, nada más
+
+
+# ---------- página de inicio de dic 2026 ----------
+def test_inicio_2026_proyecto_nuevo_en_pestana(cfg, sim, tmp_path):
+    """'Proyecto nuevo' (orden al revés) vive en la pestaña Proyectos; nunca toca 'Destino del proyecto'."""
+    sim.modo["inicio_2026"] = True
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        assert f.page.locator("#proyecto").is_visible()
+        assert not f.page.evaluate("window.__destinoPulsado || false")
+        f.ajustar()
+        f.generar("prueba 2026", str(tmp_path / "c.mp4"))
+    assert len(sim.generaciones) == 1

@@ -326,6 +326,44 @@ def sesion(cfg: dict) -> int:
     return SALIDA_OK if activa else SALIDA_SESION
 
 
+def _explorar_panel_video(flow, tg, carpeta: Path) -> None:
+    """Busca dónde están modelo / formato / cantidad SIN generar nada: escribe una palabra en
+    la caja (no la envía) y abre los menús del panel. Al final borra lo escrito."""
+    try:
+        caja = flow.buscar("caja_prompt", espera=8)
+        if caja:
+            caja.click()
+            flow.page.keyboard.insert_text("prueba")
+            time.sleep(2)
+            tg.avisar("explorar: panel con texto escrito (no se envió)", flow.captura("panel_escrito"))
+            tg.documento(flow.inventario(str(carpeta / "inventario_panel_escrito.json")))
+        destino = flow.page.get_by_role("button", name=_rx_sel(flow, "destino_proyecto"))
+        if destino.count() and destino.first.is_visible():
+            destino.first.click()
+            time.sleep(1.5)
+            tg.avisar("explorar: menú Destino del proyecto", flow.captura("menu_destino"))
+            tg.documento(flow.inventario(str(carpeta / "inventario_menu_destino.json")))
+            flow.page.keyboard.press("Escape")
+        boton = flow.buscar("abrir_ajustes", espera=3)
+        if boton:
+            boton.click()
+            time.sleep(1.5)
+            tg.avisar("explorar: ajustes del panel", flow.captura("panel_ajustes"))
+            tg.documento(flow.inventario(str(carpeta / "inventario_panel_ajustes.json")))
+            flow.page.keyboard.press("Escape")
+        if caja:
+            caja.click()
+            flow.page.keyboard.press("Control+A")
+            flow.page.keyboard.press("Delete")
+    except Exception as e:  # noqa: BLE001
+        log.warning("explorar panel: %s", e)
+
+
+def _rx_sel(flow, clave: str):
+    from .flow import _rx
+    return _rx(flow.sel.get(clave, "(?!)"))
+
+
 def explorar(cfg: dict) -> int:
     """Abre Flow, crea un proyecto y manda capturas + lista de botones para calibrar selectores.
     No genera nada, no gasta créditos."""
@@ -355,6 +393,8 @@ def explorar(cfg: dict) -> int:
                     vistos.add(nombre)
                     tg.avisar(f"explorar: {nombre}", flow.captura(nombre))
                     tg.documento(flow.inventario(str(carpeta / f"inventario_{nombre}.json")))
+                    if nombre == "crear_video":
+                        _explorar_panel_video(flow, tg, carpeta)
                     flow.page.goto(flow.cfg["flow"]["url"], wait_until="domcontentloaded")
                     time.sleep(4)
                     flow.cerrar_bienvenida()

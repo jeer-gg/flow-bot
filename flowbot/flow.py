@@ -301,6 +301,19 @@ class Flow:
                 time.sleep(1.2)
             except PWError:
                 break
+        # anuncios de novedades ("Introducing ...") que se pueden cerrar con su X
+        rx_anuncio = _rx(self.sel.get("cerrar_anuncio", "(?!)"))
+        for _ in range(5):
+            loc = self.page.get_by_role("button", name=rx_anuncio)
+            try:
+                visibles = [loc.nth(i) for i in range(min(loc.count(), 6)) if loc.nth(i).is_visible()]
+                if not visibles:
+                    break
+                visibles[0].click()
+                cerrados += 1
+                time.sleep(0.6)
+            except PWError:
+                break
         # recorridos tipo "1/3 Welcome to the new Flow... Next / Skip" (no siempre son ventanas)
         rx_saltar = _rx(self.sel.get("saltar_recorrido", "(?!)"))
         for _ in range(3):
@@ -320,7 +333,19 @@ class Flow:
 
     def nuevo_proyecto(self) -> None:
         self.cerrar_bienvenida()
-        boton = self.buscar("nuevo_proyecto", espera=20)
+        # Preferimos "Proyecto nuevo" (editor con ajustes de modelo/formato); vive en la pestaña Proyectos
+        boton = self.buscar("nuevo_proyecto", espera=6)
+        if not boton or "crear" in (boton.inner_text(timeout=2000) or "").lower():
+            try:
+                tab = self.page.get_by_role("tab", name=_rx(self.sel.get("pestana_proyectos", "(?!)")))
+                if tab.count() and tab.first.is_visible():
+                    tab.first.click()
+                    time.sleep(2)
+                    otro = self.buscar("nuevo_proyecto", espera=10)
+                    if otro:
+                        boton = otro
+            except PWError:
+                pass
         if not boton:
             raise ErrorFlow("No encontré cómo empezar un video nuevo (ni 'Nuevo proyecto' ni 'Crear video')")
         boton.click()

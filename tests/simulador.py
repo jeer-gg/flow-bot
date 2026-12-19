@@ -55,6 +55,21 @@ video{width:120px;height:200px;background:#000;margin:4px}
 const MODO = __MODO__;
 let st = {modo:'Image', asp:'16:9', n:2, modelo:'Veo 3.1 - Fast'};
 const $ = s => document.querySelector(s);
+if (MODO.inicio_2026) {  // página de inicio real de dic 2026
+  $('#inicio').innerHTML = `<h2>¡Hola Daniel! ¿Qué quieres crear?</h2>
+    <div role="region" aria-label="Banner promocional"><button>Introducing Nano Banana 3</button>
+      <button aria-label="Dismiss Introducing Nano Banana 3 banner">close</button></div>
+    <div role="tablist" aria-label="Secciones de la página principal">
+      <button role="tab" id="tRap">spark Flujos rápidos</button><button role="tab" id="tPro">grid_view Proyectos</button></div>
+    <div id="pRap" role="tabpanel"><button id="crearVid">Crear video Turn your idea or image into a video clip</button>
+      <div id="panelRapido" style="display:none"><div role="textbox" aria-label="Describe el video que quieres"></div>
+      <button id="destino">add Destino del proyecto Proyecto nuevo keyboard_arrow_down</button></div></div>
+    <div id="pPro" role="tabpanel" style="display:none"><button id="nuevo">add Proyecto nuevo</button></div>`;
+  $('#tPro').onclick = () => { $('#pRap').style.display='none'; $('#pPro').style.display=''; };
+  $('#tRap').onclick = () => { $('#pPro').style.display='none'; $('#pRap').style.display=''; };
+  $('#crearVid').onclick = () => { $('#panelRapido').style.display=''; };
+  $('#destino').onclick = () => { window.__destinoPulsado = true; };
+}
 async function creditos(){ const r = await fetch('/api/creditos'); $('#creditos').textContent = (await r.json()).creditos; }
 creditos();
 if (MODO.bienvenida) {
