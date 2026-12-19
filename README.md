@@ -43,7 +43,58 @@ Cada parte sigue la estructura de las novelas virales (5 escenas con los crédit
 - Si Gemini escribe un cliffhanger que revela la respuesta, el bot le corta la última palabra.
 - Todo se ajusta en la sección `guion` de `config.yaml`.
 
-## Instalación en Oracle Cloud (recomendada, todo desde el iPhone)
+## Instalación recomendada: GitHub Actions + el Android como salida (Tailscale)
+
+El bot corre gratis en GitHub Actions (16 GB de RAM). El Android solo presta su conexión de casa
+con la app Tailscale, así Google ve tu IP de siempre y no la de un servidor.
+El Android tiene que estar con WiFi y Tailscale encendido **solo a la hora de la corrida**
+(y cuando inicies sesión). Si no lo está, el bot avisa y no gasta créditos.
+
+### 1. Tailscale (gratis)
+1. Crea la cuenta en **login.tailscale.com** (puedes entrar con Google o GitHub).
+2. En el **Android**: instala **Tailscale** (Play Store), entra con esa cuenta y en
+   **Exit Node → Run as exit node**. Ajustes de Android → Apps → Tailscale → Batería → **Sin restricciones**.
+   Déjalo conectado al cargador y en el WiFi de tu casa.
+3. En **login.tailscale.com → Machines**, en el Android: **⋯ → Edit route settings → Use as exit node → Save**,
+   y **⋯ → Disable key expiry**. Copia su IP (empieza con `100.`): es tu `TS_EXIT_NODE`.
+4. **Access controls**: agrega la etiqueta para GitHub dentro del JSON y guarda:
+   ```
+   "tagOwners": { "tag:ci": ["autogroup:admin"] },
+   ```
+5. **Settings → OAuth clients** (o "Trust credentials") → crea uno con permiso de escritura en
+   **Auth Keys** y la etiqueta **tag:ci**. Copia el **Client ID** y el **Client secret**.
+
+### 2. Secretos en GitHub
+En el repositorio: **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Nombre | Valor |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | el token de BotFather |
+| `TELEGRAM_CHAT_ID` | tu Id de @userinfobot |
+| `GEMINI_API_KEY` | la clave de aistudio.google.com |
+| `TS_OAUTH_CLIENT_ID` | Client ID de Tailscale |
+| `TS_OAUTH_SECRET` | Client secret de Tailscale |
+| `TS_EXIT_NODE` | la IP `100.x.x.x` del Android |
+| `ESTADO_CLAVE` | una frase larga que inventes (20+ letras). Cifra tu sesión guardada. No la pierdas: si cambia, hay que volver a iniciar sesión |
+
+### 3. Usarlo
+En **Actions → flow-bot → Run workflow** eliges la acción:
+- **login**: te llega a Telegram un enlace y una contraseña. Ábrelo (Safari o el Chrome del Android),
+  inicia sesión en Flow con la cuenta del Android y manda **/listo** al bot.
+- **explorar**: capturas y botones de Flow para calibrar (no gasta créditos).
+- **correr**: hace el episodio de hoy.
+- **sesion**: revisa si la sesión sigue abierta.
+
+Todos los días a las **10:17 a. m.** corre solo (cambia la hora en `.github/workflows/flowbot.yml`,
+en hora UTC = hora dominicana + 4).
+
+**Privacidad:** el repositorio es público. La sesión se guarda cifrada en la rama `estado`,
+la IP de tu casa se oculta en los registros y el enlace del navegador remoto solo va por Telegram.
+
+**Nota:** GitHub pausa los workflows programados de repos sin actividad en 60 días; si pasa,
+se reactiva en Actions (o agrégalo al vigilante).
+
+## Alternativa: Oracle Cloud
 
 1. **Telegram:** crea un bot con @BotFather y guarda el token. Escríbele cualquier cosa al bot,
    abre `https://api.telegram.org/bot<TOKEN>/getUpdates` y copia el número de `"chat":{"id":...}`.

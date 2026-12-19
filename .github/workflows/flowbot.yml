@@ -1,0 +1,82 @@
+name: flow-bot
+
+on:
+  schedule:
+    - cron: "17 14 * * *"   # 10:17 a. m. en República Dominicana (14:17 UTC)
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "Qué hacer"
+        type: choice
+        options: [correr, login, explorar, sesion]
+        default: correr
+
+permissions:
+  contents: write   # para guardar el estado cifrado en la rama "estado"
+
+concurrency:
+  group: flowbot      # nunca dos a la vez: se ponen en cola
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      ACCION: ${{ github.event.inputs.accion || 'correr' }}
+      TZ: America/Santo_Domingo
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ESTADO_CLAVE: ${{ secrets.ESTADO_CLAVE }}
+      TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+      TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+      TS_EXIT_NODE: ${{ secrets.TS_EXIT_NODE }}
+      GITHUB_TOKEN: ${{ github.token }}
+      FLOWBOT_HOME: /home/runner/.flowbot
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Revisar secretos
+        run: bash scripts/actions/revisar_secretos.sh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar
+        run: bash scripts/actions/instalar.sh
+
+      - name: IP de GitHub (antes de Tailscale)
+        id: ip0
+        run: echo "ip=$(curl -fsS -m 20 https://api.ipify.org)" >> "$GITHUB_OUTPUT"
+
+      - name: Conectar al Android con Tailscale
+        id: ts
+        continue-on-error: true
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          args: --exit-node=${{ secrets.TS_EXIT_NODE }}
+
+      - name: Verificar que sale por la casa
+        id: casa
+        run: bash scripts/actions/verificar_salida.sh "${{ steps.ip0.outputs.ip }}" "${{ steps.ts.outcome }}"
+
+      - name: Bajar estado
+        id: bajar
+        if: steps.casa.outputs.ok == 'true'
+        run: bash scripts/actions/estado.sh bajar
+
+      - name: Correr
+        if: steps.casa.outputs.ok == 'true'
+        run: bash scripts/actions/accion.sh
+
+      - name: Guardar estado
+        if: always() && steps.bajar.outcome == 'success'
+        run: |
+          sudo tailscale set --exit-node= || true   # subir a GitHub directo, más rápido
+          bash scripts/actions/estado.sh subir

@@ -1,0 +1,73 @@
+"""Qué se guarda entre corridas de GitHub Actions (cada corrida empieza en una máquina vacía).
+
+Se guarda: la sesión de Google (perfil de Chrome sin cachés), el historial de la serie,
+y los clips del episodio de hoy si todavía no se envió (para retomar sin gastar créditos).
+Todo se cifra con ESTADO_CLAVE antes de subirlo (ver scripts/actions/estado.sh).
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+# carpetas del perfil que Chrome regenera solo y que pesan mucho
+CACHES = {
+    "Cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache", "GraphiteDawnCache",
+    "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "CacheStorage", "ScriptCache",
+    "component_crx_cache", "extensions_crx_cache", "Crashpad", "Safe Browsing",
+    "OptimizationGuidePredictionModels", "optimization_guide_model_store", "screen_ai",
+    "WasmTtsEngine", "BrowserMetrics", "Subresource Filter", "hyphen-data",
+}
+SUELTOS = ("SingletonLock", "SingletonSocket", "SingletonCookie", "lockfile", "DevToolsActivePort")
+LIMITE = 90 * 1024 * 1024  # GitHub rechaza archivos de más de 100 MB
+DIAS_RESUMEN = 3
+
+
+def _perfil(raiz: Path) -> list[Path]:
+    perfil = raiz / "perfil-chromium"
+    if not perfil.exists():
+        return []
+    out = []
+    for p in perfil.rglob("*"):
+        rel = p.relative_to(perfil)
+        if any(parte in CACHES for parte in rel.parts) or p.name in SUELTOS or p.is_symlink():
+            continue
+        if p.is_file():
+            out.append(p)
+    return out
+
+
+def _episodios(raiz: Path) -> list[Path]:
+    ep = raiz / "episodios"
+    if not ep.exists():
+        return []
+    out = [p for p in (ep / "historial.json", ep / ".telegram_offset") if p.exists()]
+    dias = sorted((d for d in ep.iterdir() if d.is_dir() and d.name[:4].isdigit()), reverse=True)
+    for n, dia in enumerate(dias):
+        est = dia / "estado.json"
+        if not est.exists():
+            continue
+        try:
+            enviado = json.loads(est.read_text(encoding="utf-8")).get("enviado")
+        except ValueError:
+            enviado = True
+        if enviado and n >= DIAS_RESUMEN:
+            continue
+        out.append(est)
+        if not enviado:  # episodio a medias: hacen falta los clips para retomarlo
+            out += sorted((dia / "clips").glob("*.mp4"))
+    return out
+
+
+def seleccionar(raiz: str | Path) -> list[str]:
+    raiz = Path(raiz)
+    perfil, episodios = _perfil(raiz), _episodios(raiz)
+    total = sum(p.stat().st_size for p in perfil + episodios)
+    if total > LIMITE:
+        # primero se sacrifican los clips (se vuelven a generar), nunca la sesión
+        episodios = [p for p in episodios if p.suffix != ".mp4"]
+    return [str(p.relative_to(raiz)) for p in perfil + episodios]
+
+
+if __name__ == "__main__":
+    print("\n".join(seleccionar(sys.argv[1])))
