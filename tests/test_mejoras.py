@@ -344,7 +344,7 @@ def test_agente_pone_lite_vertical_y_verifica(cfg, sim, tmp_path):
         assert f.estado_sesion() == "abierta"
         f.nuevo_proyecto()
         f.ajustar()
-        assert f.ajustes_correctos(f.resumen_video() or "Veo 3.1 - Lite, 9:16, 1 resultado")
+        assert f.ajustes_correctos(f.resumen_video()), f.resumen_video()
         assert f.page.evaluate("window.__nunca || false")       # ya no pide confirmación
         f.generar("bebé llorando", str(tmp_path / "c.mp4"))
     g = sim.generaciones[-1]

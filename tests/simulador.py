@@ -106,9 +106,13 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
      <div role="radiogroup"><button role="radio" id="rSiempre">Siempre info</button><button role="radio" id="rNunca">Nunca info</button></div>
      <button id="vidDef"></button>
      <div id="subVid" style="display:none">
-       <button class="m">Veo 3.1 - Lite</button><button class="m">Omni 1.2 Flash</button><button class="m">Veo 3.1 - Quality</button>
-       <button class="a">9:16</button><button class="a">16:9</button>
-       <button class="c">1</button><button class="c">2</button>
+       <div role="radiogroup" aria-label="Modelo">
+         <label><input type="radio" name="mod" class="m" value="Omni 1.2 Flash" checked> Omni 1.2 Flash</label>
+         <label><input type="radio" name="mod" class="m" value="Veo 3.1 - Lite"> Veo 3.1 - Lite</label></div>
+       <div role="radiogroup"><button role="radio" class="a" data-v="16:9">crop_16_9 16:9</button>
+         <button role="radio" class="a" data-v="9:16">crop_9_16 9:16</button></div>
+       <div role="radiogroup"><button role="radio" class="c" data-v="1">x1</button><button role="radio" class="c" data-v="2">x2</button>
+         <button role="radio" class="c" data-v="3">x3</button><button role="radio" class="c" data-v="4">x4</button></div>
        <button id="atras2" aria-label="Atrás">arrow_back</button></div>
      <button id="atras" aria-label="Atrás">arrow_back</button></div>`;
   $('#proyecto').prepend(a);
@@ -120,9 +124,9 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
   $('#vidDef').onclick = () => { $('#subVid').style.display='block'; $('#vidDef').style.display='none'; };
   $('#atras2').onclick = () => { $('#subVid').style.display='none'; $('#vidDef').style.display=''; pinta(); };
   $('#atras').onclick = () => $('#panelAg').style.display='none';
-  document.querySelectorAll('#subVid .m').forEach(b => b.onclick = () => st.modelo=b.textContent);
-  document.querySelectorAll('#subVid .a').forEach(b => b.onclick = () => st.asp=b.textContent);
-  document.querySelectorAll('#subVid .c').forEach(b => b.onclick = () => st.n=+b.textContent);
+  document.querySelectorAll('#subVid .m').forEach(b => b.onchange = () => st.modelo=b.value);
+  document.querySelectorAll('#subVid .a').forEach(b => b.onclick = () => st.asp=b.dataset.v);
+  document.querySelectorAll('#subVid .c').forEach(b => b.onclick = () => st.n=+b.dataset.v);
   window.__confirmar = () => confirmar;
 }
 $('#generar').onclick = async () => {
