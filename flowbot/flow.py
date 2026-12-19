@@ -27,6 +27,7 @@ ARGS_CHROMIUM = [
     "--disable-blink-features=AutomationControlled",
     "--renderer-process-limit=2", # poca RAM en el Alcatel
     "--lang=es-419",
+    "--allow-browser-signin=false",  # la sesión vive en las cookies, no en la cuenta de Chrome
 ]
 
 JS_SRCS = """() => Array.from(document.querySelectorAll('video')).map(v =>

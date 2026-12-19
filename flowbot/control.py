@@ -128,7 +128,7 @@ class LoginRemoto:
         Path(nav["perfil"]).mkdir(parents=True, exist_ok=True)
         Path(nav["perfil"], "SingletonLock").unlink(missing_ok=True)
         self.chrome = self._lanzar([exe, "--no-sandbox", "--password-store=basic", "--no-first-run",
-                      "--no-default-browser-check", "--disable-dev-shm-usage",
+                      "--no-default-browser-check", "--disable-dev-shm-usage", "--allow-browser-signin=false",
                       f"--user-data-dir={nav['perfil']}", "--window-size=600,1040",
                       "--window-position=0,0", "--lang=es-419", self.cfg["flow"]["url"]],
                      str(tmp / "chromium.log"), env)

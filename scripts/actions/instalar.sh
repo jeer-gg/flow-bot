@@ -9,6 +9,11 @@ sudo apt-get install -y -q tigervnc-standalone-server tigervnc-tools novnc webso
 curl -fsSL -o /tmp/cloudflared.deb \
   https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
 sudo dpkg -i /tmp/cloudflared.deb
+# Que Chrome NO se conecte a la cuenta de Google (sin sincronizar): la sesión queda solo
+# en las cookies de la página, que es lo que se guarda y se lleva a la siguiente corrida.
+sudo mkdir -p /etc/opt/chrome/policies/managed
+echo '{"BrowserSignin": 0, "SyncDisabled": true, "PasswordManagerEnabled": false}' \
+  | sudo tee /etc/opt/chrome/policies/managed/flowbot.json >/dev/null
 # Chrome normal (no el de pruebas): Google confía más en él para iniciar sesión
 command -v google-chrome >/dev/null || { echo "::error::No hay google-chrome en la máquina"; exit 1; }
 google-chrome --version
