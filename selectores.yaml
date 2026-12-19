@@ -9,6 +9,8 @@
 
 nuevo_proyecto:
   - {role: button, name: "(?i)new project|nuevo proyecto"}
+  # página de inicio nueva (dic 2026): se entra por el acceso rápido "Crear video"
+  - {role: button, name: "(?i)^\\s*(crear v[ií]deo|create video)\\b"}
   - {role: link, name: "(?i)new project|nuevo proyecto"}
   - {css: "a[href*='/project/new']"}
 
@@ -16,8 +18,8 @@ nuevo_proyecto:
 con_sesion:
   - {text: "(?i)^\\s*(mis proyectos|my projects)\\s*$"}
   - {text: "(?i)qu[eé] quieres crear|what do you want to create|what will you create"}
-  - {role: tab, name: "(?i)^\\s*(proyectos|projects)\\s*$"}
-  - {text: "(?i)^\\s*(flujos r[aá]pidos|quick flows)\\s*$"}
+  - {role: tab, name: "(?i)(proyectos|projects)\\s*$"}
+  - {role: tab, name: "(?i)(flujos r[aá]pidos|quick flows)\\s*$"}
 
 # Aparece cuando NO hay sesión iniciada
 sin_sesion:
@@ -33,6 +35,7 @@ caja_prompt:
   - {css: "[contenteditable='true']"}
 
 boton_generar:
+  - {role: button, name: "(?i)iniciar generaci[oó]n|start generation"}
   - {role: button, name: "(?i)^\\s*(arrow_forward\\s*)?(generate|generar|create|crear|send|enviar)\\s*$"}
   - {css: "button[aria-label*='enerat']"}
   - {role: button, name: "(?i)^\\s*arrow_forward\\s*$"}
@@ -73,7 +76,7 @@ saltar_recorrido: "(?i)^\\s*(skip|omitir|saltar|no, gracias|no thanks|got it|ent
 
 # Pantallas de la página de inicio nueva de Flow (para explorar)
 explorar_extra:
-  - {nombre: crear_video, role: button, name: "(?i)^\\s*(crear v[ií]deo|create video)\\s*$"}
+  - {nombre: crear_video, role: button, name: "(?i)^\\s*(crear v[ií]deo|create video)\\b"}
   - {nombre: crear_video_texto, text: "(?i)^\\s*(crear v[ií]deo|create video)\\s*$"}
-  - {nombre: proyectos, role: tab, name: "(?i)^\\s*(proyectos|projects)\\s*$"}
+  - {nombre: proyectos, role: tab, name: "(?i)(proyectos|projects)\\s*$"}
   - {nombre: proyectos_texto, text: "(?i)^\\s*(proyectos|projects)\\s*$"}
