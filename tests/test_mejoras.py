@@ -383,3 +383,20 @@ def test_agente_que_no_recibe_el_prompt_avisa_rapido(cfg, sim, tmp_path):
             f.generar("bebé llorando", str(tmp_path / "c.mp4"))
         assert time.time() - t0 < 20
     assert sim.generaciones == []
+
+
+@pytest.mark.parametrize("variante", ["abrir", "menu"])
+def test_agente_baja_el_video_de_la_miniatura(cfg, sim, tmp_path, variante):
+    """Flow real (dic 2026): el clip sale como miniatura 'play_circle'; se abre o se baja por Más opciones.
+    Dos escenas seguidas: la segunda no debe confundirse con la miniatura de la primera."""
+    sim.modo.update(agente=True, retraso=3000, tile_menu=(variante == "menu"))
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        a = f.generar("escena uno", str(tmp_path / "a.mp4"))
+        b = f.generar("escena dos", str(tmp_path / "b.mp4"))
+        assert not f.page.locator("#editor").count()          # el visor quedó cerrado
+    assert Path(a).read_bytes() != Path(b).read_bytes()
+    assert len(sim.generaciones) == 2

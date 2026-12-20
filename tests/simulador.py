@@ -133,6 +133,9 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
   document.querySelectorAll('#subVid .c').forEach(b => b.onclick = () => st.n=+b.dataset.v);
   window.__confirmar = () => confirmar;
 }
+const cierraEditor = () => { const e = document.getElementById('editor'); if (e) e.remove(); };
+window.addEventListener('popstate', cierraEditor);
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') cierraEditor(); });
 $('#generar').onclick = async () => {
   const prompt = $('#prompt').value; if(!prompt) return;
   if (MODO.agente && window.__confirmar() === 'Siempre') { toast('¿Quieres que genere el video?'); return; }
@@ -140,6 +143,29 @@ $('#generar').onclick = async () => {
   if (MODO.agente) $('#prompt').value = '';   // "Borrar la instrucción al enviar"
   const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt})});
   const j = await r.json();
+  if (MODO.agente && !j.error) {   // Flow con agente: miniatura que "se genera" y luego se abre
+    for (const url of j.clips) {
+      const t = document.createElement('flow-grid-tile-container');
+      t.setAttribute('role', 'group'); t.setAttribute('aria-label', 'Toddlers acting in telenovela drama');
+      t.innerHTML = `<span class="pct">37%</span><button class="abrir" aria-label="Toddlers acting in telenovela drama">▣</button>
+        <button class="mas" aria-label="Más opciones">⋮</button>`;
+      $('#galeria').prepend(t);
+      setTimeout(() => { t.querySelector('.pct').textContent = 'play_circle'; }, MODO.retraso || 0);
+      t.querySelector('.abrir').onclick = () => {
+        if (MODO.tile_menu) return;   // en esta variante solo se baja con Más opciones
+        history.pushState({}, '', location.pathname + '#editor');
+        const ed = document.createElement('div'); ed.id = 'editor';
+        ed.innerHTML = `<video controls src="${url}"></video>`; document.body.appendChild(ed);
+      };
+      t.querySelector('.mas').onclick = () => {
+        const m = document.createElement('div'); m.setAttribute('role', 'menu');
+        m.innerHTML = `<button role="menuitem">download Descargar</button>`; document.body.appendChild(m);
+        m.querySelector('button').onclick = () => { const a = document.createElement('a');
+          a.href = url; a.download = 'clip.mp4'; document.body.appendChild(a); a.click(); m.remove(); };
+      };
+    }
+    creditos(); return;
+  }
   setTimeout(async () => {
     if (j.error === 'credits') { toast("You don't have enough credits"); return; }
     if (j.error === 'failed') { toast('Generation failed. Please try again.'); return; }

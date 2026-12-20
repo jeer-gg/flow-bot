@@ -491,6 +491,11 @@ class Flow:
         if getattr(self, "modo_agente", False) and self.cfg["flow"].get("prefijo_agente"):
             texto = self.cfg["flow"]["prefijo_agente"].strip() + "\n\n" + prompt
         self._escribir_prompt(texto)
+        sel_tile = self.sel.get("tile_video", "flow-grid-tile-container")
+        try:  # marca las miniaturas que ya había: la nueva será la que no tenga marca
+            self.page.evaluate("s => document.querySelectorAll(s).forEach(t => t.dataset.fbViejo = '1')", sel_tile)
+        except PWError:
+            pass
         self.page.evaluate(JS_VIGIA)  # desde aquí anota cada aviso nuevo
         boton = self.buscar("boton_generar", espera=10)
         if boton and boton.is_enabled():
@@ -504,6 +509,8 @@ class Flow:
         fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
         while time.time() < fin:
             time.sleep(1)
+            if agente and self._clip_de_miniatura(sel_tile, antes, destino):
+                return destino
             nuevos = [x for x in self._srcs() if _sin_query(x) not in antes]
             for src in nuevos:
                 time.sleep(2)  # que termine de asentarse el elemento
@@ -527,6 +534,96 @@ class Flow:
                             f"{self.cfg['flow']['espera_maxima_segundos'] // 60} min. Me detengo para no gastar "
                             "más créditos; te mando lo que se ve en Flow.")
         raise FalloGeneracion("Se acabó el tiempo de espera del clip")
+
+    def _clip_de_miniatura(self, sel_tile: str, antes: set, destino: str) -> bool:
+        """Flow con agente: el video nuevo aparece como miniatura. Cuando está lista (ícono de play),
+        se intenta: pasar el mouse, abrirla, y por último Más opciones → Descargar."""
+        nuevas = self.page.locator(f"{sel_tile}:not([data-fb-viejo])")
+        try:
+            if not nuevas.count():
+                return False
+            tile = nuevas.first
+            if self.sel.get("tile_listo", "play_circle") not in (tile.inner_text(timeout=2000) or ""):
+                return False   # todavía generando
+        except PWError:
+            return False
+        time.sleep(2)
+        url_antes = self.page.url
+
+        def probar_srcs() -> bool:
+            for src in [x for x in self._srcs() if _sin_query(x) not in antes]:
+                try:
+                    if self.descargar(src, destino):
+                        return True
+                except FalloGeneracion as e:
+                    log.warning("miniatura: %s", e)
+                antes.add(_sin_query(src))
+            return False
+
+        ok = False
+        try:
+            tile.hover()
+            time.sleep(2)
+            ok = probar_srcs()
+            if not ok:
+                tile.click()
+                time.sleep(4)
+                ok = probar_srcs()
+            if not ok:
+                ok = self._descargar_por_menu(tile, destino)
+        except PWError as e:
+            log.warning("No pude abrir la miniatura: %s", e)
+        finally:
+            self._volver(url_antes)
+        if not ok:
+            raise ErrorFlow("El video se generó (lo veo en el proyecto) pero no pude bajarlo. "
+                            "Te mando lo que se ve en Flow.")
+        try:
+            tile.evaluate("t => t.dataset.fbViejo = '1'")
+        except PWError:
+            pass
+        return True
+
+    def _descargar_por_menu(self, tile, destino: str) -> bool:
+        try:
+            tile.hover()
+            mas = tile.get_by_role("button", name=_rx(self.sel["tile_mas_opciones"]))
+            if not mas.count():
+                return False
+            mas.first.click()
+            time.sleep(1)
+            with self.page.expect_download(timeout=120_000) as d:
+                if not self.elegir(self.sel["descargar"][0]["name"], espera=5):
+                    raise PWError("sin opción Descargar")
+                time.sleep(1)
+                self.elegir(self.sel["calidad_descarga"], espera=3)
+            datos = Path(d.value.path()).read_bytes()
+        except PWError as e:
+            log.warning("Descarga por menú falló: %s", e)
+            self.page.keyboard.press("Escape")
+            return False
+        if not _es_mp4(datos):
+            return False
+        huella = hashlib.sha256(datos).hexdigest()
+        if huella in self.huellas:
+            return False
+        self.huellas.add(huella)
+        Path(destino).write_bytes(datos)
+        return True
+
+    def _volver(self, url_antes: str) -> None:
+        """Cierra el visor/editor del video para que la caja del agente quede a mano."""
+        try:
+            self.page.keyboard.press("Escape")
+            time.sleep(1)
+            if self.page.url != url_antes:
+                self.page.go_back()
+                time.sleep(3)
+            if self.page.url != url_antes:
+                self.page.goto(url_antes)
+                time.sleep(4)
+        except PWError as e:
+            log.warning("No pude volver al proyecto: %s", e)
 
     def _comprobar_envio(self, texto: str) -> None:
         """Con "Borrar la instrucción al enviar" la caja queda vacía al mandar. Si el texto sigue ahí,
