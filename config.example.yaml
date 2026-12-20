@@ -44,10 +44,12 @@ guion:
   # Sale del prompt maestro (análisis de 10 babynovelas virales). Para jerga dominicana cambia esta línea.
   idioma_dialogos: "español mexicano norteño, con jerga natural"
   estilo_visual: >-
-    Ultra-detailed photorealistic cinematic film, vertical 9:16, 35mm lens, shallow depth of field,
-    warm golden-hour light or warm interiors. All characters are real-looking toddlers aged 1 to 3
-    acting out a serious adult Latin American telenovela drama. Realistic skin texture, subtle film grain,
-    subtle handheld camera.
+    Clean, sharp, modern high-definition vertical 9:16 video, like a professional viral TikTok skit
+    shot on a new high-end phone camera. Bright, soft, even lighting; natural true-to-life colors with
+    neutral white balance; crisp detail and clear faces in focus. All characters are real-looking
+    toddlers aged 1 to 3 acting out a serious adult Latin American telenovela drama in a bright,
+    tidy modern setting. No film grain, no vintage or sepia look, no orange or yellow color cast,
+    no heavy vignette, no blur.
   # Ropa fija = "uniforme". Se repite completa en cada prompt: es lo que mantiene a los personajes iguales.
   personajes:
     Yefer: >-

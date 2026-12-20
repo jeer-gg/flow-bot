@@ -33,7 +33,7 @@ Reglas:
   y cuadros muertos del principio y del final, pero deja 0,1 s antes de la primera palabra y 0,3 s
   después de la última. El primer clip empieza fuerte: si arranca quieto, entra directo a la acción.
 - "tramos": cubren de 0 a (fin - inicio), en orden, sin huecos, cada uno de 0,8 a 2,0 s. En cada tramo
-  eliges un encuadre: "zoom" (1.0 = plano completo, hasta 1.6 = primer plano) y "zoom_fin" (para un
+  eliges un encuadre: "zoom" (1.0 = plano completo, hasta 1.25 = más cerca; más zoom pierde nitidez) y "zoom_fin" (para un
   empuje lento dentro del tramo), y el foco "foco_x"/"foco_y" (0 a 1, posición en el cuadro de la cara
   o detalle que quieres mostrar). Alterna planos abiertos con primeros planos de quien habla y de quien
   reacciona; en una revelación, golpe de zoom fuerte a la cara que reacciona.
@@ -104,8 +104,8 @@ def validar(plan_clip: dict, d: dict, ultimo: bool) -> dict:
             tramos.append({"desde": t, "hasta": a, "zoom": 1.0, "zoom_fin": 1.04, "foco_x": 0.5, "foco_y": 0.42})
         if b - a < 0.2:
             continue
-        z = _num(tr.get("zoom"), 1.0, 1.0, 1.6)
-        tramos.append({"desde": a, "hasta": b, "zoom": z, "zoom_fin": _num(tr.get("zoom_fin"), z, 1.0, 1.6),
+        z = _num(tr.get("zoom"), 1.0, 1.0, 1.25)
+        tramos.append({"desde": a, "hasta": b, "zoom": z, "zoom_fin": _num(tr.get("zoom_fin"), z, 1.0, 1.25),
                        "foco_x": _num(tr.get("foco_x"), 0.5, 0.0, 1.0),
                        "foco_y": _num(tr.get("foco_y"), 0.42, 0.0, 1.0)})
         t = b
@@ -137,7 +137,12 @@ def planear(clips: list[tuple[str, str]], roles: list[str], cfg: dict, carpeta: 
               + f"\n\nEl último clip termina congelado con el cartel \"{cierre or 'FIN'}\".")
     modelo = cfg.get("claude", {}).get("modelo", "claude-sonnet-5-5")
     respuesta = claude.preguntar(SISTEMA, pedido, carpeta, modelo)
-    plan = claude.extraer_json(respuesta)
+    try:
+        plan = claude.extraer_json(respuesta)
+    except ValueError:   # un JSON roto no tira la edición: se le pide a Claude que lo corrija (sin imágenes)
+        arreglado = claude.preguntar("Corrige este JSON para que sea JSON válido. Responde SOLO el JSON, "
+                                     "sin explicaciones ni comentarios.", respuesta, carpeta, modelo, imagenes=False)
+        plan = claude.extraer_json(arreglado)
     por_n = {int(c.get("n", k + 1)): c for k, c in enumerate(plan.get("clips") or [])}
     if not por_n:
         raise ValueError("Claude no devolvió el plan de los clips")

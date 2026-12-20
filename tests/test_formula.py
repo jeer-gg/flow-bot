@@ -197,7 +197,7 @@ def test_claude_edita_con_limites(cfg, tmp_path, claude_falso):
     largo = p["fin"] - p["inicio"]
     t = 0.0
     for tr in p["tramos"]:                          # tramos continuos, zoom y foco acotados
-        assert abs(tr["desde"] - t) < 0.06 and 1.0 <= tr["zoom"] <= 1.6 and 0 <= tr["foco_x"] <= 1
+        assert abs(tr["desde"] - t) < 0.06 and 1.0 <= tr["zoom"] <= 1.25 and 0 <= tr["foco_x"] <= 1
         t = tr["hasta"]
     assert t >= largo - 0.01
     assert [e["tipo"] for e in p["efectos"]] == ["golpe"]                # "explosion" no existe
@@ -218,3 +218,11 @@ def test_claude_que_responde_basura_falla_claro(cfg, tmp_path, claude_falso, mon
     monkeypatch.setenv("FAKE_CLAUDE", "limite")
     with pytest.raises(claude.LimiteClaude):
         editor.planear([(c, "hola")], [""], cfg, tmp_path / "ed2")
+
+
+def test_claude_con_json_con_errores_chicos(cfg, tmp_path, claude_falso, monkeypatch):
+    from flowbot import editor
+    monkeypatch.setenv("FAKE_CLAUDE", "roto")
+    c = _clip_con_voz(tmp_path / "c.mp4")
+    planes, notas = editor.planear([(c, "hola primo")], ["gancho"], cfg, tmp_path / "ed")
+    assert notas == "cortes a las caras" and planes[0]["tramos"]

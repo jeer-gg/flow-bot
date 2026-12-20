@@ -528,11 +528,17 @@ class Flow:
                 raise SinCreditos("Flow dice que no quedan créditos")
             if rx_fallo.search(aparecido):
                 raise FalloGeneracion("Flow marcó la generación como fallida")
-        if agente and not self.huellas:
-            # todavía no sabemos reconocer el video en este Flow: parar en vez de gastar créditos a ciegas
-            raise ErrorFlow("Mandé la escena al agente pero no vi aparecer el video en "
-                            f"{self.cfg['flow']['espera_maxima_segundos'] // 60} min. Me detengo para no gastar "
-                            "más créditos; te mando lo que se ve en Flow.")
+        if agente:
+            # con el agente, reintentar a ciegas puede gastar créditos en videos que no vemos: parar siempre
+            try:
+                nuevas = self.page.locator(f"{sel_tile}:not([data-fb-viejo])").count()
+            except PWError:
+                nuevas = -1
+            detalle = ("Flow tiene una miniatura nueva que no terminó o no pude abrir" if nuevas > 0 else
+                       "el agente no creó ningún video (quizás respondió con una pregunta o rechazó la escena)")
+            raise ErrorFlow(f"Mandé la escena al agente pero en {self.cfg['flow']['espera_maxima_segundos'] // 60} "
+                            f"min no conseguí el video: {detalle}. Me detengo para no gastar créditos; "
+                            "te mando lo que se ve en Flow.")
         raise FalloGeneracion("Se acabó el tiempo de espera del clip")
 
     def _clip_de_miniatura(self, sel_tile: str, antes: set, destino: str) -> bool:

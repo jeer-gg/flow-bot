@@ -400,3 +400,17 @@ def test_agente_baja_el_video_de_la_miniatura(cfg, sim, tmp_path, variante):
         assert not f.page.locator("#editor").count()          # el visor quedó cerrado
     assert Path(a).read_bytes() != Path(b).read_bytes()
     assert len(sim.generaciones) == 2
+
+
+def test_agente_sin_video_para_al_primer_intento(cfg, sim, tmp_path):
+    """Si el agente no hace el video, se para enseguida (no se reintenta a ciegas gastando créditos)."""
+    sim.modo.update(agente=True, agente_sin_video=True)
+    cfg["flow"]["espera_maxima_segundos"] = 6
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        with pytest.raises(ErrorFlow, match="no creó ningún video"):
+            f.generar("escena", str(tmp_path / "a.mp4"))
+    assert len(sim.generaciones) == 1

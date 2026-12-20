@@ -83,11 +83,34 @@ def preguntar(system: str, texto: str, carpeta: Path, modelo: str, imagenes: boo
     raise RuntimeError("Claude no respondió: " + error[-500:])
 
 
+def _reparar(t: str) -> str:
+    t = re.sub(r"(?m)//[^\n\"]*$", "", t)                 # comentarios // al final de línea
+    t = re.sub(r",\s*([}\]])", r"\1", t)                   # comas sobrantes
+    t = re.sub(r"([:\[,]\s*)(-?)\.(\d)", r"\g<1>\g<2>0.\3", t)   # .5 -> 0.5
+    t = re.sub(r"(\d)\.(\s*[,}\]])", r"\1.0\2", t)        # 1. -> 1.0
+    t = re.sub(r"\bNaN\b|\bInfinity\b", "null", t)
+    return t
+
+
 def extraer_json(texto: str) -> dict:
+    """Saca el JSON de la respuesta aunque venga con texto alrededor o con errores chicos."""
     bloque = re.search(r"```(?:json)?\s*(\{.*\})\s*```", texto, re.S)
-    if bloque:
-        texto = bloque.group(1)
+    candidatos = [bloque.group(1)] if bloque else []
     ini, fin = texto.find("{"), texto.rfind("}")
-    if ini == -1 or fin == -1:
-        raise ValueError("No hay JSON en la respuesta de Claude")
-    return json.loads(texto[ini:fin + 1])
+    if ini != -1 and fin != -1:
+        candidatos.append(texto[ini:fin + 1])
+    for c in candidatos:
+        for intento in (c, _reparar(c)):
+            try:
+                return json.loads(intento)
+            except json.JSONDecodeError:
+                pass
+    dec = json.JSONDecoder()   # el primer objeto JSON válido que aparezca
+    for m in re.finditer(r"\{", texto):
+        try:
+            obj, _ = dec.raw_decode(_reparar(texto[m.start():]))
+            if isinstance(obj, dict) and obj:
+                return obj
+        except json.JSONDecodeError:
+            continue
+    raise ValueError("No hay un JSON válido en la respuesta de Claude")

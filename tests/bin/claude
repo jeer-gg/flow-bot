@@ -20,4 +20,7 @@ for d in datos:
                              {"desde": 2.0, "hasta": 3.0, "zoom": 9, "foco_x": 2}],   # hueco y valores locos
                   "subtitulos": [{"desde": 0.3, "hasta": 0.8, "texto": "HOLA PRIMO"}],
                   "efectos": [{"tipo": "golpe", "t": 1.0}, {"tipo": "explosion", "t": 1}]})
-print(json.dumps({"result": "```json\n" + json.dumps({"clips": clips, "notas": "cortes a las caras"}) + "\n```"}))
+texto = json.dumps({"clips": clips, "notas": "cortes a las caras"})
+if modo == "roto":   # errores chicos típicos: .5, comas sobrantes, comentarios
+    texto = texto.replace('"zoom": 1.0', '"zoom": .9').replace("]}", "],}") + "  // listo"
+print(json.dumps({"result": "```json\n" + texto + "\n```"}))

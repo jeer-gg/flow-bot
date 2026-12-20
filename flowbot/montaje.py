@@ -227,7 +227,7 @@ def _segmentos(inicio: float, fin: float, cortes: list[float], maximo: float = 1
     return segs
 
 
-ESTILOS_ZOOM = [(1.00, 1.06), (1.16, 1.16), (1.06, 1.11), (1.22, 1.24)]
+ESTILOS_ZOOM = [(1.00, 1.04), (1.10, 1.10), (1.04, 1.07), (1.14, 1.15)]   # suaves: más zoom = menos nitidez
 
 
 def _tramos_auto(segs: list[tuple[float, float]]) -> list[dict]:
@@ -252,7 +252,7 @@ def _expr_zoom(tramos: list[dict], congelar_desde: float | None, fin_total: floa
         partes.append((a, t["hasta"], f"({z0}+({z1}-{z0})*(it-{a:.3f})/{d:.3f})"))
     if congelar_desde is not None:   # final congelado: zoom lento hacia la cara
         d = max(0.01, fin_total - congelar_desde)
-        partes.append((congelar_desde, fin_total + 1, f"(1.05+0.30*(it-{congelar_desde:.3f})/{d:.3f})"))
+        partes.append((congelar_desde, fin_total + 1, f"(1.03+0.15*(it-{congelar_desde:.3f})/{d:.3f})"))
     expr = "1"
     for a, b, e in reversed(partes):
         expr = f"if(between(it,{a:.3f},{b:.3f}),{e},{expr})"
@@ -401,11 +401,13 @@ def renderizar_plan(entrada: str, salida: str, cfg: dict, plan: dict, arriba: st
     ass = Path(salida).with_suffix(".ass")
     _ass_viral(subs, largo + congela, W, H, ass, arriba, final, largo)
 
-    filtro = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps=30"
+    # el zoom se hace sobre una copia al doble de tamaño (lanczos) para no perder nitidez
+    filtro = (f"scale={W * 2}:{H * 2}:force_original_aspect_ratio=increase:flags=lanczos,"
+              f"crop={W * 2}:{H * 2},setsar=1,fps=30")
     if congela:
         filtro += f",tpad=stop_mode=clone:stop_duration={congela}"
     filtro += (f",zoompan=z='{zoom}':d=1:x='iw*({fx})-iw/zoom*({fx})':y='ih*({fy})-ih/zoom*({fy})'"
-               f":s={W}x{H}:fps=30")
+               f":s={W}x{H}:fps=30,unsharp=5:5:0.45:5:5:0")
     if congela:   # final congelado en blanco y negro con viñeta, típico del cliffhanger
         filtro += f",hue=s=0:enable='gte(t,{largo:.3f})',vignette=PI/4:enable='gte(t,{largo:.3f})'"
     filtro += f",subtitles=filename='{ass.name}'"
@@ -429,7 +431,7 @@ def renderizar_plan(entrada: str, salida: str, cfg: dict, plan: dict, arriba: st
     af.append("".join(mezcla) + f"amix=inputs={len(mezcla)}:duration=first:normalize=0[aout]")
     args += ["-filter_complex", f"[0:v]{filtro}[vout];" + ";".join(af),
              "-map", "[vout]", "-map", "[aout]",
-             "-c:v", "libx264", "-preset", m.get("preset_viral", "veryfast"), "-crf", "21",
+             "-c:v", "libx264", "-preset", m.get("preset_viral", "veryfast"), "-crf", "18",
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
              "-t", f"{largo + congela:.3f}", os.path.abspath(salida)]
     p = subprocess.run(args, capture_output=True, text=True, cwd=str(ass.parent))

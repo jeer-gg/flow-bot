@@ -143,6 +143,7 @@ $('#generar').onclick = async () => {
   if (MODO.agente) $('#prompt').value = '';   // "Borrar la instrucción al enviar"
   const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt})});
   const j = await r.json();
+  if (MODO.agente && MODO.agente_sin_video) { creditos(); return; }   // el agente contesta pero no hace video
   if (MODO.agente && !j.error) {   // Flow con agente: miniatura que "se genera" y luego se abre
     for (const url of j.clips) {
       const t = document.createElement('flow-grid-tile-container');
