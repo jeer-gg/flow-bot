@@ -1,5 +1,6 @@
 """La fórmula viral: estructura de ganchos, historias por partes, textos en pantalla."""
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -168,3 +169,52 @@ def test_edicion_viral(cfg, tmp_path):
     assert 11 < i["duracion"] < 12.5, i["duracion"]
     assert _saturacion(out, i["duracion"] - 0.4) < 8          # final en blanco y negro (el borde rojo del texto suma un poco)
     assert _saturacion(out, 2) > 20                           # el resto a color
+
+
+# ---------- Claude como editor ----------
+def _clip_con_voz(ruta):
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:d=8:r=24",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=1.5", "-f", "lavfi", "-i", "sine=f=300:d=4",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=2.5", "-filter_complex",
+                    "[2]aformat=channel_layouts=stereo:sample_rates=44100[s];[1][s][3]concat=n=3:v=0:a=1[a]",
+                    "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast", "-shortest", str(ruta)],
+                   check=True)
+    return str(ruta)
+
+
+def test_claude_edita_con_limites(cfg, tmp_path, claude_falso):
+    from flowbot import editor
+    c = _clip_con_voz(tmp_path / "c.mp4")
+    planes, notas = editor.planear([(c, "Yuli tu ex"), (c, "¿Y esta quién es?")], ["gancho", "cliffhanger"],
+                                   cfg, tmp_path / "ed", "CONTINUARÁ")
+    llamada = json.loads(claude_falso.read_text())
+    assert llamada["token"] == "sk-ant-oat01-prueba"                  # usa tu plan, no la API
+    assert llamada["hojas"] == ["clip_1.jpg", "clip_2.jpg"]           # Claude ve cada clip
+    assert "--allowedTools" in llamada["argv"] and "Read" in llamada["argv"]
+    assert notas == "cortes a las caras"
+    p = planes[0]
+    assert p["inicio"] <= 1.5                       # no deja cortar la primera frase (la voz empieza en 1.5 s)
+    largo = p["fin"] - p["inicio"]
+    t = 0.0
+    for tr in p["tramos"]:                          # tramos continuos, zoom y foco acotados
+        assert abs(tr["desde"] - t) < 0.06 and 1.0 <= tr["zoom"] <= 1.6 and 0 <= tr["foco_x"] <= 1
+        t = tr["hasta"]
+    assert t >= largo - 0.01
+    assert [e["tipo"] for e in p["efectos"]] == ["golpe"]                # "explosion" no existe
+    assert planes[1]["congelar"] == 1.4 and planes[1]["efectos"][-1]["tipo"] == "dun"
+    out = montaje.montar([(c, "x"), (c, "y")], str(tmp_path / "v.mp4"), cfg, "GANCHO", "CONTINUARÁ",
+                         ["gancho", "cliffhanger"], planes)
+    i = montaje.info(out)
+    esperado = sum(x["fin"] - x["inicio"] for x in planes) + 1.4
+    assert abs(i["duracion"] - esperado) < 0.4 and (i["ancho"], i["alto"]) == (720, 1280)
+
+
+def test_claude_que_responde_basura_falla_claro(cfg, tmp_path, claude_falso, monkeypatch):
+    from flowbot import claude, editor
+    monkeypatch.setenv("FAKE_CLAUDE", "basura")
+    c = _clip_con_voz(tmp_path / "c.mp4")
+    with pytest.raises(ValueError):
+        editor.planear([(c, "hola")], [""], cfg, tmp_path / "ed")
+    monkeypatch.setenv("FAKE_CLAUDE", "limite")
+    with pytest.raises(claude.LimiteClaude):
+        editor.planear([(c, "hola")], [""], cfg, tmp_path / "ed2")

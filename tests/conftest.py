@@ -99,3 +99,11 @@ def iniciar_sesion(cfg):
             b.close()   # solo se desconecta; Chrome se cierra abajo como en el login real
     finally:
         chrome.cerrar(proc, perfil)   # igual que el login real
+
+
+@pytest.fixture
+def claude_falso(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(Path(__file__).parent / "bin") + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-oat01-prueba")
+    monkeypatch.setenv("FAKE_CLAUDE_LOG", str(tmp_path / "claude.json"))
+    return tmp_path / "claude.json"

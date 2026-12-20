@@ -9,7 +9,7 @@ on:
       accion:
         description: "Qué hacer"
         type: choice
-        options: [correr, login, explorar, sesion]
+        options: [correr, login, explorar, sesion, token_claude]
         default: correr
 
 permissions:
@@ -31,6 +31,8 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # token de tu suscripción de Claude (sk-ant-oat...): Claude edita los episodios. Opcional.
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       ESTADO_CLAVE: ${{ secrets.ESTADO_CLAVE }}
       TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
       TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
@@ -66,14 +68,19 @@ jobs:
             echo "hecho=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # crear el token de tu plan de Claude (por Telegram): no necesita el Android
+      - name: Token de Claude
+        if: env.ACCION == 'token_claude'
+        run: python -m flowbot.acciones ciclo token_claude
+
       - name: IP de GitHub (antes de Tailscale)
         id: ip0
-        if: steps.hoy.outputs.hecho != 'true'
+        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude'
         run: echo "ip=$(curl -fsS -m 20 https://api.ipify.org)" >> "$GITHUB_OUTPUT"
 
       - name: Conectar al Android con Tailscale
         id: ts
-        if: steps.hoy.outputs.hecho != 'true'
+        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude'
         continue-on-error: true
         uses: tailscale/github-action@v4
         with:
@@ -84,7 +91,7 @@ jobs:
 
       - name: Verificar que sale por la casa
         id: casa
-        if: steps.hoy.outputs.hecho != 'true'
+        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude'
         run: bash scripts/actions/verificar_salida.sh "${{ steps.ip0.outputs.ip }}" "${{ steps.ts.outcome }}"
 
       - name: Correr

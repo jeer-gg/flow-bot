@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Claude Code falso para las pruebas del editor. Modo con FAKE_CLAUDE: ok | basura | limite."""
+import json, os, re, sys
+from pathlib import Path
+modo = os.environ.get("FAKE_CLAUDE", "ok")
+entrada = sys.stdin.read()
+Path(os.environ.get("FAKE_CLAUDE_LOG", "/tmp/fake_claude.log")).write_text(
+    json.dumps({"argv": sys.argv, "cwd": os.getcwd(), "stdin": entrada,
+                "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", ""),
+                "hojas": sorted(p.name for p in Path(os.getcwd()).glob("clip_*.jpg"))}))
+if modo == "limite":
+    print("Claude AI usage limit reached", file=sys.stderr); sys.exit(1)
+if modo == "basura":
+    print(json.dumps({"result": "no sé editar"})); sys.exit(0)
+datos = json.loads(entrada[entrada.index("["):entrada.rindex("]") + 1])
+clips = []
+for d in datos:
+    clips.append({"n": d["n"], "inicio": 2.5, "fin": d["duracion"] - 0.2,   # inicio mete tijera en la voz
+                  "tramos": [{"desde": 0, "hasta": 1.2, "zoom": 1.0, "zoom_fin": 1.05, "foco_x": 0.3, "foco_y": 0.3},
+                             {"desde": 2.0, "hasta": 3.0, "zoom": 9, "foco_x": 2}],   # hueco y valores locos
+                  "subtitulos": [{"desde": 0.3, "hasta": 0.8, "texto": "HOLA PRIMO"}],
+                  "efectos": [{"tipo": "golpe", "t": 1.0}, {"tipo": "explosion", "t": 1}]})
+print(json.dumps({"result": "```json\n" + json.dumps({"clips": clips, "notas": "cortes a las caras"}) + "\n```"}))

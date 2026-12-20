@@ -169,6 +169,10 @@ montaje:
   # silencios recortados, golpes de sonido en los giros y final congelado con "CONTINUARÁ".
   # "simple" = solo une los clips con subtítulos.
   estilo: "viral"
+  # "claude" = Claude mira cada clip y decide la edición (cortes, zooms a las caras, subtítulos,
+  # efectos), usando tu plan de Claude (secreto ANTHROPIC_API_KEY con el token sk-ant-oat...).
+  # Si no hay token o Claude falla, se usa la edición viral automática.
+  editor: "claude"
   efectos_sonido: true
   preset_viral: "veryfast"
 
@@ -180,3 +184,7 @@ telegram:
 # ---------- Carpetas ----------
 carpetas:
   salida: "~/.flowbot/episodios"
+
+# ---------- Claude (editor) ----------
+claude:
+  modelo: "claude-sonnet-5-5"

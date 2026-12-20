@@ -266,7 +266,21 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     # si faltó la última escena, el cartel final igual va al cierre del video
     roles = [ep["escenas"][int(i)].get("rol", "") for i in orden
              if _clip(carpeta, estado["clips"][i]).exists()]
-    montar(clips, final, cfg, ep.get("gancho_pantalla", ""), cierre, roles)
+    planes = None
+    if cfg["montaje"].get("editor", "claude") == "claude" and cfg["montaje"].get("estilo", "viral") == "viral":
+        from . import claude as claudemod
+        from . import editor
+        if claudemod.disponible():
+            try:
+                planes, notas = editor.planear(clips, roles, cfg, carpeta / "editor", cierre)
+                log.info("Edición de Claude: %s", notas)
+            except Exception as e:  # noqa: BLE001  (Claude es el editor, pero el episodio sale igual)
+                log.warning("Claude no pudo editar: %s", e)
+                tg.avisar(f"flow-bot: Claude no pudo editar hoy ({str(e)[:200]}). "
+                          "Lo armé con la edición viral automática.")
+        else:
+            log.info("Sin token de Claude (ANTHROPIC_API_KEY): uso la edición viral automática")
+    montar(clips, final, cfg, ep.get("gancho_pantalla", ""), cierre, roles, planes)
     faltaron = [str(i + 1) for i in range(len(ep["escenas"])) if str(i) not in hechos]
     nota = ""
     if faltaron:

@@ -130,7 +130,8 @@ def preparar_clip(entrada: str, salida: str, texto: str, cfg: dict,
 
 
 def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
-           gancho: str = "", cierre: str = "", roles: list[str] | None = None) -> str:
+           gancho: str = "", cierre: str = "", roles: list[str] | None = None,
+           planes: list[dict] | None = None) -> str:
     """clips = [(ruta_mp4, subtítulo), ...]. gancho va arriba en el primer clip,
     cierre ("CONTINUARÁ...") al final del último. Devuelve la ruta del video final."""
     if not clips:
@@ -146,7 +147,10 @@ def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
         if m.get("estilo", "viral") == "viral":
             sonidos = _sonidos(carpeta) if m.get("efectos_sonido", True) else None
             rol = (roles or [])[n - 1] if roles and n - 1 < len(roles) else ""
-            preparar_clip_viral(ruta, str(dst), texto, cfg, rol, arriba, final, n == 1, sonidos)
+            if planes and n - 1 < len(planes) and planes[n - 1]:
+                renderizar_plan(ruta, str(dst), cfg, planes[n - 1], arriba, final, sonidos)
+            else:
+                preparar_clip_viral(ruta, str(dst), texto, cfg, rol, arriba, final, n == 1, sonidos)
         else:
             preparar_clip(ruta, str(dst), texto, cfg, arriba, final)
         listos.append(dst)
@@ -223,14 +227,29 @@ def _segmentos(inicio: float, fin: float, cortes: list[float], maximo: float = 1
     return segs
 
 
-def _expr_zoom(segs: list[tuple[float, float]], congelar_desde: float | None, fin_total: float) -> str:
-    """z por cuadro: alterna empujes suaves y 'punch-in' (simula cambio de cámara en cada tramo)."""
-    estilos = [(1.00, 1.06), (1.16, 1.16), (1.06, 1.11), (1.22, 1.24)]
+ESTILOS_ZOOM = [(1.00, 1.06), (1.16, 1.16), (1.06, 1.11), (1.22, 1.24)]
+
+
+def _tramos_auto(segs: list[tuple[float, float]]) -> list[dict]:
+    """Plan automático: alterna empujes suaves y 'punch-in' (simula cambio de cámara en cada tramo)."""
+    return [{"desde": a, "hasta": b, "zoom": ESTILOS_ZOOM[k % 4][0], "zoom_fin": ESTILOS_ZOOM[k % 4][1],
+             "foco_x": 0.5, "foco_y": 0.42} for k, (a, b) in enumerate(segs)]
+
+
+def _por_tramo(tramos: list[dict], valor, defecto: str) -> str:
+    expr = defecto
+    for t in reversed(tramos):
+        expr = f"if(between(it,{t['desde']:.3f},{t['hasta']:.3f}),{valor(t)},{expr})"
+    return expr
+
+
+def _expr_zoom(tramos: list[dict], congelar_desde: float | None, fin_total: float) -> str:
+    """z por cuadro según el plan de tramos (empuje de zoom0 a zoom_fin dentro de cada tramo)."""
     partes = []
-    for k, (a, b) in enumerate(segs):
-        z0, z1 = estilos[k % len(estilos)]
-        d = max(0.01, b - a)
-        partes.append((a, b, f"({z0}+({z1}-{z0})*(it-{a:.3f})/{d:.3f})"))
+    for t in tramos:
+        a, z0, z1 = t["desde"], t["zoom"], t["zoom_fin"]
+        d = max(0.01, t["hasta"] - a)
+        partes.append((a, t["hasta"], f"({z0}+({z1}-{z0})*(it-{a:.3f})/{d:.3f})"))
     if congelar_desde is not None:   # final congelado: zoom lento hacia la cara
         d = max(0.01, fin_total - congelar_desde)
         partes.append((congelar_desde, fin_total + 1, f"(1.05+0.30*(it-{congelar_desde:.3f})/{d:.3f})"))
@@ -339,32 +358,54 @@ def _sonidos(carpeta: Path) -> dict:
     return s
 
 
-def preparar_clip_viral(entrada: str, salida: str, texto: str, cfg: dict, rol: str = "",
-                        arriba: str = "", final: str = "", primero: bool = False,
-                        sonidos: dict | None = None) -> None:
-    m = cfg["montaje"]
-    W, H = m["ancho"], m["alto"]
+def plan_auto(entrada: str, texto: str, cfg: dict, rol: str = "", primero: bool = False,
+              final: bool = False) -> dict:
+    """La edición viral por reglas (respaldo si Claude no está disponible)."""
     i = info(entrada)
     dur = i["duracion"]
     voz = _silencios(entrada, dur) if i["audio"] else []
-    # recortar silencios del principio y del final (ritmo rápido), sin cortar diálogo
     inicio = max(0.0, voz[0][0] - 0.15) if voz and not primero else 0.0
     fin = min(dur, voz[-1][1] + 0.35) if voz else dur
     if fin - inicio < 2.0:
         inicio, fin = 0.0, dur
     largo = fin - inicio
     cortes = [c - inicio for c in _cortes_de_escena(entrada)]
-    segs = _segmentos(0.0, largo, cortes)
-    congela = 1.4 if final else 0.0
-    zoom = _expr_zoom(segs, largo if final else None, largo + congela)
-    subs = _tiempos_subtitulos(texto, voz, inicio, fin) if (texto and m.get("subtitulos")) else []
+    subs = []
+    if texto and cfg["montaje"].get("subtitulos"):
+        subs = [{"desde": a, "hasta": b, "texto": t} for a, b, t in _tiempos_subtitulos(texto, voz, inicio, fin)]
+    efectos = []
+    if not primero:
+        efectos.append({"tipo": "whoosh", "t": 0.0})
+    if rol in ROLES_GOLPE:
+        efectos.append({"tipo": "golpe", "t": 0.05})
+    if final:
+        efectos.append({"tipo": "dun", "t": max(0.0, largo - 0.1)})
+    return {"inicio": inicio, "fin": fin, "tramos": _tramos_auto(_segmentos(0.0, largo, cortes)),
+            "subtitulos": subs, "efectos": efectos, "congelar": 1.4 if final else 0.0}
+
+
+def renderizar_plan(entrada: str, salida: str, cfg: dict, plan: dict, arriba: str = "", final: str = "",
+                    sonidos: dict | None = None) -> None:
+    """Arma un clip según un plan de edición (del editor Claude o del automático)."""
+    m = cfg["montaje"]
+    W, H = m["ancho"], m["alto"]
+    i = info(entrada)
+    inicio, fin = plan["inicio"], plan["fin"]
+    largo = fin - inicio
+    congela = float(plan.get("congelar") or 0.0) if final or plan.get("congelar") else 0.0
+    tramos = plan["tramos"] or _tramos_auto([(0.0, largo)])
+    zoom = _expr_zoom(tramos, largo if congela else None, largo + congela)
+    fx = _por_tramo(tramos, lambda t: f"{t.get('foco_x', 0.5):.3f}", "0.5")
+    fy = _por_tramo(tramos, lambda t: f"{t.get('foco_y', 0.42):.3f}", "0.42")
+    subs = [(x["desde"], x["hasta"], x["texto"]) for x in plan.get("subtitulos", [])]
     ass = Path(salida).with_suffix(".ass")
     _ass_viral(subs, largo + congela, W, H, ass, arriba, final, largo)
 
-    filtro = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps=30")
+    filtro = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps=30"
     if congela:
         filtro += f",tpad=stop_mode=clone:stop_duration={congela}"
-    filtro += (f",zoompan=z='{zoom}':d=1:x='iw/2-iw/zoom/2':y='ih*0.42-ih/zoom*0.42':s={W}x{H}:fps=30")
+    filtro += (f",zoompan=z='{zoom}':d=1:x='iw*({fx})-iw/zoom*({fx})':y='ih*({fy})-ih/zoom*({fy})'"
+               f":s={W}x{H}:fps=30")
     if congela:   # final congelado en blanco y negro con viñeta, típico del cliffhanger
         filtro += f",hue=s=0:enable='gte(t,{largo:.3f})',vignette=PI/4:enable='gte(t,{largo:.3f})'"
     filtro += f",subtitles=filename='{ass.name}'"
@@ -372,13 +413,8 @@ def preparar_clip_viral(entrada: str, salida: str, texto: str, cfg: dict, rol: s
     args = ["ffmpeg", "-y", "-v", "error", "-ss", f"{inicio:.3f}", "-to", f"{fin:.3f}", "-i", os.path.abspath(entrada)]
     if not i["audio"]:
         args += ["-f", "lavfi", "-t", f"{largo:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
-    extra = []
-    if sonidos and not primero:
-        extra.append(("whoosh", 0.0, 0.9))
-    if sonidos and rol in ROLES_GOLPE:
-        extra.append(("golpe", 0.05, 1.0))
-    if sonidos and final:
-        extra.append(("dun", max(0.0, largo - 0.1), 1.0))
+    extra = [(e["tipo"], float(e["t"]), {"whoosh": 0.9, "golpe": 1.0, "dun": 1.0}[e["tipo"]])
+             for e in plan.get("efectos", []) if sonidos and e.get("tipo") in sonidos]
     for nombre, _, _ in extra:
         args += ["-i", str(sonidos[nombre])]
     voz_in = "0:a" if i["audio"] else "1:a"
@@ -387,7 +423,7 @@ def preparar_clip_viral(entrada: str, salida: str, texto: str, cfg: dict, rol: s
           + (f",apad=pad_dur={congela}" if congela else "") + "[v0]"]
     mezcla = ["[v0]"]
     for k, (nombre, cuando, vol) in enumerate(extra):
-        ms = int(cuando * 1000)
+        ms = int(max(0.0, cuando) * 1000)
         af.append(f"[{base + k}:a]adelay={ms}|{ms},volume={vol}[e{k}]")
         mezcla.append(f"[e{k}]")
     af.append("".join(mezcla) + f"amix=inputs={len(mezcla)}:duration=first:normalize=0[aout]")
@@ -399,3 +435,10 @@ def preparar_clip_viral(entrada: str, salida: str, texto: str, cfg: dict, rol: s
     p = subprocess.run(args, capture_output=True, text=True, cwd=str(ass.parent))
     if p.returncode != 0:
         raise ErrorMontaje(f"ffmpeg (viral) falló en {entrada}:\n{p.stderr[-1500:]}")
+
+
+def preparar_clip_viral(entrada: str, salida: str, texto: str, cfg: dict, rol: str = "",
+                        arriba: str = "", final: str = "", primero: bool = False,
+                        sonidos: dict | None = None) -> None:
+    plan = plan_auto(entrada, texto, cfg, rol, primero, bool(final))
+    renderizar_plan(entrada, salida, cfg, plan, arriba, final, sonidos)

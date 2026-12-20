@@ -74,6 +74,9 @@ def ciclo(cfg: dict, accion: str) -> int:
         return flowbot(accion)
     if accion == "login":
         return login(cfg)
+    if accion == "token_claude":
+        from . import token_claude
+        return 0 if token_claude.generar() else 1
     log.error("Acción desconocida: %s", accion)
     return 1
 

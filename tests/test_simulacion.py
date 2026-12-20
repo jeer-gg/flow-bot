@@ -250,3 +250,20 @@ def test_vista_previa_de_cada_clip(cfg, sim):
     assert len(videos) == 6
     assert [v[1]["caption"][:27] for v in videos[:5]] == [f"Vista previa: escena {i} de 5" for i in range(1, 6)]
     assert videos[-1][1]["caption"].startswith("El biberón de la discordia")
+
+
+def test_claude_edita_el_episodio(cfg, sim, claude_falso):
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
+    llamada = json.loads(claude_falso.read_text())
+    assert len(llamada["hojas"]) == 5                       # Claude vio los 5 clips
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
+    assert not [x for x in sim.telegram if "no pudo editar" in json.dumps(x[1], ensure_ascii=False)]
+
+
+def test_si_claude_falla_el_episodio_sale_igual(cfg, sim, claude_falso, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE", "limite")
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
+    assert [x for x in sim.telegram if "no pudo editar" in json.dumps(x[1], ensure_ascii=False)]
