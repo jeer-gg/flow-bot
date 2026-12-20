@@ -543,10 +543,13 @@ class Flow:
             if not nuevas.count():
                 return False
             tile = nuevas.first
-            if self.sel.get("tile_listo", "play_circle") not in (tile.inner_text(timeout=2000) or ""):
-                return False   # todavía generando
+            texto = tile.inner_text(timeout=2000) or ""
+            # ojo: el ícono de play sale también mientras genera ("play_circle 18%"): listo = sin porcentaje
+            if self.sel.get("tile_listo", "play_circle") not in texto or re.search(r"(?m)^\s*\d{1,3}\s*%\s*$", texto):
+                return False
         except PWError:
             return False
+        intentos = int(tile.get_attribute("data-fb-intentos") or 0) if tile else 0
         time.sleep(2)
         url_antes = self.page.url
 
@@ -568,13 +571,29 @@ class Flow:
             if not ok:
                 tile.click()
                 time.sleep(4)
+                if self._generando_en_visor():
+                    log.info("El video todavía se está generando; sigo esperando")
+                    self._volver(url_antes)
+                    return False
                 ok = probar_srcs()
+                if not ok:   # visor del video: botón "Descargar contenido multimedia"
+                    datos = self._descargar_con_boton()
+                    ok = self._guardar_si_nuevo(datos, destino)
             if not ok:
+                self._volver(url_antes)
                 ok = self._descargar_por_menu(tile, destino)
         except PWError as e:
             log.warning("No pude abrir la miniatura: %s", e)
         finally:
             self._volver(url_antes)
+        if not ok and intentos < 2:
+            # a veces la miniatura dice lista un momento antes de que el archivo exista: reintentar luego
+            try:
+                tile.evaluate(f"t => t.dataset.fbIntentos = '{intentos + 1}'")
+            except PWError:
+                pass
+            time.sleep(15)
+            return False
         if not ok:
             raise ErrorFlow("El video se generó (lo veo en el proyecto) pero no pude bajarlo. "
                             "Te mando lo que se ve en Flow.")
@@ -582,6 +601,24 @@ class Flow:
             tile.evaluate("t => t.dataset.fbViejo = '1'")
         except PWError:
             pass
+        return True
+
+    def _generando_en_visor(self) -> bool:
+        try:
+            return bool(self.page.get_by_text(_rx(self.sel.get(
+                "generando_visor", "(?i)mientras se genera|while generating|generando"))).count())
+        except PWError:
+            return False
+
+    def _guardar_si_nuevo(self, datos: bytes, destino: str) -> bool:
+        if not _es_mp4(datos):
+            return False
+        huella = hashlib.sha256(datos).hexdigest()
+        if huella in self.huellas:
+            return False
+        self.huellas.add(huella)
+        Path(destino).parent.mkdir(parents=True, exist_ok=True)
+        Path(destino).write_bytes(datos)
         return True
 
     def _descargar_por_menu(self, tile, destino: str) -> bool:

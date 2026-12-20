@@ -108,3 +108,4 @@ atras: "(?i)^\\s*(atr[aá]s|back)\\s*$"
 tile_video: "flow-grid-tile-container"
 tile_listo: "play_circle"          # el ícono de play aparece cuando el video ya está listo
 tile_mas_opciones: "(?i)m[aá]s opciones|more options"
+generando_visor: "(?i)no se puede dividir el clip mientras se genera|while (it'?s )?generating"

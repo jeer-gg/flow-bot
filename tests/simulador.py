@@ -147,15 +147,18 @@ $('#generar').onclick = async () => {
     for (const url of j.clips) {
       const t = document.createElement('flow-grid-tile-container');
       t.setAttribute('role', 'group'); t.setAttribute('aria-label', 'Toddlers acting in telenovela drama');
-      t.innerHTML = `<span class="pct">37%</span><button class="abrir" aria-label="Toddlers acting in telenovela drama">▣</button>
+      t.innerHTML = `<div>play_circle</div><div class="pct">18%</div><button class="abrir" aria-label="Toddlers acting in telenovela drama">▣</button>
         <button class="mas" aria-label="Más opciones">⋮</button>`;
       $('#galeria').prepend(t);
-      setTimeout(() => { t.querySelector('.pct').textContent = 'play_circle'; }, MODO.retraso || 0);
+      let listo = false;
+      setTimeout(() => { t.querySelector('.pct').textContent = ''; listo = true; }, MODO.retraso || 0);
       t.querySelector('.abrir').onclick = () => {
         if (MODO.tile_menu) return;   // en esta variante solo se baja con Más opciones
         history.pushState({}, '', location.pathname + '#editor');
         const ed = document.createElement('div'); ed.id = 'editor';
-        ed.innerHTML = `<video controls src="${url}"></video>`; document.body.appendChild(ed);
+        ed.innerHTML = listo ? `<video controls src="${url}"></video>`
+          : `<video></video><button aria-label="No se puede dividir el clip mientras se genera">content_cut</button>`;
+        document.body.appendChild(ed);
       };
       t.querySelector('.mas').onclick = () => {
         const m = document.createElement('div'); m.setAttribute('role', 'menu');
