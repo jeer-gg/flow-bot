@@ -205,6 +205,12 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                         # el reintento va con un prompt más tranquilo por si Flow lo rechazó
                         flow.generar(prompt_veo(escena, cfg, suave=intento > 0), destino)
                         estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
+                        if cfg["telegram"].get("enviar_clips_al_momento"):
+                            try:
+                                tg.video(destino, f"Vista previa: escena {i + 1} de {len(ep['escenas'])}"
+                                                  f" — {escena.get('dialogo', '')}")
+                            except Exception as e:  # noqa: BLE001  (una vista previa no debe frenar el episodio)
+                                log.warning("No pude mandar la vista previa: %s", e)
                         if i in estado["fallidas"]:
                             estado["fallidas"].remove(i)
                         _guardar(ruta_estado, estado)

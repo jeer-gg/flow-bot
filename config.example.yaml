@@ -169,6 +169,7 @@ montaje:
 # ---------- Telegram ----------
 telegram:
   enviar_clips_sueltos: false   # true = además del video final manda cada clip
+  enviar_clips_al_momento: true  # manda cada clip apenas sale de Flow (vista previa, antes del episodio)
 
 # ---------- Carpetas ----------
 carpetas:

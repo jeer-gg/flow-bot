@@ -73,6 +73,7 @@ def cfg(sim, tmp_path, monkeypatch):
         "flow": {"url": sim.url + "/fx/tools/flow", "espera_maxima_segundos": 20, "pausa_entre_clips": [0, 0], "espera_panel_agente": 15},
         "navegador": {"ejecutable": CHROME, "perfil": str(tmp_path / "perfil"), "sin_ventana": not os.environ.get("FLOWBOT_TEST_CON_VENTANA")},
         "carpetas": {"salida": str(tmp_path / "salida")},
+        "telegram": {"enviar_clips_al_momento": False},   # las pruebas cuentan mensajes exactos
     }
     ruta = tmp_path / "config.yaml"
     ruta.write_text(yaml.safe_dump(datos), encoding="utf-8")

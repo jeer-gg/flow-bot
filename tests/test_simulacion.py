@@ -239,3 +239,14 @@ def test_explorar_y_sesion(cfg, sim):
     assert any("Portrait" in (e["texto"] or "") for e in inv["elementos"])
     assert sim.generaciones == []  # explorar no gasta créditos
     assert main.sesion(cfg) == main.SALIDA_OK
+
+
+def test_vista_previa_de_cada_clip(cfg, sim):
+    """Con enviar_clips_al_momento cada clip llega a Telegram apenas sale, y al final el episodio."""
+    cfg["telegram"]["enviar_clips_al_momento"] = True
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
+    videos = [x for x in sim.telegram if x[0] == "sendVideo"]
+    assert len(videos) == 6
+    assert [v[1]["caption"][:27] for v in videos[:5]] == [f"Vista previa: escena {i} de 5" for i in range(1, 6)]
+    assert videos[-1][1]["caption"].startswith("El biberón de la discordia")
