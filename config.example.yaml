@@ -164,7 +164,13 @@ montaje:
   texto_final: true     # "CONTINUARÁ..." al final de cada parte (o "FIN")
   musica: ""            # ruta a un .mp3 opcional para poner de fondo
   volumen_musica: 0.12
-  preset: "ultrafast"   # el Alcatel es lento: no cambiar
+  preset: "ultrafast"   # para el estilo simple
+  # "viral" = como las babynovelas de referencia: corte/zoom cada ~1.5 s, subtítulos de 1-3 palabras,
+  # silencios recortados, golpes de sonido en los giros y final congelado con "CONTINUARÁ".
+  # "simple" = solo une los clips con subtítulos.
+  estilo: "viral"
+  efectos_sonido: true
+  preset_viral: "veryfast"
 
 # ---------- Telegram ----------
 telegram:

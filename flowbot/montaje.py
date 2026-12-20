@@ -130,7 +130,7 @@ def preparar_clip(entrada: str, salida: str, texto: str, cfg: dict,
 
 
 def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
-           gancho: str = "", cierre: str = "") -> str:
+           gancho: str = "", cierre: str = "", roles: list[str] | None = None) -> str:
     """clips = [(ruta_mp4, subtítulo), ...]. gancho va arriba en el primer clip,
     cierre ("CONTINUARÁ...") al final del último. Devuelve la ruta del video final."""
     if not clips:
@@ -143,7 +143,12 @@ def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
         m = cfg["montaje"]
         arriba = gancho if (n == 1 and m.get("texto_gancho", True)) else ""
         final = cierre if (n == len(clips) and m.get("texto_final", True)) else ""
-        preparar_clip(ruta, str(dst), texto, cfg, arriba, final)
+        if m.get("estilo", "viral") == "viral":
+            sonidos = _sonidos(carpeta) if m.get("efectos_sonido", True) else None
+            rol = (roles or [])[n - 1] if roles and n - 1 < len(roles) else ""
+            preparar_clip_viral(ruta, str(dst), texto, cfg, rol, arriba, final, n == 1, sonidos)
+        else:
+            preparar_clip(ruta, str(dst), texto, cfg, arriba, final)
         listos.append(dst)
     lista = carpeta / "lista.txt"
     lista.write_text("".join(f"file '{p.name}'\n" for p in listos), encoding="utf-8")
@@ -172,3 +177,225 @@ def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
                  "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp])
         os.replace(tmp, salida)
     return salida
+
+
+# =====================================================================
+# Estilo VIRAL (como las babynovelas de referencia: un corte o zoom cada ~1.5 s,
+# subtítulos de 1-3 palabras que cambian cada medio segundo, silencios recortados,
+# golpes de sonido en los giros y final congelado con zoom + "CONTINUARÁ")
+# =====================================================================
+import re as _re
+
+ROLES_GOLPE = {"giro", "cliffhanger", "final"}
+
+
+def _silencios(ruta: str, dur: float) -> list[tuple[float, float]]:
+    """Tramos con voz (lo que no es silencio)."""
+    p = subprocess.run(["ffmpeg", "-v", "info", "-i", ruta, "-af", "silencedetect=noise=-32dB:d=0.25",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    ini = [float(x) for x in _re.findall(r"silence_start: (-?[\d.]+)", p.stderr)]
+    fin = [float(x) for x in _re.findall(r"silence_end: ([\d.]+)", p.stderr)]
+    silencios = [(max(0.0, a), fin[k] if k < len(fin) else dur) for k, a in enumerate(ini)]
+    voz, t = [], 0.0
+    for a, b in silencios:
+        if a - t > 0.12:
+            voz.append((t, a))
+        t = max(t, b)
+    if dur - t > 0.12:
+        voz.append((t, dur))
+    return voz
+
+
+def _cortes_de_escena(ruta: str) -> list[float]:
+    p = subprocess.run(["ffmpeg", "-v", "info", "-i", ruta, "-vf", "select='gt(scene,0.3)',showinfo",
+                        "-an", "-f", "null", "-"], capture_output=True, text=True)
+    return [float(x) for x in _re.findall(r"pts_time:([\d.]+)", p.stderr)]
+
+
+def _segmentos(inicio: float, fin: float, cortes: list[float], maximo: float = 1.6) -> list[tuple[float, float]]:
+    """Parte [inicio, fin] en tramos de <= `maximo` s, respetando los cortes que ya trae Veo."""
+    puntos = sorted({inicio, fin, *[c for c in cortes if inicio + 0.4 < c < fin - 0.4]})
+    segs = []
+    for a, b in zip(puntos, puntos[1:]):
+        n = max(1, round((b - a) / maximo + 0.49))
+        paso = (b - a) / n
+        segs += [(a + k * paso, a + (k + 1) * paso) for k in range(n)]
+    return segs
+
+
+def _expr_zoom(segs: list[tuple[float, float]], congelar_desde: float | None, fin_total: float) -> str:
+    """z por cuadro: alterna empujes suaves y 'punch-in' (simula cambio de cámara en cada tramo)."""
+    estilos = [(1.00, 1.06), (1.16, 1.16), (1.06, 1.11), (1.22, 1.24)]
+    partes = []
+    for k, (a, b) in enumerate(segs):
+        z0, z1 = estilos[k % len(estilos)]
+        d = max(0.01, b - a)
+        partes.append((a, b, f"({z0}+({z1}-{z0})*(it-{a:.3f})/{d:.3f})"))
+    if congelar_desde is not None:   # final congelado: zoom lento hacia la cara
+        d = max(0.01, fin_total - congelar_desde)
+        partes.append((congelar_desde, fin_total + 1, f"(1.05+0.30*(it-{congelar_desde:.3f})/{d:.3f})"))
+    expr = "1"
+    for a, b, e in reversed(partes):
+        expr = f"if(between(it,{a:.3f},{b:.3f}),{e},{expr})"
+    return expr
+
+
+def _trozos(palabras: list[str]) -> list[str]:
+    """Grupos de 1-3 palabras (como los subtítulos virales)."""
+    trozos, actual = [], []
+    for w in palabras:
+        actual.append(w)
+        largo = sum(len(x) for x in actual)
+        if len(actual) >= 3 or largo >= 11 or w.endswith((".", "?", "!", ",", "...")):
+            trozos.append(" ".join(actual))
+            actual = []
+    if actual:
+        trozos.append(" ".join(actual))
+    return trozos
+
+
+def _tiempos_subtitulos(texto: str, voz: list[tuple[float, float]], inicio: float,
+                        fin: float) -> list[tuple[float, float, str]]:
+    """Reparte los trozos del diálogo sobre los tramos con voz, según su largo."""
+    trozos = _trozos(texto.split())
+    if not trozos:
+        return []
+    tramos = [(max(a, inicio), min(b, fin)) for a, b in voz if b > inicio and a < fin] or [(inicio, fin)]
+    total = sum(b - a for a, b in tramos)
+    pesos = [max(2, len(t)) for t in trozos]
+    suma = sum(pesos)
+    eventos, acum = [], 0.0
+
+    def en_tiempo(x: float) -> float:   # x = segundos de voz acumulados -> tiempo real
+        for a, b in tramos:
+            if x <= b - a:
+                return a + x
+            x -= b - a
+        return tramos[-1][1]
+
+    for t, p in zip(trozos, pesos):
+        d = total * p / suma
+        a, b = en_tiempo(acum), en_tiempo(acum + d)
+        eventos.append((a - inicio, max(b - inicio, a - inicio + 0.3), t))
+        acum += d
+    return eventos
+
+
+def _ass_viral(eventos, duracion, ancho, alto, ruta: Path, arriba: str, final: str,
+               final_desde: float) -> None:
+    tam = round(alto * 0.062)
+    tam_g = round(alto * 0.045)
+    chars_g = max(8, int((ancho - 80) / (tam_g * 0.66)))
+    tam_f = round(alto * 0.07)
+    borde = max(4, tam // 8)
+    lineas = []
+    for a, b, t in eventos:
+        lineas.append(f"Dialogue: 0,{_t(a)},{_t(b)},Viral,"
+                      r"{\fscx118\fscy118\t(0,90,\fscx100\fscy100)}" + _escapar_ass(t.upper()))
+    if arriba:
+        lineas.append(f"Dialogue: 1,{_t(0)},{_t(min(duracion, 4.5))},Gancho,"
+                      r"{\fad(0,250)}" + _partir(_escapar_ass(arriba), chars_g))
+    if final:
+        lineas.append(f"Dialogue: 2,{_t(final_desde + 0.15)},{_t(duracion)},Final,"
+                      r"{\fscx60\fscy60\t(0,220,\fscx100\fscy100)}" + _escapar_ass(final))
+    ruta.write_text(
+        f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {ancho}
+PlayResY: {alto}
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
+Style: Viral,DejaVu Sans,{tam},&H00FFFFFF,&H00000000,&H90000000,1,1,{borde},3,2,30,30,{round(alto * 0.24)}
+Style: Gancho,DejaVu Sans,{tam_g},&H0000E1FF,&H00000000,&HA0000000,1,3,{borde},0,8,30,30,{round(alto * 0.07)}
+Style: Final,DejaVu Sans,{tam_f},&H00FFFFFF,&H000000C0,&H80000000,1,1,{borde + 2},3,5,30,30,0
+
+[Events]
+Format: Layer, Start, End, Style, Text
+""" + "\n".join(lineas) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _sonidos(carpeta: Path) -> dict:
+    """Efectos sintéticos (sin derechos de autor): 'whoosh' de transición y golpes dramáticos."""
+    s = {"whoosh": carpeta / "whoosh.wav", "golpe": carpeta / "golpe.wav", "dun": carpeta / "dun.wav"}
+    if not s["whoosh"].exists():
+        _correr(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "anoisesrc=d=0.45:c=pink:a=0.6",
+                 "-af", "highpass=f=400,lowpass=f=5000,afade=t=in:d=0.25,afade=t=out:st=0.25:d=0.2,volume=0.5",
+                 "-ar", "44100", "-ac", "2", str(s["whoosh"])])
+    if not s["golpe"].exists():
+        _correr(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=55:d=1.1", "-f", "lavfi",
+                 "-i", "anoisesrc=d=0.15:c=brown:a=0.8", "-filter_complex",
+                 "[0]afade=t=out:st=0.05:d=1.05,volume=1.6[a];[1]volume=0.7[b];[a][b]amix=inputs=2:duration=longest",
+                 "-ar", "44100", "-ac", "2", str(s["golpe"])])
+    if not s["dun"].exists():   # "dun, dun, duuun" del cliffhanger
+        _correr(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=f=98:d=0.35", "-f", "lavfi",
+                 "-i", "sine=f=92:d=0.35", "-f", "lavfi", "-i", "sine=f=73:d=1.3", "-filter_complex",
+                 "[0]afade=t=out:st=0.1:d=0.25[a];[1]afade=t=out:st=0.1:d=0.25,adelay=420|420[b];"
+                 "[2]afade=t=out:st=0.3:d=1.0,adelay=840|840[c];[a][b][c]amix=inputs=3:duration=longest,volume=2.2",
+                 "-ar", "44100", "-ac", "2", str(s["dun"])])
+    return s
+
+
+def preparar_clip_viral(entrada: str, salida: str, texto: str, cfg: dict, rol: str = "",
+                        arriba: str = "", final: str = "", primero: bool = False,
+                        sonidos: dict | None = None) -> None:
+    m = cfg["montaje"]
+    W, H = m["ancho"], m["alto"]
+    i = info(entrada)
+    dur = i["duracion"]
+    voz = _silencios(entrada, dur) if i["audio"] else []
+    # recortar silencios del principio y del final (ritmo rápido), sin cortar diálogo
+    inicio = max(0.0, voz[0][0] - 0.15) if voz and not primero else 0.0
+    fin = min(dur, voz[-1][1] + 0.35) if voz else dur
+    if fin - inicio < 2.0:
+        inicio, fin = 0.0, dur
+    largo = fin - inicio
+    cortes = [c - inicio for c in _cortes_de_escena(entrada)]
+    segs = _segmentos(0.0, largo, cortes)
+    congela = 1.4 if final else 0.0
+    zoom = _expr_zoom(segs, largo if final else None, largo + congela)
+    subs = _tiempos_subtitulos(texto, voz, inicio, fin) if (texto and m.get("subtitulos")) else []
+    ass = Path(salida).with_suffix(".ass")
+    _ass_viral(subs, largo + congela, W, H, ass, arriba, final, largo)
+
+    filtro = (f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps=30")
+    if congela:
+        filtro += f",tpad=stop_mode=clone:stop_duration={congela}"
+    filtro += (f",zoompan=z='{zoom}':d=1:x='iw/2-iw/zoom/2':y='ih*0.42-ih/zoom*0.42':s={W}x{H}:fps=30")
+    if congela:   # final congelado en blanco y negro con viñeta, típico del cliffhanger
+        filtro += f",hue=s=0:enable='gte(t,{largo:.3f})',vignette=PI/4:enable='gte(t,{largo:.3f})'"
+    filtro += f",subtitles=filename='{ass.name}'"
+
+    args = ["ffmpeg", "-y", "-v", "error", "-ss", f"{inicio:.3f}", "-to", f"{fin:.3f}", "-i", os.path.abspath(entrada)]
+    if not i["audio"]:
+        args += ["-f", "lavfi", "-t", f"{largo:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
+    extra = []
+    if sonidos and not primero:
+        extra.append(("whoosh", 0.0, 0.9))
+    if sonidos and rol in ROLES_GOLPE:
+        extra.append(("golpe", 0.05, 1.0))
+    if sonidos and final:
+        extra.append(("dun", max(0.0, largo - 0.1), 1.0))
+    for nombre, _, _ in extra:
+        args += ["-i", str(sonidos[nombre])]
+    voz_in = "0:a" if i["audio"] else "1:a"
+    base = 1 if i["audio"] else 2
+    af = [f"[{voz_in}]aresample=44100,aformat=channel_layouts=stereo"
+          + (f",apad=pad_dur={congela}" if congela else "") + "[v0]"]
+    mezcla = ["[v0]"]
+    for k, (nombre, cuando, vol) in enumerate(extra):
+        ms = int(cuando * 1000)
+        af.append(f"[{base + k}:a]adelay={ms}|{ms},volume={vol}[e{k}]")
+        mezcla.append(f"[e{k}]")
+    af.append("".join(mezcla) + f"amix=inputs={len(mezcla)}:duration=first:normalize=0[aout]")
+    args += ["-filter_complex", f"[0:v]{filtro}[vout];" + ";".join(af),
+             "-map", "[vout]", "-map", "[aout]",
+             "-c:v", "libx264", "-preset", m.get("preset_viral", "veryfast"), "-crf", "21",
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
+             "-t", f"{largo + congela:.3f}", os.path.abspath(salida)]
+    p = subprocess.run(args, capture_output=True, text=True, cwd=str(ass.parent))
+    if p.returncode != 0:
+        raise ErrorMontaje(f"ffmpeg (viral) falló en {entrada}:\n{p.stderr[-1500:]}")

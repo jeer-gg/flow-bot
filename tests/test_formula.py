@@ -105,6 +105,7 @@ def _cuadro(ruta, seg, zona):
 
 
 def test_gancho_y_continuara_se_ven(cfg, clips, tmp_path):
+    cfg["montaje"]["estilo"] = "simple"   # comparación cuadro a cuadro: sin zooms ni recortes
     con = montaje.montar([(clips[0], "uno"), (clips[0], "dos")], str(tmp_path / "con.mp4"), cfg,
                          "¿QUIÉN ES EL PAPÁ?", "CONTINUARÁ... PARTE 2")
     sin = montaje.montar([(clips[0], "uno"), (clips[0], "dos")], str(tmp_path / "sin.mp4"), cfg)
@@ -137,3 +138,33 @@ def test_historia_de_tres_partes(cfg, sim):
     hist = json.loads((Path(cfg["carpetas"]["salida"]) / "historial.json").read_text())
     assert [h["parte"] for h in hist] == [1, 2, 3, 1]
     assert hist[2]["cliffhanger"] == ""  # la última parte no deja suspenso pendiente
+
+
+def _saturacion(ruta, seg):
+    p = subprocess.run(["ffmpeg", "-v", "info", "-ss", str(seg), "-i", ruta, "-frames:v", "1",
+                        "-vf", "signalstats,metadata=print:key=lavfi.signalstats.SATAVG", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    import re
+    return float(re.findall(r"SATAVG=([\d.]+)", p.stderr)[-1])
+
+
+def test_edicion_viral(cfg, tmp_path):
+    """Estilo viral: recorta silencios, zoom distinto en cada tramo, final congelado en blanco y negro
+    con golpe de sonido, y todo sigue en 720x1280."""
+    clip = tmp_path / "c.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:d=8:r=24",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=1.5", "-f", "lavfi", "-i", "sine=f=300:d=4",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=2.5", "-filter_complex",
+                    "[2]aformat=channel_layouts=stereo:sample_rates=44100[s];[1][s][3]concat=n=3:v=0:a=1[a]",
+                    "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast", "-shortest", str(clip)],
+                   check=True)
+    cfg["montaje"]["estilo"] = "viral"
+    out = montaje.montar([(str(clip), "Yuli tu ex está afuera"), (str(clip), "¿Y esta quién es, Yeferson?")],
+                         str(tmp_path / "v.mp4"), cfg, "¿QUIÉN LLEGÓ?", "CONTINUARÁ... PARTE 2",
+                         ["gancho", "cliffhanger"])
+    i = montaje.info(out)
+    assert (i["ancho"], i["alto"]) == (720, 1280) and i["audio"]
+    # cada clip de 8 s pierde el silencio final (el 1.º conserva su inicio): 5.85 + 4.5 + 1.4 congelado
+    assert 11 < i["duracion"] < 12.5, i["duracion"]
+    assert _saturacion(out, i["duracion"] - 0.4) < 8          # final en blanco y negro (el borde rojo del texto suma un poco)
+    assert _saturacion(out, 2) > 20                           # el resto a color

@@ -264,7 +264,9 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     else:
         cierre = "FIN"
     # si faltó la última escena, el cartel final igual va al cierre del video
-    montar(clips, final, cfg, ep.get("gancho_pantalla", ""), cierre)
+    roles = [ep["escenas"][int(i)].get("rol", "") for i in orden
+             if _clip(carpeta, estado["clips"][i]).exists()]
+    montar(clips, final, cfg, ep.get("gancho_pantalla", ""), cierre, roles)
     faltaron = [str(i + 1) for i in range(len(ep["escenas"])) if str(i) not in hechos]
     nota = ""
     if faltaron:
