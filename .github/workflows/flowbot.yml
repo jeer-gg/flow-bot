@@ -22,7 +22,7 @@ concurrency:
 jobs:
   bot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    timeout-minutes: 180   # 5 escenas con el agente de Flow + edición de Claude pueden pasar de 1 h
     env:
       ACCION: ${{ github.event.inputs.accion || 'correr' }}
       TZ: America/Santo_Domingo
