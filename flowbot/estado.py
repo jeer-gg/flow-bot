@@ -42,7 +42,7 @@ def _episodios(raiz: Path) -> list[Path]:
     ep = raiz / "episodios"
     if not ep.exists():
         return []
-    out = [p for p in (ep / "historial.json", ep / ".telegram_offset") if p.exists()]
+    out = [p for p in (ep / "historial.json", ep / ".telegram_offset", ep / "tendencias.json") if p.exists()]
     dias = sorted((d for d in ep.iterdir() if d.is_dir() and d.name[:4].isdigit()), reverse=True)
     for n, dia in enumerate(dias):
         est = dia / "estado.json"

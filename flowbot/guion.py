@@ -15,6 +15,7 @@ import random
 import re
 
 import requests
+from pathlib import Path
 
 log = logging.getLogger("flowbot.guion")
 API = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -79,9 +80,12 @@ def siguiente_parte(cfg: dict, historial: list) -> dict:
         return {"historia": ultimo["historia"], "parte": parte, "total": total, "final": parte == total,
                 "tropo": ultimo.get("tropo", ""), "resumen": ultimo.get("resumen", ""),
                 "cliffhanger": ultimo.get("cliffhanger", ""), "nueva": False}
+    from . import tendencias
+    ya = {h.get("tropo") for h in hist}
+    de_moda = [t for t in tendencias.tramas(cfg) if t not in ya]   # lo que funciona ahora, sin repetir
     tropos = list(g.get("tropos") or [])
     usados = [h.get("tropo") for h in hist[-max(1, len(tropos) - 1):]]
-    libres = [t for t in tropos if t not in usados] or tropos
+    libres = de_moda[:3] or [t for t in tropos if t not in usados] or tropos
     return {"historia": "", "parte": 1, "total": total if g.get("serial", True) else 1,
             "final": not g.get("serial", True) or total == 1,
             "tropo": random.choice(libres) if libres else "", "resumen": "", "cliffhanger": "", "nueva": True}
@@ -128,6 +132,26 @@ def _elenco(g: dict, plan: dict) -> str:
     return txt
 
 
+LECCIONES = Path(__file__).resolve().parent.parent / "aprendizaje" / "lecciones.md"
+
+
+def _bloque_tendencias(cfg: dict) -> str:
+    from . import tendencias
+    partes = []
+    b = tendencias.bloque_guion(cfg)
+    if b:
+        partes.append(b)
+    try:   # lo que Claude aprende cada día revisando los episodios (aprendizaje/lecciones.md)
+        lecciones = [l.strip() for l in LECCIONES.read_text(encoding="utf-8").splitlines()
+                     if l.strip().startswith("- ")][:15]
+        if lecciones:
+            partes.append("LECCIONES DE ESTA CUENTA (aprendidas de los episodios anteriores):\n"
+                          + "\n".join(lecciones))
+    except OSError:
+        pass
+    return ("\n" + "\n\n".join(partes) + "\n") if partes else ""
+
+
 def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
     g = cfg["guion"]
     roles = estructura(n, plan["final"])
@@ -166,7 +190,7 @@ FÓRMULA VIRAL:
 - Nada de presentaciones: se entiende sobre la marcha. Cada escena termina en tensión.
 
 {REGLAS_MAESTRO}
-
+{_bloque_tendencias(cfg)}
 ELENCO (usa solo estos nombres, exactos; su ropa y su voz las ponemos nosotros):
 {_elenco(g, plan)}
 
@@ -429,13 +453,22 @@ def _modelos_disponibles(clave: str, api_base: str | None) -> list[str]:
 
 def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None = None,
                       plan: dict | None = None) -> dict:
+    plan = plan or siguiente_parte(cfg, historial)
+    ep, modelo = pedir_json(cfg, _instrucciones(cfg, n, historial, plan), api_base,
+                            lambda d: validar_episodio(d, cfg, n, plan))
+    ep["modelo"] = modelo
+    return ep
+
+
+def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lambda d: d,
+               temperatura: float = 1.0):
+    """Le pide a Gemini un JSON (probando modelos en orden). Devuelve (resultado, modelo)."""
     clave = cfg["secretos"]["gemini_key"]
     if not clave:
         raise ErrorGuion("Falta GEMINI_API_KEY en .env")
-    plan = plan or siguiente_parte(cfg, historial)
     cuerpo = {
-        "contents": [{"role": "user", "parts": [{"text": _instrucciones(cfg, n, historial, plan)}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
+        "contents": [{"role": "user", "parts": [{"text": texto}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": temperatura},
     }
     errores = []
     modelos = list(cfg["guion"]["modelos"])
@@ -462,9 +495,7 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
                 r.raise_for_status()
                 datos = r.json()
                 texto = "".join(p.get("text", "") for p in datos["candidates"][0]["content"]["parts"])
-                ep = validar_episodio(_extraer_json(texto), cfg, n, plan)
-                ep["modelo"] = modelo
-                return ep
+                return procesar(_extraer_json(texto)), modelo
             except (requests.RequestException, KeyError, IndexError, ValueError, ErrorGuion) as e:
                 if isinstance(e, ErrorClave):
                     raise

@@ -188,3 +188,26 @@ carpetas:
 # ---------- Claude (editor) ----------
 claude:
   modelo: "claude-sonnet-5-5"
+
+# ---------- Tendencias: lo que está funcionando en el género ----------
+# Cada `cada_dias` días, antes de una historia nueva, busca en YouTube las babynovelas y
+# microdramas con mejor retención (videos con muchas más vistas que lo normal de su canal),
+# lee lo que dicen, Gemini resume cada historia y Claude saca las tramas y ganchos que se repiten.
+tendencias:
+  activo: true
+  cada_dias: 3
+  busquedas:
+    - "babynovelas"
+    - "bebés novela memes"
+    - "novela de bebés"
+    - "bebés telenovela drama"
+    - "microdrama telenovela corta"
+    - "telenovela corta capítulo 1"
+  por_busqueda: 30
+  canales_a_revisar: 8       # canales del nicho cuyos Shorts se revisan para hallar outliers
+  por_canal: 30
+  multiplo_minimo: 3         # outlier = 3 veces más vistas que la mediana de su canal
+  vistas_minimas: 300000     # de las búsquedas, solo los que pasan esto
+  maximo: 30
+  con_subtitulos: 12         # cuántos se leen por dentro
+  sintesis_con_claude: true

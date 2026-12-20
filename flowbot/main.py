@@ -161,8 +161,17 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     historial = _json(ruta_hist, [])
 
     if not estado.get("episodio"):
+        plan = siguiente_parte(cfg, historial)
+        if plan["nueva"]:   # historia nueva: antes, mirar qué está funcionando en el género
+            from . import tendencias
+            try:
+                nuevas = tendencias.actualizar(cfg, hoy, os.environ.get("FLOWBOT_GEMINI_API"))
+                if nuevas:
+                    tg.avisar(tendencias.informe(nuevas))
+                    plan = siguiente_parte(cfg, historial)
+            except Exception as e:  # noqa: BLE001
+                log.warning("Tendencias: %s", e)
         try:
-            plan = siguiente_parte(cfg, historial)
             estado["episodio"] = escribir_episodio(cfg, n, historial, os.environ.get("FLOWBOT_GEMINI_API"), plan)
         except ErrorGuion as e:
             tg.avisar(f"flow-bot: no pude escribir el guion de hoy.\n{e}")
@@ -266,7 +275,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     # si faltó la última escena, el cartel final igual va al cierre del video
     roles = [ep["escenas"][int(i)].get("rol", "") for i in orden
              if _clip(carpeta, estado["clips"][i]).exists()]
-    planes = None
+    planes, notas = None, ""
     if cfg["montaje"].get("editor", "claude") == "claude" and cfg["montaje"].get("estilo", "viral") == "viral":
         from . import claude as claudemod
         from . import editor
@@ -304,6 +313,17 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         (base / hoy).mkdir(parents=True, exist_ok=True)
         _guardar(base / hoy / "estado.json", {"enviado": True, "omitido": f"se terminó el episodio del {dia}",
                                               "clips": {}, "fallidas": []})
+    # resumen del día (sin datos privados) para que la revisión diaria de Claude aprenda de él
+    try:
+        from . import tendencias
+        from .montaje import info as info_video
+        resumen = {"dia": dia, **entrada, "escenas_hechas": len(hechos), "escenas_planeadas": len(ep["escenas"]),
+                   "fallidas": estado.get("fallidas", []), "editor": "claude" if planes else "automatico",
+                   "notas_editor": notas, "duracion": round(info_video(final)["duracion"], 1),
+                   "tendencias": tendencias.leer(cfg).get("fecha"), "dialogos": [c[1] for c in clips]}
+        print("RESUMEN_DIA " + json.dumps(resumen, ensure_ascii=False), flush=True)
+    except Exception as e:  # noqa: BLE001
+        log.warning("No pude armar el resumen del día: %s", e)
     log.info("Listo: %s", final)
     return SALIDA_OK
 
