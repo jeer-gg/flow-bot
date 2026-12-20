@@ -25,16 +25,17 @@ DIAS_CLIPS = 2  # igual que main.DIAS_PARA_RETOMAR (hoy + 2 días atrás)
 
 
 def _perfil(raiz: Path) -> list[Path]:
-    perfil = raiz / "perfil-chromium"
-    if not perfil.exists():
-        return []
+    """Perfiles de Chrome de todas las cuentas (perfil-chromium, perfil-chromium-2, ...)."""
     out = []
-    for p in perfil.rglob("*"):
-        rel = p.relative_to(perfil)
-        if any(parte in CACHES for parte in rel.parts) or p.name in SUELTOS or p.is_symlink():
+    for perfil in sorted(raiz.glob("perfil-chromium*")):
+        if not perfil.is_dir():
             continue
-        if p.is_file():
-            out.append(p)
+        for p in perfil.rglob("*"):
+            rel = p.relative_to(perfil)
+            if any(parte in CACHES for parte in rel.parts) or p.name in SUELTOS or p.is_symlink():
+                continue
+            if p.is_file():
+                out.append(p)
     return out
 
 

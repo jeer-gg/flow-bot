@@ -188,3 +188,14 @@ def test_instrucciones_usan_el_maestro(cfg):
     assert "ACTO 4" in guion._instrucciones(cfg, 5, [], plan3)
     plan2 = {**plan, "parte": 2, "final": False, "nueva": False, "historia": "X"}
     assert "ACTO 3" in guion._instrucciones(cfg, 5, [], plan2)
+
+
+def test_estado_guarda_los_perfiles_de_todas_las_cuentas(tmp_path):
+    from flowbot import estado
+    for nombre in ("perfil-chromium", "perfil-chromium-2"):
+        (tmp_path / nombre / "Default").mkdir(parents=True)
+        (tmp_path / nombre / "Default" / "Cookies").write_text("x")
+        (tmp_path / nombre / "Default" / "Cache").mkdir()
+        (tmp_path / nombre / "Default" / "Cache" / "basura").write_text("y")
+    archivos = {str(p.relative_to(tmp_path)) for p in estado._perfil(tmp_path)}
+    assert archivos == {"perfil-chromium/Default/Cookies", "perfil-chromium-2/Default/Cookies"}

@@ -96,7 +96,7 @@ def iniciar_sesion(cfg):
         with sync_playwright() as pw:
             b = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{puerto}")
             p = b.contexts[0].new_page()
-            p.goto(cfg["flow"]["url"].replace("/fx/tools/flow", "/login?iniciar=1"))
+            p.goto(cfg["flow"]["url"].replace("/fx/tools/flow", f"/login?iniciar=1&cuenta={cfg.get('_cuenta', 1)}"))
             b.close()   # solo se desconecta; Chrome se cierra abajo como en el login real
     finally:
         chrome.cerrar(proc, perfil)   # igual que el login real

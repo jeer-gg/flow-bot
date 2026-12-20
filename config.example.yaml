@@ -21,6 +21,10 @@ flow:
   prefijo_agente: >-
     Genera exactamente UN video (no imágenes, no variantes) con la configuración predeterminada de video,
     sin hacerme preguntas, usando este prompt tal cual:
+  # Cuentas de Google con sesión abierta en Flow. Con 2: cuando la cuenta 1 se queda sin créditos,
+  # sigue con la cuenta 2 (cada una con su propio perfil de Chrome; nunca cierra sesión).
+  # "auto": se activa sola la cuenta 2 en cuanto corres la acción "login" eligiendo cuenta 2.
+  cuentas: auto
   estricto_ajustes: true   # si no logra poner modelo/9:16/1 resultado, NO genera (no gasta créditos)
   pausa_entre_clips: [20, 60]     # segundos aleatorios entre clips (parece más humano)
 

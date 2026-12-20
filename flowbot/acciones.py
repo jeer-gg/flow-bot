@@ -97,7 +97,9 @@ def login(cfg: dict, minutos: int = LOGIN_MINUTOS, pausa: float = 5.0) -> int:
         c.responder(
             f"1. Abre este enlace (entra solo, sin contraseña):\n{url}\n\n"
             f"   Si aun así te pide contraseña, es: {remoto.clave}\n\n"
-            "2. Toca Crear con Google Flow e inicia sesión con la cuenta del Android.\n"
+            + ("2. Toca Crear con Google Flow e inicia sesión con la cuenta del Android.\n" if cfg.get("_cuenta", 1) <= 1
+               else f"2. CUENTA {cfg['_cuenta']}: toca Crear con Google Flow e inicia sesión con tu OTRA cuenta "
+                    "de Google (no la del Android).\n") +
             "3. Si sale un cartel de bienvenida, toca Siguiente.\n"
             "4. Cuando veas Mis proyectos, escribe listo aquí (o cancelar).\n"
             f"Se cierra solo en {minutos} minutos.")

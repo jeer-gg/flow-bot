@@ -199,6 +199,7 @@ class Estado:
     def __init__(self, clips: list[str], creditos: int = 50):
         self.clips = clips          # rutas mp4 que "genera" Flow
         self.creditos = creditos
+        self.creditos_cuenta: dict[str, int] = {}
         self.generaciones = []      # lo que pidió el bot (para revisar en los tests)
         self.siguiente = 0
         self.modo = {"blob": False, "retraso": 1500, "toast": 2500, "duplicar_viejo": False, "bienvenida": False}
@@ -246,7 +247,11 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
             self.wfile.write(datos)
 
         def _sesion(self):
-            return "sesion=1" in (self.headers.get("Cookie") or "")
+            return re.search(r"(^|; )sesion=\d", self.headers.get("Cookie") or "") is not None
+
+        def _cuenta(self) -> str:
+            m = re.search(r"(?:^|; )sesion=(\d)", self.headers.get("Cookie") or "")
+            return m.group(1) if m else "1"
 
         def do_GET(self):
             p = self.path.split("?")[0]
@@ -254,14 +259,16 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
             if p == "/login":
                 # Como el Flow real: la sesión de Flow es "de navegador" (se borra al cerrarlo),
                 # la de Google es persistente. Con Google recordado, Flow entra solo.
-                if "iniciar=1" in self.path or "google=1" in cookies:
+                cta = re.search(r"cuenta=(\d)", self.path) or re.search(r"(?:^|; )google=(\d)", cookies)
+                cta = cta.group(1) if cta else "1"
+                if "iniciar=1" in self.path or re.search(r"(^|; )google=\d", cookies):
                     if (estado.modo.get("elegir_cuenta") and "iniciar=1" not in self.path
                             and "elegida=1" not in self.path):
                         return self._enviar(302, b"", "text/plain", {"Location": "/accounts.google.com/chooser"})
                     extra = {"Location": "/fx/tools/flow"}
                     self.send_response(302)
-                    self.send_header("Set-Cookie", "google=1; Path=/; Max-Age=31536000")
-                    self.send_header("Set-Cookie", "sesion=1; Path=/")
+                    self.send_header("Set-Cookie", f"google={cta}; Path=/; Max-Age=31536000")
+                    self.send_header("Set-Cookie", f"sesion={cta}; Path=/")
                     self.send_header("Location", extra["Location"])
                     self.send_header("Content-Length", "0")
                     self.end_headers()
@@ -309,9 +316,15 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                     return self._enviar(200, {"error": "failed"})
                 if estado.rechazar_si_contiene and re.search(estado.rechazar_si_contiene, j["prompt"]):
                     return self._enviar(200, {"error": "failed"})
-                if j["modo"] != "Video" or estado.creditos < costo:
+                j["cuenta"] = self._cuenta()
+                bolsa = estado.creditos_cuenta   # créditos por cuenta, si la prueba los define
+                disponibles = bolsa.get(j["cuenta"], 0) if bolsa else estado.creditos
+                if j["modo"] != "Video" or disponibles < costo:
                     return self._enviar(200, {"error": "credits"})
-                estado.creditos -= costo
+                if bolsa:
+                    bolsa[j["cuenta"]] -= costo
+                else:
+                    estado.creditos -= costo
                 urls = []
                 for _ in range(j["n"]):
                     urls.append(f"/clips/{estado.siguiente}.mp4")

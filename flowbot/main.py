@@ -91,18 +91,27 @@ def episodio_pendiente(base: Path, hoy: str) -> str | None:
 MARCA_SIN_CREDITOS = ".sin_creditos"
 
 
-def _sin_creditos_hoy(base: Path, hoy: str) -> bool:
+def _marca(base: Path, k: int) -> Path:
+    return base / (MARCA_SIN_CREDITOS if k <= 1 else f"{MARCA_SIN_CREDITOS}-{k}")
+
+
+def _sin_creditos_cuenta(base: Path, hoy: str, k: int) -> bool:
     try:
-        return (base / MARCA_SIN_CREDITOS).read_text().strip() == hoy
+        return _marca(base, k).read_text().strip() == hoy
     except OSError:
         return False
+
+
+def _sin_creditos_hoy(base: Path, hoy: str, n: int = 1) -> bool:
+    """¿Ya no queda ninguna cuenta con créditos hoy?"""
+    return all(_sin_creditos_cuenta(base, hoy, k) for k in range(1, n + 1))
 
 
 def ya_enviado_hoy(cfg: dict, hoy: str | None = None) -> bool:
     """¿No queda nada que hacer hoy? (episodio enviado, o ya no hay créditos de Flow hoy)"""
     hoy = hoy or dt.date.today().isoformat()
     base = Path(cfg["carpetas"]["salida"])
-    return bool(_json(base / hoy / "estado.json", {}).get("enviado")) or _sin_creditos_hoy(base, hoy)
+    return bool(_json(base / hoy / "estado.json", {}).get("enviado")) or _sin_creditos_hoy(base, hoy, cfgmod.cuentas(cfg))
 
 
 def _al_salir_de_flow() -> None:
@@ -138,7 +147,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     if _json(base / hoy / "estado.json", {}).get("enviado"):
         log.info("El episodio de %s ya se envió.", hoy)
         return SALIDA_OK
-    if _sin_creditos_hoy(base, hoy):
+    if _sin_creditos_hoy(base, hoy, cfgmod.cuentas(cfg)):
         log.info("Hoy ya se acabaron los créditos de Flow; se sigue mañana.")
         return SALIDA_OK
     dia = hoy
@@ -184,70 +193,95 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                   if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
     sin_creditos = False
     if pendientes:
-        flow = Flow(cfg, str(carpeta / "capturas"), os.environ.get("FLOWBOT_SELECTORES"))
-        for r in estado["clips"].values():  # nunca aceptar como nuevo un clip que ya tenemos
-            if _clip(carpeta, r).exists():
-                flow.huellas.add(hashlib.sha256(_clip(carpeta, r).read_bytes()).hexdigest())
+        huellas = {hashlib.sha256(_clip(carpeta, r).read_bytes()).hexdigest()   # nunca aceptar como nuevo
+                   for r in estado["clips"].values() if _clip(carpeta, r).exists()}  # un clip que ya tenemos
+        n_cuentas = cfgmod.cuentas(cfg)
         try:
-            flow.abrir()
-            sesion = flow.estado_sesion()
-            if sesion == SESION_CERRADA:
-                tg.avisar(_msg_sesion_cerrada(), flow.captura("sin_sesion"))
-                return SALIDA_SESION
-            if sesion != SESION_ABIERTA:
-                tg.avisar("flow-bot: no reconozco la página de Flow (puede que Google la haya cambiado). "
-                          "La sesión parece seguir abierta. No gasté créditos.\n"
-                          "Corre explorar y pásale el reporte a Claude.", flow.captura("pagina_rara"))
-                return SALIDA_ERROR
-            flow.nuevo_proyecto()
-            flow.ajustar()
-            if flow.avisos:
-                tg.avisar("flow-bot: aviso con los ajustes de Flow:\n- " + "\n- ".join(flow.avisos)
-                          + "\nSigo generando igual.", flow.captura("ajustes"))
-            pausa = cfg["flow"]["pausa_entre_clips"]
-            for k, i in enumerate(pendientes):
-                escena = ep["escenas"][i]
-                destino = str(carpeta / "clips" / f"escena_{i + 1:02d}.mp4")
-                for intento in range(cfg["flow"]["reintentos_por_escena"] + 1):
-                    try:
-                        log.info("Generando escena %d (intento %d)", i + 1, intento + 1)
-                        # el reintento va con un prompt más tranquilo por si Flow lo rechazó
-                        flow.generar(prompt_veo(escena, cfg, suave=intento > 0), destino)
-                        estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
-                        if cfg["telegram"].get("enviar_clips_al_momento"):
+            for k in range(1, n_cuentas + 1):
+                if _sin_creditos_cuenta(base, hoy, k):
+                    continue
+                pendientes = [i for i in range(len(ep["escenas"]))
+                              if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
+                if not pendientes:
+                    break
+                nombre = f" (cuenta {k})" if n_cuentas > 1 else ""
+                flow = Flow(cfgmod.con_cuenta(cfg, k), str(carpeta / "capturas"), os.environ.get("FLOWBOT_SELECTORES"))
+                flow.huellas |= huellas
+                try:
+                    flow.abrir()
+                    sesion = flow.estado_sesion()
+                    if sesion == SESION_CERRADA:
+                        if k < n_cuentas:
+                            tg.avisar(f"flow-bot: la cuenta {k} de Flow no tiene la sesión abierta; sigo con la "
+                                      f"cuenta {k + 1}. Para arreglarla corre la acción login con cuenta {k}.",
+                                      flow.captura(f"sin_sesion_{k}"))
+                            continue
+                        if estado["clips"] or k > 1:
+                            tg.avisar(_msg_sesion_cerrada() + nombre, flow.captura("sin_sesion"))
+                            break
+                        tg.avisar(_msg_sesion_cerrada(), flow.captura("sin_sesion"))
+                        return SALIDA_SESION
+                    if sesion != SESION_ABIERTA:
+                        tg.avisar("flow-bot: no reconozco la página de Flow (puede que Google la haya cambiado). "
+                                  "La sesión parece seguir abierta. No gasté créditos.\n"
+                                  "Corre explorar y pásale el reporte a Claude.", flow.captura("pagina_rara"))
+                        return SALIDA_ERROR
+                    flow.nuevo_proyecto()
+                    flow.ajustar()
+                    if flow.avisos:
+                        tg.avisar("flow-bot: aviso con los ajustes de Flow:\n- " + "\n- ".join(flow.avisos)
+                                  + "\nSigo generando igual.", flow.captura("ajustes"))
+                    pausa = cfg["flow"]["pausa_entre_clips"]
+                    sin_creditos = False
+                    for paso, i in enumerate(pendientes):
+                        escena = ep["escenas"][i]
+                        destino = str(carpeta / "clips" / f"escena_{i + 1:02d}.mp4")
+                        for intento in range(cfg["flow"]["reintentos_por_escena"] + 1):
                             try:
-                                tg.video(destino, f"Vista previa: escena {i + 1} de {len(ep['escenas'])}"
-                                                  f" — {escena.get('dialogo', '')}")
-                            except Exception as e:  # noqa: BLE001  (una vista previa no debe frenar el episodio)
-                                log.warning("No pude mandar la vista previa: %s", e)
-                        if i in estado["fallidas"]:
-                            estado["fallidas"].remove(i)
-                        _guardar(ruta_estado, estado)
-                        break
-                    except FalloGeneracion as e:
-                        log.warning("Escena %d falló: %s", i + 1, e)
-                        flow.captura(f"fallo_escena_{i + 1}")
-                sin_clip = str(i) not in estado["clips"]
-                if sin_clip and i not in estado["fallidas"]:
-                    estado["fallidas"].append(i)
-                    _guardar(ruta_estado, estado)
-                if k < len(pendientes) - 1:
-                    time.sleep(random.uniform(*pausa))
-        except SinCreditos:
-            sin_creditos = True
-            (base / MARCA_SIN_CREDITOS).write_text(hoy)
-            log.warning("Se acabaron los créditos de hoy")
-        except ErrorFlow as e:
-            tg.avisar(f"flow-bot: problema con Flow: {e}", flow.captura("error"))
-            try:
-                tg.documento(flow.inventario(str(carpeta / "inventario_error.json")))
-            except Exception:  # noqa: BLE001
-                pass
-            if not estado["clips"]:
-                return SALIDA_ERROR
+                                log.info("Generando escena %d (intento %d)%s", i + 1, intento + 1, nombre)
+                                # el reintento va con un prompt más tranquilo por si Flow lo rechazó
+                                flow.generar(prompt_veo(escena, cfg, suave=intento > 0), destino)
+                                estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
+                                if cfg["telegram"].get("enviar_clips_al_momento"):
+                                    try:
+                                        tg.video(destino, f"Vista previa: escena {i + 1} de {len(ep['escenas'])}"
+                                                          f" — {escena.get('dialogo', '')}")
+                                    except Exception as e:  # noqa: BLE001  (una vista previa no frena nada)
+                                        log.warning("No pude mandar la vista previa: %s", e)
+                                if i in estado["fallidas"]:
+                                    estado["fallidas"].remove(i)
+                                _guardar(ruta_estado, estado)
+                                break
+                            except FalloGeneracion as e:
+                                log.warning("Escena %d falló: %s", i + 1, e)
+                                flow.captura(f"fallo_escena_{i + 1}")
+                        sin_clip = str(i) not in estado["clips"]
+                        if sin_clip and i not in estado["fallidas"]:
+                            estado["fallidas"].append(i)
+                            _guardar(ruta_estado, estado)
+                        if paso < len(pendientes) - 1:
+                            time.sleep(random.uniform(*pausa))
+                    break   # esta cuenta alcanzó para todo lo que faltaba
+                except SinCreditos:
+                    sin_creditos = True
+                    _marca(base, k).write_text(hoy)
+                    log.warning("Se acabaron los créditos de hoy%s", nombre)
+                    if k < n_cuentas:
+                        tg.avisar(f"flow-bot: se acabaron los créditos de la cuenta {k}; sigo con la cuenta {k + 1}.")
+                except ErrorFlow as e:
+                    tg.avisar(f"flow-bot: problema con Flow{nombre}: {e}", flow.captura("error"))
+                    try:
+                        tg.documento(flow.inventario(str(carpeta / "inventario_error.json")))
+                    except Exception:  # noqa: BLE001
+                        pass
+                    if not estado["clips"]:
+                        return SALIDA_ERROR
+                    break
+                finally:
+                    huellas |= flow.huellas
+                    flow.cerrar()   # cierra la ventana; la sesión de Google queda guardada en su perfil
         finally:
-            flow.cerrar()
-            _al_salir_de_flow()
+            _al_salir_de_flow()   # recién ahora se apaga la salida por el Android
 
     orden = sorted(estado["clips"], key=int)
     clips = [(str(_clip(carpeta, estado["clips"][i])), ep["escenas"][int(i)]["dialogo"]) for i in orden

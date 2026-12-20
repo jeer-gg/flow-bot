@@ -267,3 +267,23 @@ def test_si_claude_falla_el_episodio_sale_igual(cfg, sim, claude_falso, monkeypa
     assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
     assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
     assert [x for x in sim.telegram if "no pudo editar" in json.dumps(x[1], ensure_ascii=False)]
+
+
+def test_segunda_cuenta_sigue_cuando_la_primera_se_queda_sin_creditos(cfg, sim):
+    """Cuenta 1 con créditos para 2 escenas; la cuenta 2 (con su propio perfil y su sesión) hace el resto.
+    Ninguna cierra sesión: al día siguiente las dos siguen entrando solas."""
+    from flowbot import config as cfgmod
+    sim.creditos_cuenta = {"1": 20, "2": 50}
+    iniciar_sesion(cfg)
+    assert cfgmod.cuentas(cfg) == 1                      # sin login de la cuenta 2, solo hay una
+    iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
+    assert cfgmod.cuentas(cfg) == 2                      # "auto": se activa sola tras su login
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
+    hechas = [g["cuenta"] for g in sim.generaciones if "error" not in g]
+    assert hechas.count("1") >= 2 and "2" in hechas
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1       # episodio completo
+    assert any("sigo con la cuenta 2" in json.dumps(x[1], ensure_ascii=False) for x in sim.telegram)
+    from flowbot.flow import Flow
+    for k in (1, 2):                                     # las dos sesiones siguen abiertas
+        with Flow(cfgmod.con_cuenta(cfg, k), str(Path(cfg["carpetas"]["salida"]) / f"cap{k}")) as f:
+            assert f.estado_sesion() == "abierta"

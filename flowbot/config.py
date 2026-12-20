@@ -62,7 +62,8 @@ def cargar(ruta_config: str | None = None, ruta_env: str | None = None) -> dict:
     if cfg["montaje"].get("musica"):
         cfg["montaje"]["musica"] = _ruta(cfg["montaje"]["musica"])
     validar(cfg)
-    return cfg
+    k = int(os.environ.get("FLOWBOT_CUENTA") or 1)   # login/sesion/explorar de otra cuenta de Google
+    return con_cuenta(cfg, k) if k > 1 else cfg
 
 
 def escenas_por_dia(cfg: dict) -> int:
@@ -113,3 +114,30 @@ def faltan_secretos(cfg: dict, necesarios=("telegram_token", "telegram_chat", "g
         "gemini_key": "GEMINI_API_KEY",
     }
     return [nombres[n] for n in necesarios if not cfg["secretos"].get(n)]
+
+
+# ---------- varias cuentas de Google (cada una con su perfil de Chrome y su sesión abierta) ----------
+def cuentas(cfg: dict) -> int:
+    """Cuántas cuentas usar. "auto": la 1 más cada cuenta a la que ya le iniciaste sesión (su perfil existe)."""
+    valor = (cfg.get("flow") or {}).get("cuentas", "auto")
+    if str(valor).strip().lower() == "auto":
+        k = 1
+        while Path(os.path.expanduser(perfil_de(cfg, k + 1))).exists():
+            k += 1
+        return k
+    return max(1, int(valor or 1))
+
+
+def perfil_de(cfg: dict, k: int) -> str:
+    base = cfg["navegador"].get("_perfil_base") or cfg["navegador"]["perfil"]
+    return base if k <= 1 else f"{base}-{k}"
+
+
+def con_cuenta(cfg: dict, k: int) -> dict:
+    """La misma configuración, pero con el perfil de Chrome de la cuenta k (1 = la de siempre)."""
+    import copy
+    c = copy.deepcopy(cfg)
+    c["navegador"]["_perfil_base"] = cfg["navegador"].get("_perfil_base") or cfg["navegador"]["perfil"]
+    c["navegador"]["perfil"] = perfil_de(cfg, k)
+    c["_cuenta"] = k
+    return c

@@ -11,6 +11,11 @@ on:
         type: choice
         options: [correr, login, explorar, sesion, token_claude]
         default: correr
+      cuenta:
+        description: "Cuenta de Google para login / sesion / explorar (correr usa todas en orden)"
+        type: choice
+        options: ["1", "2"]
+        default: "1"
 
 permissions:
   contents: write   # para guardar el estado cifrado en la rama "estado"
@@ -25,6 +30,7 @@ jobs:
     timeout-minutes: 180   # 5 escenas con el agente de Flow + edición de Claude pueden pasar de 1 h
     env:
       ACCION: ${{ github.event.inputs.accion || 'correr' }}
+      FLOWBOT_CUENTA: ${{ github.event.inputs.accion != 'correr' && github.event.inputs.cuenta || '1' }}
       TZ: America/Santo_Domingo
       FLOWBOT_ENTORNO: actions
       FLOWBOT_LOGIN_AUTO: "1"
