@@ -43,6 +43,8 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # clave de pago de Gemini (opcional): se usa si con la gratis no sale el guion
+      GEMINI_API_KEY_PAGO: ${{ secrets.GEMINI_API_KEY_PAGO }}
       # token de tu suscripción de Claude (sk-ant-oat...): Claude edita los episodios. Opcional.
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       ESTADO_CLAVE: ${{ secrets.ESTADO_CLAVE }}

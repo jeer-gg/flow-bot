@@ -76,7 +76,8 @@ En el repositorio: **Settings → Secrets and variables → Actions → New repo
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | el token de BotFather |
 | `TELEGRAM_CHAT_ID` | tu Id de @userinfobot |
-| `GEMINI_API_KEY` | la clave de aistudio.google.com |
+| `GEMINI_API_KEY` | la clave de aistudio.google.com; puedes poner varias separadas por coma (ej.: la gratis y luego la de pago), igual que en explicativos-bot |
+| `GEMINI_API_KEY_PAGO` | (opcional) otra clave de Gemini; se prueba después de las de `GEMINI_API_KEY` |
 | `TS_OAUTH_CLIENT_ID` | Client ID de Tailscale |
 | `TS_OAUTH_SECRET` | Client secret de Tailscale |
 | `TS_EXIT_NODE` | la IP `100.x.x.x` del Android |

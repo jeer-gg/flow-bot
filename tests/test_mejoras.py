@@ -75,6 +75,27 @@ def test_gemini_descubre_modelos_nuevos(cfg, sim):
     assert "gemini-9.0-flash-image" not in sim.gemini["llamadas"]
 
 
+def test_gemini_saturado_con_la_gratis_usa_la_de_pago(cfg, sim, monkeypatch):
+    """Caso real del 21-dic: todos los modelos daban 503 con la clave gratis. Con la de pago sale el guion."""
+    from flowbot import config as cfgmod
+    ruta = cfg["_ruta"]
+    monkeypatch.setenv("GEMINI_API_KEY", '"clave-prueba",\n clave-pago\ufeff')   # mismo formato que explicativos-bot
+    cfg = cfgmod.cargar(ruta)
+    assert cfg["secretos"]["gemini_keys"] == ["clave-prueba", "clave-pago"]
+    monkeypatch.setenv("GEMINI_API_KEY", "clave-prueba")
+    monkeypatch.setenv("GEMINI_API_KEY_PAGO", "clave-pago")                       # o en un secreto aparte
+    cfg = cfgmod.cargar(ruta)
+    assert cfg["secretos"]["gemini_keys"] == ["clave-prueba", "clave-pago"]
+    sim.gemini["claves_saturadas"] = {"clave-prueba"}
+    ep = guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+    assert ep["escenas"] and sim.gemini["claves"][0] == "clave-prueba" and sim.gemini["claves"][-1] == "clave-pago"
+    sim.gemini["claves_saturadas"] = {"clave-prueba", "clave-pago"}   # las dos caídas: avisa de las dos
+    with pytest.raises(guion.ErrorGuion) as e:
+        guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+    assert "clave 1" in str(e.value) and "clave 2" in str(e.value) and "503" in str(e.value)
+    assert "clave-pago" not in str(e.value)                            # nunca muestra la clave
+
+
 # ---------- retomar el episodio de ayer ----------
 def test_retoma_episodio_de_ayer(cfg, sim, clips_unicos):
     iniciar_sesion(cfg)

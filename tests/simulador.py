@@ -342,6 +342,10 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                 if modo_clave == "solo_param" and not trae_param:
                     return self._enviar(401, {"error": {"status": "UNAUTHENTICATED", "message": "x",
                                                         "details": [{"reason": "ACCESS_TOKEN_TYPE_UNSUPPORTED"}]}})
+                clave_usada = self.headers.get("x-goog-api-key") or (re.search(r"key=([^&]+)", self.path) or [0, ""])[1]
+                estado.gemini.setdefault("claves", []).append(clave_usada)
+                if clave_usada in estado.gemini.get("claves_saturadas", ()):
+                    return self._enviar(503, {"error": {"status": "UNAVAILABLE", "message": "overloaded"}})
                 if modo_clave == "mala":
                     return self._enviar(401, {"error": {"status": "UNAUTHENTICATED", "message": "API key not valid",
                                                         "details": [{"reason": "API_KEY_INVALID"}]}})

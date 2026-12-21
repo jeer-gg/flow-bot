@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 from pathlib import Path
 
 import yaml
@@ -57,6 +58,11 @@ def cargar(ruta_config: str | None = None, ruta_env: str | None = None) -> dict:
         "telegram_chat": os.environ.get("TELEGRAM_CHAT_ID", ""),
         "gemini_key": os.environ.get("GEMINI_API_KEY", ""),
     }
+    # varias claves de Gemini, igual que explicativos-bot: en GEMINI_API_KEY separadas por coma, espacio
+    # o salto de línea, en el orden en que se prueban (ej.: la gratis, luego la de pago).
+    # GEMINI_API_KEY_PAGO (opcional) se agrega al final.
+    cfg["secretos"]["gemini_keys"] = claves_gemini()
+    cfg["secretos"]["gemini_key"] = (cfg["secretos"]["gemini_keys"] or [""])[0]
     cfg["navegador"]["perfil"] = _ruta(cfg["navegador"]["perfil"])
     cfg["carpetas"]["salida"] = _ruta(cfg["carpetas"]["salida"])
     if cfg["montaje"].get("musica"):
@@ -105,6 +111,12 @@ def validar(cfg: dict) -> None:
         errores.append("con esos créditos no alcanza ni para una escena")
     if errores:
         raise ErrorConfig("Errores en config.yaml:\n- " + "\n- ".join(errores))
+
+
+def claves_gemini() -> list[str]:
+    raw = os.environ.get("GEMINI_API_KEY", "") + " " + os.environ.get("GEMINI_API_KEY_PAGO", "")
+    raw = re.sub(r"\\[nrt]", " ", raw).replace("\ufeff", "").replace("\u200b", "")
+    return list(dict.fromkeys(x.strip("\"'[]") for x in re.split(r"[\s,;]+", raw) if x.strip("\"'[]")))
 
 
 def faltan_secretos(cfg: dict, necesarios=("telegram_token", "telegram_chat", "gemini_key")) -> list[str]:

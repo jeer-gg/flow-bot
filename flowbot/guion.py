@@ -462,10 +462,27 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
 
 def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lambda d: d,
                temperatura: float = 1.0):
-    """Le pide a Gemini un JSON (probando modelos en orden). Devuelve (resultado, modelo)."""
-    clave = cfg["secretos"]["gemini_key"]
-    if not clave:
+    """Le pide a Gemini un JSON (probando modelos en orden). Devuelve (resultado, modelo).
+    Con varias claves (en GEMINI_API_KEY separadas por coma, como en explicativos-bot): empieza por la
+    primera y, si con ella no funciona ningún modelo (saturado, sin cuota, clave mala), sigue con la próxima."""
+    claves = cfg["secretos"].get("gemini_keys") or [k for k in [cfg["secretos"].get("gemini_key")] if k]
+    if not claves:
         raise ErrorGuion("Falta GEMINI_API_KEY en .env")
+    fallos = []
+    for n, clave in enumerate(claves):
+        nombre = str(n + 1)
+        try:
+            return _pedir_json_con(cfg, clave, texto, api_base, procesar, temperatura)
+        except ErrorGuion as e:
+            if len(claves) == 1:
+                raise
+            fallos.append(f"Con la clave {nombre}: {e}")
+            if n + 1 < len(claves):
+                log.warning("Gemini no funcionó con la clave %s; pruebo con la siguiente", nombre)
+    raise ErrorGuion("\n\n".join(fallos))
+
+
+def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, temperatura: float):
     cuerpo = {
         "contents": [{"role": "user", "parts": [{"text": texto}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": temperatura},
