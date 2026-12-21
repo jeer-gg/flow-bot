@@ -497,3 +497,23 @@ def test_con_dos_cuentas_el_episodio_dura_mas_de_un_minuto(cfg, tmp_path):
     cfg["creditos"]["maximo_escenas"] = 9
     assert cfgmod.escenas_por_dia(cfg) == 9
     assert len(guion.estructura(9)) == 9 and guion.estructura(9)[-1] == "cliffhanger"
+
+
+# ---------- Facebook con sesión abierta (cuenta vieja) ----------
+def test_facebook_perfil_propio_y_sesion(cfg, sim, tmp_path, monkeypatch):
+    """Facebook usa su propio perfil de Chrome (se guarda cifrado con los demás) y detecta la sesión
+    por la cookie c_user o el formulario de login. Explorar nunca publica nada."""
+    from flowbot import config as cfgmod, estado as estadomod, facebook
+    fbcfg = facebook.cfg_facebook(cfg)
+    assert fbcfg["navegador"]["perfil"].endswith("perfil-facebook") or "facebook" in fbcfg["navegador"]["perfil"]
+    assert Path(fbcfg["navegador"]["perfil"]).name.startswith(Path(cfg["navegador"]["perfil"]).name)
+    assert cfgmod.cuentas(cfg) == 1                      # no cuenta como cuenta de Google
+    monkeypatch.setattr(facebook, "URL", sim.url + "/fb/")
+    monkeypatch.setattr(facebook, "PAGINAS_EXPLORAR", [("inicio", sim.url + "/fb/"), ("crear_reel", sim.url + "/fb/")])
+    sim.modo["fb_sesion"] = False
+    assert facebook.sesion(cfg) == 3
+    sim.modo["fb_sesion"] = True
+    assert facebook.sesion(cfg) == 0
+    assert facebook.explorar(cfg) == 0
+    fotos = [d for m, d, _ in sim.telegram if m == "sendPhoto"]
+    assert any("no se publicó nada" in json.dumps(f, ensure_ascii=False) for f in fotos)
