@@ -67,12 +67,12 @@ def test_actualizar_y_usar_en_el_guion(cfg, youtube):
 def test_sintesis_con_claude(cfg, youtube, claude_falso, monkeypatch, tmp_path):
     fake = tmp_path / "claude"
     fake.write_text("#!/usr/bin/env python3\nimport json,sys\nsys.stdin.read()\nprint(json.dumps({'result': json.dumps("
-                    "{'tramas':[{'trama':'La Yese llega a la boda','evidencia':3}],'funciona':['x']})}))\n")
+                    "{'tramas':[{'trama':'La Yese llega a la fiesta','evidencia':3}],'funciona':['x']})}))\n")
     fake.chmod(0o755)
     import os
     monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
     d = tendencias.actualizar(cfg, "2026-12-20")
-    assert d["analista"] == "claude" and d["tramas"][0]["trama"] == "La Yese llega a la boda"
+    assert d["analista"] == "claude" and d["tramas"][0]["trama"] == "La Yese llega a la fiesta"
 
 
 def test_si_youtube_bloquea_no_pasa_nada(cfg, youtube, monkeypatch):
@@ -89,12 +89,12 @@ def test_episodio_con_tendencias_avisa_por_telegram(cfg, sim, monkeypatch):
     monkeypatch.setattr(tendencias, "subtitulos", lambda url, *a, **k: "")
     real = guion.pedir_json
 
-    def mixto(cfg_, texto, api_base=None, procesar=lambda d: d, temperatura=1.0):
+    def mixto(cfg_, texto, api_base=None, procesar=lambda d: d, temperatura=1.0, **kw):
         if "analista de videos virales" in texto:
             return {"videos": []}, "g"
         if "jefe de guionistas" in texto:
             return {"tramas": [{"trama": "La Yuli descubre el celular del Yefer", "evidencia": 3}]}, "g"
-        return real(cfg_, texto, api_base, procesar, temperatura)
+        return real(cfg_, texto, api_base, procesar, temperatura, **kw)
     monkeypatch.setattr(guion, "pedir_json", mixto)
     iniciar_sesion(cfg)
     assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
@@ -113,3 +113,13 @@ def test_resumen_del_dia_para_la_revision(cfg, sim, capsys):
     linea = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("RESUMEN_DIA "))
     r = json.loads(linea[len("RESUMEN_DIA "):])
     assert r["escenas_hechas"] == 5 and r["editor"] == "automatico" and r["duracion"] > 5 and r["titulo"]
+
+
+def test_tramas_de_romance_se_descartan():
+    from flowbot.tendencias import _limpiar
+    s = _limpiar({"tramas": [{"trama": "la novia lo engaña con el vecino", "evidencia": 3},
+                             {"trama": "boda interrumpida", "evidencia": 4},
+                             {"trama": "el primo se roba la herencia", "evidencia": 3}],
+                  "ganchos": ["ME CASÉ CON TU EX", "¿QUIÉN ROBÓ LA TROCA?"]})
+    assert [t["trama"] for t in s["tramas"]] == ["el primo se roba la herencia"]
+    assert s["ganchos"] == ["¿QUIÉN ROBÓ LA TROCA?"]

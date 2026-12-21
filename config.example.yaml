@@ -122,11 +122,11 @@ guion:
     Don Pancho: "grumpy toddler voice, impatient"
     Estiven: "tiny babbling baby voice, says only a few words"
     Brithy: "bubbly influencer toddler girl voice, talks to her phone"
-    Yese: "loud, angry, jealous toddler girl voice"
+    Yese: "loud, angry, bossy toddler girl voice"
   # Personalidad y frase típica (para Gemini; no se manda a Veo).
   perfiles:
-    Yefer: "Yeferson 'el Yefer', protagonista humilde, trabajador, enamorado e ingenuo. Pierde al principio y gana o aprende al final."
-    Yuli: "Yuliana 'la Yuli', la novia dramática; a veces interesada, cambia de opinión rápido. Frase: 'Ay no, qué oso contigo.'"
+    Yefer: "Yeferson 'el Yefer', protagonista humilde, trabajador, soñador e ingenuo. Pierde al principio y gana o aprende al final."
+    Yuli: "Yuliana 'la Yuli', la socia y mejor amiga dramática del Yefer; a veces interesada, cambia de bando rápido. Frase: 'Ay no, qué oso contigo.'"
     Maikol: "El rival rico y presumido, con troca de lujo. Habla poco y con aire de superioridad."
     Brayitan: "'El primo', parece leal y siempre traiciona. Frase: 'Confía en mí, primo.'"
     Don Cuco: "El patrón; decide destinos. Frase: 'Ya está decidido, mijo.'"
@@ -134,14 +134,14 @@ guion:
     Doña Cuca: "La mamá o abuela brava, con la chancla en la mano."
     Kimberlyn: "La amiga intrigosa. Frase: 'Amiga, date cuenta.'"
     Chepe: "El doctor que da malas noticias con cero tacto. Frase: 'Le tengo dos noticias, las dos malas.'"
-    Yahir: "El ex que vuelve con serenata."
+    Yahir: "El excompañero de negocio que vuelve rico a presumir."
     Lupita: "La vecina chismosa, siempre asomada."
     Wilmer: "El mesero o taquero que interrumpe las escenas dramáticas. Frase: '¿Ya están listos para ordenar?'"
-    Dayana: "La nueva novia presumida de Maikol."
+    Dayana: "La socia presumida de Maikol."
     Don Pancho: "El prestamista o dueño de la casa; cobra en el peor momento."
     Estiven: "El hermanito menor; revela secretos sin querer."
     Brithy: "La influencer fresa; todo lo graba. Frase: 'Esperen, esto lo subo a mis historias.'"
-    Yese: "La ex celosa y brava; aparece de la nada a reclamar. Frase: '¿Y esta quién es, Yeferson?'"
+    Yese: "La rival brava del barrio; aparece de la nada a reclamar. Frase: '¿Y esto qué es, Yeferson?'"
   principales: ["Yefer", "Yuli", "Maikol", "Brayitan", "Don Cuco", "Jhonny"]
   max_secundarios: 2          # secundarios por historia, como máximo
   max_palabras_linea: 8       # cada línea de diálogo: 2 a 7 palabras, nunca más de 8
@@ -149,21 +149,22 @@ guion:
   # Historias por partes: cada día sale la parte siguiente y termina en cliffhanger.
   serial: true
   partes_por_historia: 3     # 1: gancho + plan/promesa · 2: traición/revelación · 3: clímax + remate
-  # Tramas tipo telenovela (amor, dinero, traición, migración). Se rotan para no repetir.
+  # Tramas tipo telenovela (familia, amistad, dinero, traición, herencias, secretos). Sin romance:
+  # los personajes son bebés. Se rotan para no repetir.
   tropos:
-    - "el Yefer se va a trabajar lejos por la Yuli y alguien de confianza lo traiciona"
+    - "el Yefer se va a trabajar lejos por su familia y alguien de confianza lo traiciona"
     - "pone un negocio (taquería, paletería, carwash) y alguien llega a arruinar la inauguración"
-    - "una pedida de mano que sale terriblemente mal"
-    - "le revisa el celular a su pareja y encuentra algo impactante"
-    - "boda interrumpida: '¿alguien se opone?'"
-    - "una serenata que termina descubriendo otra cosa"
+    - "un gemelo impostor se hace pasar por el Yefer"
+    - "le revisa el celular a su socio y encuentra algo impactante"
+    - "la lectura del testamento de Don Cuco: '¿alguien tiene algo que decir?'"
+    - "un concurso de talentos del barrio que destapa un secreto"
     - "una fiesta sorpresa que sale al revés"
     - "deudas con Don Pancho y un plan desesperado para juntar la feria"
-    - "el ex vuelve rico y quiere recuperar a la novia"
+    - "el excompañero vuelve rico y quiere quedarse con el negocio"
     - "el doctor da una mala noticia y todos tienen que juntar dinero"
     - "Don Cuco decide mandar al Yefer a trabajar a otra ciudad"
     - "la influencer graba un chisme y se hace viral en todo el barrio"
-    - "el primo se queda con la troca, el negocio y la novia"
+    - "el primo se queda con la troca, el negocio y la herencia"
 
 # ---------- Montaje ----------
 montaje:

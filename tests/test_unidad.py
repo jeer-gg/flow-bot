@@ -20,7 +20,7 @@ def test_escenas_por_dia_por_defecto(cfg):
     ({"flow": {"salidas_por_prompt": 2}}, 2),       # 2 salidas = 20 por escena
     ({"creditos": {"costo_por_clip": 20}}, 2),      # Veo Fast
     ({"creditos": {"maximo_escenas": 3}}, 3),
-    ({"creditos": {"diarios": 1000}}, 5),           # tope de escenas
+    ({"creditos": {"diarios": 1000}}, 9),           # tope de escenas (episodio de más de 1 min)
 ])
 def test_escenas_por_dia_variantes(cfg, cambios, esperado):
     c = copy.deepcopy(cfg)

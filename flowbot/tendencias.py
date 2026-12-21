@@ -15,6 +15,7 @@ El guionista usa esas tramas como temas de las historias nuevas y esos aprendiza
 from __future__ import annotations
 
 import json
+import re
 import logging
 import statistics
 from datetime import date
@@ -209,6 +210,11 @@ def _sintesis(cfg: dict, videos: list[dict], resumenes: list[dict], api_base: st
     return datos, modelo
 
 
+ROMANCE = re.compile(r"(?i)\b(novi[oa]s?|parejas?|ex(novi[oa])?|boda|casa(rse|miento)|cas[eéó]|casad[oa]s?|matrimonio|pedida|"
+                     r"enamora\w*|amor(es|oso)?|romance|romántic\w*|bes[oa]s?|bes(ar|ó)|coquet\w*|cel(os|osa|oso)|"
+                     r"infiel\w*|cuernos|amante)\b")
+
+
 def _limpiar(s: dict) -> dict:
     def lista(k, n):
         return [str(x).strip()[:300] for x in (s.get(k) or []) if str(x).strip()][:n]
@@ -218,7 +224,10 @@ def _limpiar(s: dict) -> dict:
             tramas.append({"trama": str(t["trama"]).strip()[:300], "por_que": str(t.get("por_que", ""))[:300],
                            "evidencia": int(t.get("evidencia") or 1) if str(t.get("evidencia", "1")).isdigit() else 1})
     tramas = [t for t in tramas if t["evidencia"] >= 2] or tramas   # solo lo repetido, si hay
-    return {"tramas": tramas[:10], "ganchos": lista("ganchos", 6), "funciona": lista("funciona", 6),
+    # los personajes son bebés: ninguna trama de romance, aunque esté de moda
+    tramas = [t for t in tramas if not ROMANCE.search(t["trama"] + " " + t["por_que"])]
+    return {"tramas": tramas[:10], "ganchos": [g for g in lista("ganchos", 6) if not ROMANCE.search(g)],
+            "funciona": lista("funciona", 6),
             "evitar": lista("evitar", 4)}
 
 

@@ -98,12 +98,12 @@ def siguiente_parte(cfg: dict, historial: list) -> dict:
 ACTOS = {
     # qué parte de la fórmula de 5 actos (prompt maestro) le toca a cada parte del día
     1: "ACTO 1 GANCHO + ACTO 2 PLAN O PROMESA: arranca en medio del conflicto con la primera línea ya dramática; "
-       "el protagonista toma una decisión por amor o por dinero (irse a trabajar lejos, poner un negocio, "
-       "pedir matrimonio, juntar para algo) y suele haber una promesa. Al final asoma la amenaza.",
+       "el protagonista toma una decisión por su familia o por dinero (irse a trabajar lejos, poner un negocio, "
+       "juntar para algo) y suele haber una promesa. Al final asoma la amenaza.",
     2: "ACTO 3 TRAICIÓN O REVELACIÓN: llega alguien inesperado o se descubre algo (celular, llamada, visita, "
        "otra persona en la casa). Un giro nuevo en cada escena. Puedes usar saltos de tiempo "
        "('1 año después', 'Mientras tanto en Monterrey…').",
-    3: "ACTO 4 CLÍMAX + ACTO 5 REMATE: confrontación, lágrimas, boda interrumpida o despedida; y al final un giro "
+    3: "ACTO 4 CLÍMAX + ACTO 5 REMATE: confrontación, lectura del testamento, la gran verdad o despedida; y al final un giro "
        "irónico o de karma (el traidor pierde todo, el rico termina lavando trastes en la taquería). "
        "Última línea corta y emocional.",
 }
@@ -183,7 +183,8 @@ def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
         if plan["final"]:
             contexto += "\nEs la ÚLTIMA parte: la gran incógnita se resuelve en la última escena."
     return f"""Eres guionista y director de "babynovelas": telenovelas verticales donde todos los personajes son
-bebés de 1 a 3 años, fotorrealistas, que viven dramas de adultos (amor, traición, dinero, negocios, migración).
+bebés de 1 a 3 años, fotorrealistas, que viven dramas de adultos (familia, amistad, traición, dinero, herencias, negocios, migración).
+NUNCA hay romance: nada de novios, parejas, exes, celos de pareja, bodas, pedidas de mano ni coqueteo.
 
 {contexto}
 
