@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import config as cfgmod
 from .guion import ErrorGuion, escribir_episodio, prompt_veo, siguiente_parte, texto_publicacion
+from . import montaje
 from .montaje import montar
 from .telegram import Telegram
 
@@ -151,8 +152,15 @@ def _msg_sesion_cerrada() -> str:
             "Inicia sesión otra vez (/login, o login.sh en el teléfono) y vuelve a correr.")
 
 
+def _sin_tiempo(inicio: float) -> bool:
+    """True si ya no da tiempo de generar otra escena y además editar antes del límite de la corrida."""
+    limite = float(os.environ.get("FLOWBOT_LIMITE_MINUTOS") or 0)
+    return bool(limite) and (time.time() - inicio) / 60 > limite - 40
+
+
 def correr(cfg: dict, hoy: str | None = None) -> int:
     from .flow import SESION_ABIERTA, SESION_CERRADA, ErrorFlow, FalloGeneracion, Flow, SinCreditos
+    inicio_corrida = time.time()
 
     tg = _telegram(cfg)
     faltan = cfgmod.faltan_secretos(cfg)
@@ -259,6 +267,11 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                     pausa = cfg["flow"]["pausa_entre_clips"]
                     sin_creditos = False
                     for paso, i in enumerate(pendientes):
+                        if _sin_tiempo(inicio_corrida):
+                            # la corrida se acerca al límite de GitHub: lo que falta se hace en la próxima
+                            log.warning("Se acaba el tiempo de la corrida; dejo la escena %d para la próxima", i + 1)
+                            detenido = True
+                            break
                         escena = ep["escenas"][i]
                         destino = str(carpeta / "clips" / f"escena_{i + 1:02d}.mp4")
                         for intento in range(cfg["flow"]["reintentos_por_escena"] + 1):
@@ -358,6 +371,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     nota = ""
     if faltaron:
         nota = f"\n\n(Faltaron las escenas {', '.join(faltaron)}" + (": se acabaron los créditos)" if sin_creditos else ")")
+    montaje.ajustar_peso(final)   # que Telegram lo acepte aunque dure más de 1 min
     tg.video(final, texto_publicacion(ep) + nota)
     if cfg["telegram"]["enviar_clips_sueltos"]:
         for ruta, texto in clips:

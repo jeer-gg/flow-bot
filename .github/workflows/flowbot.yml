@@ -31,7 +31,7 @@ concurrency:
 jobs:
   bot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180   # 5 escenas con el agente de Flow + edición de Claude pueden pasar de 1 h
+    timeout-minutes: 350   # 9 escenas con el agente de Flow + edición de Claude (GitHub permite hasta 360)
     env:
       ACCION: ${{ github.event.inputs.accion || 'correr' }}
       FLOWBOT_CUENTA: ${{ github.event.inputs.accion != 'correr' && github.event.inputs.cuenta || '1' }}
@@ -110,7 +110,9 @@ jobs:
 
       - name: Correr
         if: steps.casa.outputs.ok == 'true'
+        timeout-minutes: 330   # deja tiempo para guardar el estado aunque se alargue
         env:
+          FLOWBOT_LIMITE_MINUTOS: "320"   # a ~40 min del límite deja de generar y edita lo que tiene
           # el Android solo se usa mientras se está en Flow (ahorra sus datos)
           FLOWBOT_AL_SALIR_DE_FLOW: sudo tailscale set --exit-node=
           FLOWBOT_AL_VOLVER_A_FLOW: sudo tailscale set --exit-node=${{ secrets.TS_EXIT_NODE }}

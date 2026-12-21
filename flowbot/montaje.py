@@ -444,3 +444,17 @@ def preparar_clip_viral(entrada: str, salida: str, texto: str, cfg: dict, rol: s
                         sonidos: dict | None = None) -> None:
     plan = plan_auto(entrada, texto, cfg, rol, primero, bool(final))
     renderizar_plan(entrada, salida, cfg, plan, arriba, final, sonidos)
+
+
+def ajustar_peso(ruta: str, max_mb: float = 45.0) -> str:
+    """Telegram no acepta videos de más de ~49 MB: si pasa de max_mb, se recomprime al bitrate justo."""
+    if os.path.getsize(ruta) <= max_mb * 1024 * 1024:
+        return ruta
+    dur = info(ruta)["duracion"] or 60
+    kbps = max(800, int(max_mb * 8 * 1024 / dur * 0.92) - 160)   # deja sitio al audio
+    salida = str(Path(ruta).with_name(Path(ruta).stem + "_tg.mp4"))
+    _correr(["ffmpeg", "-y", "-v", "error", "-i", ruta, "-c:v", "libx264", "-preset", "veryfast",
+             "-b:v", f"{kbps}k", "-maxrate", f"{kbps * 1.3:.0f}k", "-bufsize", f"{kbps * 2}k",
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", salida])
+    os.replace(salida, ruta)
+    return ruta

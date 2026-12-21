@@ -216,3 +216,25 @@ def test_prompt_con_actores_adultos(cfg):
     assert "handsome Latino man about 30" in p and "beautiful Latina woman about 27" in p
     assert "ADULT actor" in p and "no children" in p.lower()
     assert "toddler" not in p.lower() and "baby" not in p.lower()
+
+
+def test_video_largo_se_achica_para_telegram(tmp_path):
+    """Un episodio de más de 1 min puede pasar de 49 MB: se recomprime para que Telegram lo acepte."""
+    ruta = str(tmp_path / "largo.mp4")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:r=30:d=12",
+                    "-f", "lavfi", "-i", "sine=d=12", "-c:v", "libx264", "-crf", "0", "-preset", "ultrafast",
+                    "-shortest", ruta], check=True)
+    import os
+    assert os.path.getsize(ruta) > 3 * 1024 * 1024
+    montaje.ajustar_peso(ruta, max_mb=3)
+    assert os.path.getsize(ruta) <= 3 * 1024 * 1024 and montaje.info(ruta)["duracion"] > 11
+
+
+def test_sin_tiempo(monkeypatch):
+    import time
+    from flowbot import main
+    monkeypatch.delenv("FLOWBOT_LIMITE_MINUTOS", raising=False)
+    assert not main._sin_tiempo(time.time() - 10_000)
+    monkeypatch.setenv("FLOWBOT_LIMITE_MINUTOS", "320")
+    assert not main._sin_tiempo(time.time() - 60 * 200)
+    assert main._sin_tiempo(time.time() - 60 * 290)
