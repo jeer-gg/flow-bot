@@ -76,7 +76,7 @@ def escenas_por_dia(cfg: dict) -> int:
     c = cfg["creditos"]
     costo = c["costo_por_clip"] * max(1, int(cfg["flow"]["salidas_por_prompt"]))
     # los créditos de todas las cuentas con sesión (cuenta 1 + cuenta 2...) se suman
-    return max(0, min(int(c["maximo_escenas"]), int(c["diarios"]) * cuentas(cfg) // costo))
+    return max(0, min(int(c["maximo_escenas"]), int(c["diarios"]) * len(cuentas_activas(cfg)) // costo))
 
 
 def validar(cfg: dict) -> None:
@@ -130,15 +130,23 @@ def faltan_secretos(cfg: dict, necesarios=("telegram_token", "telegram_chat", "g
 
 
 # ---------- varias cuentas de Google (cada una con su perfil de Chrome y su sesión abierta) ----------
+MAX_CUENTAS = 10
+
+
 def cuentas(cfg: dict) -> int:
     """Cuántas cuentas usar. "auto": la 1 más cada cuenta a la que ya le iniciaste sesión (su perfil existe)."""
     valor = (cfg.get("flow") or {}).get("cuentas", "auto")
     if str(valor).strip().lower() == "auto":
-        k = 1
-        while Path(os.path.expanduser(perfil_de(cfg, k + 1))).exists():
-            k += 1
-        return k
+        # la cuenta más alta (hasta 10) a la que se le inició sesión; si falta alguna en medio, se salta sola
+        return max([1] + [k for k in range(2, MAX_CUENTAS + 1)
+                          if Path(os.path.expanduser(perfil_de(cfg, k))).exists()])
     return max(1, int(valor or 1))
+
+
+def cuentas_activas(cfg: dict) -> list[int]:
+    """Las cuentas con sesión iniciada (la 1 siempre), en orden."""
+    return [k for k in range(1, cuentas(cfg) + 1)
+            if k == 1 or Path(os.path.expanduser(perfil_de(cfg, k))).exists()]
 
 
 def perfil_de(cfg: dict, k: int) -> str:

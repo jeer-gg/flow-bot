@@ -103,9 +103,10 @@ def _sin_creditos_cuenta(base: Path, hoy: str, k: int) -> bool:
         return False
 
 
-def _sin_creditos_hoy(base: Path, hoy: str, n: int = 1) -> bool:
-    """¿Ya no queda ninguna cuenta con créditos hoy?"""
-    return all(_sin_creditos_cuenta(base, hoy, k) for k in range(1, n + 1))
+def _sin_creditos_hoy(base: Path, hoy: str, n: int | list = 1) -> bool:
+    """¿Ya no queda ninguna cuenta con créditos hoy? (n: cuántas cuentas, o la lista de cuentas activas)"""
+    lista = n if isinstance(n, list) else range(1, n + 1)
+    return all(_sin_creditos_cuenta(base, hoy, k) for k in lista)
 
 
 def _forzar() -> bool:
@@ -130,7 +131,7 @@ def ya_enviado_hoy(cfg: dict, hoy: str | None = None) -> bool:
     """¿No queda nada que hacer hoy? (episodio enviado, o ya no hay créditos de Flow hoy)"""
     hoy = hoy or dt.date.today().isoformat()
     base = Path(cfg["carpetas"]["salida"])
-    return _enviado(_json(base / hoy / "estado.json", {})) or _sin_creditos_hoy(base, hoy, cfgmod.cuentas(cfg))
+    return _enviado(_json(base / hoy / "estado.json", {})) or _sin_creditos_hoy(base, hoy, cfgmod.cuentas_activas(cfg))
 
 
 def _al_salir_de_flow() -> None:
@@ -195,7 +196,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     if _json(base / hoy / "estado.json", {}).get("omitido"):   # forzado: el día empieza de cero
         (base / hoy / "estado.json").unlink()
         log.info("Forzado: hago el episodio de %s aunque el día se usó para terminar el anterior", hoy)
-    if _sin_creditos_hoy(base, hoy, cfgmod.cuentas(cfg)):
+    if _sin_creditos_hoy(base, hoy, cfgmod.cuentas_activas(cfg)):
         log.info("Hoy ya se acabaron los créditos de Flow; se sigue mañana.")
         return SALIDA_OK
     dia = hoy
@@ -244,10 +245,12 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     if pendientes:
         huellas = {hashlib.sha256(_clip(carpeta, r).read_bytes()).hexdigest()   # nunca aceptar como nuevo
                    for r in estado["clips"].values() if _clip(carpeta, r).exists()}  # un clip que ya tenemos
-        n_cuentas = cfgmod.cuentas(cfg)
+        activas = cfgmod.cuentas_activas(cfg)   # se salta las cuentas sin sesión (p. ej. la 2 si iniciaste la 3)
+        n_cuentas = len(activas)
         try:
-            primera = min(_cuenta_inicial(), n_cuentas)
-            orden_cuentas = [primera] + [c for c in range(1, n_cuentas + 1) if c != primera]
+            pedida = _cuenta_inicial()
+            primera = pedida if pedida in activas else activas[0]
+            orden_cuentas = [primera] + [c for c in activas if c != primera]
             for pos, k in enumerate(orden_cuentas):
                 siguiente = orden_cuentas[pos + 1] if pos + 1 < n_cuentas else None
                 if _sin_creditos_cuenta(base, hoy, k):

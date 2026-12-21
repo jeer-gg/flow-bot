@@ -32,7 +32,14 @@ case "$ACCION" in
     fi
     git -C "$TMP" init -q
     git -C "$TMP" fetch -q --depth 1 "$REMOTO" "$RAMA"
-    git -C "$TMP" show FETCH_HEAD:estado.enc > "$TMP/estado.enc"
+    if git -C "$TMP" cat-file -e FETCH_HEAD:estado.enc 2>/dev/null; then
+      git -C "$TMP" show FETCH_HEAD:estado.enc > "$TMP/estado.enc"
+    else   # guardado en pedazos (varias cuentas = estado grande)
+      : > "$TMP/estado.enc"
+      for parte in $(git -C "$TMP" ls-tree --name-only FETCH_HEAD | grep '^estado\.enc\.parte-' | sort); do
+        git -C "$TMP" show "FETCH_HEAD:$parte" >> "$TMP/estado.enc"
+      done
+    fi
     if ! cifrar -d -in "$TMP/estado.enc" -out "$TMP/estado.tgz" 2>/dev/null; then
       echo "ERROR: ESTADO_CLAVE no coincide con la del estado guardado. No se toca nada."
       exit 1
@@ -51,7 +58,8 @@ case "$ACCION" in
     tar -czf "$TMP/estado.tgz" -C "$DIR" -T "$TMP/lista.txt"
     cifrar -in "$TMP/estado.tgz" -out "$TMP/estado.enc"
     mkdir "$TMP/rama"
-    cp "$TMP/estado.enc" "$TMP/rama/estado.enc"
+    # en pedazos de 45 MB: GitHub no acepta archivos de más de 100 MB (con muchas cuentas el estado crece)
+    split -b 45m -d -a 3 "$TMP/estado.enc" "$TMP/rama/estado.enc.parte-"
     printf 'Estado cifrado de flow-bot. No editar.\n' > "$TMP/rama/LEEME.txt"
     git -C "$TMP/rama" init -q -b "$RAMA"
     git -C "$TMP/rama" add -A

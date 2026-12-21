@@ -247,3 +247,12 @@ def test_musica_automatica(cfg, clips, tmp_path):
     final = montaje.montar([(clips[0], "hola"), (clips[1], "adiós")], str(tmp_path / "f.mp4"), cfg)
     assert montaje.info(final)["duracion"] > 3
     assert list((tmp_path).rglob("musica.m4a"))
+
+
+def test_hasta_diez_cuentas_aunque_falte_alguna(cfg):
+    from pathlib import Path as P
+    assert cfgmod.cuentas(cfg) == 1
+    P(cfgmod.perfil_de(cfg, 3)).mkdir(parents=True)          # inició la 3 sin la 2: igual se usa
+    assert cfgmod.cuentas(cfg) == 3
+    P(cfgmod.perfil_de(cfg, 10)).mkdir(parents=True)
+    assert cfgmod.cuentas(cfg) == 10

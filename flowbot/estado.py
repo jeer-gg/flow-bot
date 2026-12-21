@@ -19,7 +19,7 @@ CACHES = {
     "WasmTtsEngine", "BrowserMetrics", "Subresource Filter", "hyphen-data",
 }
 SUELTOS = ("SingletonLock", "SingletonSocket", "SingletonCookie", "lockfile", "DevToolsActivePort")
-LIMITE = 90 * 1024 * 1024  # GitHub rechaza archivos de más de 100 MB
+LIMITE = 450 * 1024 * 1024  # se sube en pedazos de 45 MB; esto solo evita que el estado crezca sin control
 DIAS_RESUMEN = 3
 DIAS_CLIPS = 2  # igual que main.DIAS_PARA_RETOMAR (hoy + 2 días atrás)
 

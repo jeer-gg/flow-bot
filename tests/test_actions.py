@@ -76,7 +76,7 @@ def test_estado_ida_y_vuelta(tmp_path):
     r = _sh("subir", casa1, remoto, clave)
     assert r.returncode == 0, r.stderr
     # lo que queda en GitHub está cifrado: no se ve nada adentro
-    blob = subprocess.run(["git", "-C", str(remoto), "show", "estado:estado.enc"], capture_output=True).stdout
+    blob = subprocess.run(["git", "-C", str(remoto), "show", "estado:estado.enc.parte-000"], capture_output=True).stdout
     assert blob.startswith(b"Salted__") and b"Cookies" not in blob and b"historial" not in blob
 
     r = _sh("bajar", casa2, remoto, clave)           # la corrida siguiente, en otra máquina
@@ -89,6 +89,39 @@ def test_estado_ida_y_vuelta(tmp_path):
     assert _sh("subir", casa2, remoto, clave).returncode == 0
     n = subprocess.run(["git", "-C", str(remoto), "rev-list", "--count", "estado"], capture_output=True, text=True)
     assert n.stdout.strip() == "1"
+
+
+def test_estado_grande_va_en_pedazos_y_el_viejo_se_sigue_leyendo(tmp_path):
+    """Con muchas cuentas el estado pasa de 100 MB (límite de GitHub): se guarda en pedazos de 45 MB.
+    Y un estado guardado a la antigua (un solo estado.enc) se sigue pudiendo bajar."""
+    remoto = tmp_path / "remoto.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remoto)], check=True)
+    casa1, casa2, casa3 = tmp_path / "c1", tmp_path / "c2", tmp_path / "c3"
+    clave = "una-clave-larga-de-prueba-123456"
+    assert _sh("bajar", casa1, remoto, clave).returncode == 0
+    _arbol(casa1)
+    grande = casa1 / "perfil-chromium-7" / "Default" / "IndexedDB.bin"
+    grande.parent.mkdir(parents=True)
+    grande.write_bytes(os.urandom(60 * 1024 * 1024))          # no se comprime: 60 MB reales
+    r = _sh("subir", casa1, remoto, clave)
+    assert r.returncode == 0, r.stderr
+    partes = subprocess.run(["git", "-C", str(remoto), "ls-tree", "--name-only", "estado"],
+                            capture_output=True, text=True).stdout.split()
+    assert "estado.enc.parte-000" in partes and "estado.enc.parte-001" in partes
+    assert _sh("bajar", casa2, remoto, clave).returncode == 0
+    assert (casa2 / "perfil-chromium-7/Default/IndexedDB.bin").read_bytes() == grande.read_bytes()
+
+    # formato viejo: un solo estado.enc en la rama
+    viejo = tmp_path / "viejo"
+    subprocess.run(["git", "init", "-q", "-b", "estado", str(viejo)], check=True)
+    cat = subprocess.run(["git", "-C", str(remoto), "show", "estado:estado.enc.parte-000"], capture_output=True).stdout
+    cat += subprocess.run(["git", "-C", str(remoto), "show", "estado:estado.enc.parte-001"], capture_output=True).stdout
+    (viejo / "estado.enc").write_bytes(cat)
+    subprocess.run(["git", "-C", str(viejo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(viejo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "v"], check=True)
+    subprocess.run(["git", "-C", str(viejo), "push", "-q", "-f", str(remoto), "estado"], check=True)
+    assert _sh("bajar", casa3, remoto, clave).returncode == 0
+    assert (casa3 / "perfil-chromium-7/Default/IndexedDB.bin").read_bytes() == grande.read_bytes()
 
 
 def test_clave_equivocada_no_borra_la_sesion(tmp_path):
