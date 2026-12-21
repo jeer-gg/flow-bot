@@ -46,7 +46,48 @@ def cfg_facebook(cfg: dict) -> dict:
     return c
 
 
-SESION_ABIERTA, SESION_CERRADA = "abierta", "cerrada"
+SESION_ABIERTA, SESION_CERRADA, SESION_BLOQUEADA = "abierta", "cerrada", "bloqueada"
+
+# reglas de seguridad para la cuenta vieja (las respeta la publicación)
+SEGURIDAD = {
+    "publicaciones_por_dia": 1,        # por página; más que eso en una página nueva parece spam
+    "horas_entre_publicaciones": 20,
+    "dias_calentamiento": 7,           # días desde que creaste la página antes de que el bot publique
+    "espera_aleatoria_min": [5, 45],   # no publica siempre a la misma hora exacta
+    "etiqueta_ia_obligatoria": True,   # sin la etiqueta "Contenido hecho con IA" NO se publica
+}
+
+
+def seguridad(cfg: dict) -> dict:
+    return {**SEGURIDAD, **((cfg.get("facebook") or {}).get("seguridad") or {})}
+
+
+def puede_publicar(cfg: dict, pagina: str, historial: list[dict], ahora: float, creada: str | None) -> tuple[bool, str]:
+    """¿Se puede publicar ahora en esta página sin forzar la cuenta? Devuelve (sí/no, motivo)."""
+    import datetime as dt
+    s = seguridad(cfg)
+    if (cfg.get("facebook") or {}).get("bloqueada"):
+        return False, "Facebook pidió verificar la cuenta (checkpoint): el bot no toca la cuenta hasta que la revises"
+    if creada:
+        dias = (dt.date.fromtimestamp(ahora) - dt.date.fromisoformat(creada)).days
+        if dias < int(s["dias_calentamiento"]):
+            return False, f"la página tiene {dias} días: espero {s['dias_calentamiento']} días de calentamiento"
+    mias = [h for h in historial if h.get("pagina") == pagina]
+    hoy = dt.date.fromtimestamp(ahora).isoformat()
+    if sum(1 for h in mias if dt.date.fromtimestamp(h["t"]).isoformat() == hoy) >= int(s["publicaciones_por_dia"]):
+        return False, "ya publiqué hoy en esta página"
+    if mias and (ahora - max(h["t"] for h in mias)) / 3600 < float(s["horas_entre_publicaciones"]):
+        return False, "la última publicación fue hace muy poco"
+    return True, "ok"
+
+
+def escribir_como_persona(page, texto: str) -> None:
+    """Teclea con pausas variables (no pega el texto de golpe)."""
+    import random
+    for i, letra in enumerate(texto):
+        page.keyboard.type(letra, delay=random.randint(35, 140))
+        if letra in ".,!?" or (i and i % random.randint(18, 40) == 0):
+            time.sleep(random.uniform(0.2, 0.9))
 
 
 def estado_sesion(fb) -> str:
@@ -54,7 +95,9 @@ def estado_sesion(fb) -> str:
     fb.page.goto(URL, wait_until="domcontentloaded", timeout=90_000)
     time.sleep(6)
     url = fb.page.url
-    if "/login" in url or "checkpoint" in url:
+    if "checkpoint" in url or "/two_step_verification" in url:
+        return SESION_BLOQUEADA     # Facebook pide verificar: NUNCA reintentar solo
+    if "/login" in url:
         return SESION_CERRADA
     try:
         if fb.page.locator("input[name=email], input[name=pass]").count():
@@ -75,7 +118,7 @@ def sesion(cfg: dict) -> int:
     with _abrir(cfg, carpeta) as fb:
         estado = estado_sesion(fb)
     log.info("Sesión de Facebook: %s", estado)
-    return 0 if estado == SESION_ABIERTA else 3
+    return {SESION_ABIERTA: 0, SESION_BLOQUEADA: 4}.get(estado, 3)
 
 
 def explorar(cfg: dict) -> int:
@@ -85,7 +128,13 @@ def explorar(cfg: dict) -> int:
     carpeta = Path(cfg["carpetas"]["salida"]) / "facebook"
     carpeta.mkdir(parents=True, exist_ok=True)
     with _abrir(cfg, carpeta) as fb:
-        if estado_sesion(fb) != SESION_ABIERTA:
+        estado = estado_sesion(fb)
+        if estado == SESION_BLOQUEADA:
+            tg.avisar("facebook: Facebook está pidiendo verificar la cuenta (checkpoint). No hice nada más. "
+                      "Entra tú desde el teléfono, verifícala y espera 1 o 2 días antes de volver a usar el bot.",
+                      fb.captura("fb_checkpoint"))
+            return 4
+        if estado != SESION_ABIERTA:
             tg.avisar("facebook: la sesión no está abierta. Corre la acción login_facebook.",
                       fb.captura("fb_sin_sesion"))
             return 3

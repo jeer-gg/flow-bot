@@ -263,6 +263,10 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
         def do_GET(self):
             p = self.path.split("?")[0]
             cookies = self.headers.get("Cookie") or ""
+            if p.startswith("/fb/") and estado.modo.get("fb_checkpoint"):   # Facebook pide verificar
+                return self._enviar(302, b"", "text/plain", {"Location": "/checkpoint/1501092823525282/"})
+            if p.startswith("/checkpoint/"):
+                return self._enviar(200, b"<html><body><h1>Confirma tu identidad</h1></body></html>", "text/html")
             if p.startswith("/fb/"):   # Facebook falso: con sesión pone la cookie c_user
                 if estado.modo.get("fb_sesion"):
                     return self._enviar(200, b"<html><body><h1>Inicio de Facebook</h1>"

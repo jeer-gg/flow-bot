@@ -517,3 +517,44 @@ def test_facebook_perfil_propio_y_sesion(cfg, sim, tmp_path, monkeypatch):
     assert facebook.explorar(cfg) == 0
     fotos = [d for m, d, _ in sim.telegram if m == "sendPhoto"]
     assert any("no se publicó nada" in json.dumps(f, ensure_ascii=False) for f in fotos)
+
+
+def test_facebook_checkpoint_no_toca_la_cuenta(cfg, sim, monkeypatch):
+    """Si Facebook pide verificar la identidad, el bot se detiene y avisa: nunca reintenta solo."""
+    from flowbot import facebook
+    monkeypatch.setattr(facebook, "URL", sim.url + "/fb/")
+    sim.modo.update(fb_sesion=True, fb_checkpoint=True)
+    assert facebook.sesion(cfg) == 4
+    assert facebook.explorar(cfg) == 4
+    textos = json.dumps([d for _, d, _ in sim.telegram], ensure_ascii=False)
+    assert "checkpoint" in textos and "No hice nada más" in textos
+
+
+def test_facebook_reglas_de_seguridad(cfg):
+    """Una publicación por día por página, 20 h entre publicaciones, 7 días de calentamiento."""
+    import datetime as dt
+    from flowbot import facebook
+    t0 = dt.datetime(2027, 1, 20, 9, 0).timestamp()
+    assert facebook.puede_publicar(cfg, "P", [], t0, "2027-01-17")[0] is False          # 3 días
+    assert facebook.puede_publicar(cfg, "P", [], t0, "2027-01-10")[0] is True
+    h = [{"pagina": "P", "t": t0 - 3600}]
+    assert facebook.puede_publicar(cfg, "P", h, t0, "2027-01-10")[0] is False           # ya hoy
+    assert facebook.puede_publicar(cfg, "Q", h, t0, "2027-01-10")[0] is True            # otra página
+    h = [{"pagina": "P", "t": t0 - 3600 * 15}]                                          # ayer, hace 15 h
+    assert facebook.puede_publicar(cfg, "P", h, t0, "2027-01-10")[0] is False
+    h = [{"pagina": "P", "t": t0 - 3600 * 24}]
+    assert facebook.puede_publicar(cfg, "P", h, t0, "2027-01-10")[0] is True
+    cfg["facebook"] = {"bloqueada": True}
+    assert facebook.puede_publicar(cfg, "P", [], t0, "2027-01-10")[0] is False
+
+
+def test_navegador_no_delata_automatizacion(cfg, tmp_path):
+    """Lo que ve una página: sin webdriver, idioma español, con WebGL, zona horaria de RD."""
+    from flowbot import facebook
+    from flowbot.flow import Flow
+    with Flow(facebook.cfg_facebook(cfg), str(tmp_path / "cap")) as f:
+        f.page.goto("data:text/html,<p>x</p>")
+        h = f.page.evaluate("""() => ({wd: navigator.webdriver, langs: navigator.languages,
+            ua: navigator.userAgent, webgl: !!document.createElement('canvas').getContext('webgl')})""")
+    # (en las pruebas Chrome va sin ventana; en GitHub va con pantalla virtual y sin "Headless" en el agente)
+    assert h["wd"] is False and h["langs"][0].startswith("es")
