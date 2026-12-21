@@ -135,14 +135,17 @@ jobs:
           fi
           rm -rf reporte_tmp reporte.tgz clave.bin
 
-      - name: Subir reporte cifrado
+      - name: Subir reporte cifrado a la rama "reportes" (Claude lo lee con git)
         if: always() && (env.ACCION == 'explorar' || failure())
-        uses: actions/upload-artifact@v4
-        with:
-          name: reporte-cifrado
-          path: reporte
-          retention-days: 3
-          if-no-files-found: ignore
+        run: |
+          [ -f reporte/reporte.tgz.enc ] || { echo "Sin reporte"; exit 0; }
+          sudo tailscale set --exit-node= 2>/dev/null || true
+          cd reporte
+          printf 'Reporte cifrado de flow-bot (corrida %s). Solo se abre con la llave de Claude.\n' "$GITHUB_RUN_ID" > LEEME.txt
+          echo "$GITHUB_RUN_ID" > corrida.txt
+          git init -q -b reportes && git add -A
+          git -c user.name=flow-bot -c user.email=flow-bot@users.noreply.github.com commit -q -m "reporte $GITHUB_RUN_ID"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" reportes:reportes
 
       - name: Guardar estado
         if: always() && steps.bajar.outcome == 'success'
