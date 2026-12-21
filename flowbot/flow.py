@@ -73,6 +73,10 @@ class SinCreditos(ErrorFlow):
     pass
 
 
+class ActividadInusual(ErrorFlow):
+    """Google dice que vio actividad inusual: hay que parar TODO (seguir lo empeora)."""
+
+
 class FalloGeneracion(ErrorFlow):
     pass
 
@@ -486,6 +490,7 @@ class Flow:
         """Genera un clip y lo guarda en `destino`. Devuelve la ruta."""
         antes = {_sin_query(x) for x in self._srcs()}
         rx_cred, rx_fallo = _rx(self.sel["texto_sin_creditos"]), _rx(self.sel["texto_fallo"])
+        rx_raro = _rx(self.sel.get("texto_actividad_inusual", "(?i)unusual activity|actividad inusual"))
 
         texto = prompt
         if getattr(self, "modo_agente", False) and self.cfg["flow"].get("prefijo_agente"):
@@ -511,6 +516,8 @@ class Flow:
             time.sleep(1)
             if agente and self._clip_de_miniatura(sel_tile, antes, destino):
                 return destino
+            if agente and self._miniatura_con(sel_tile, rx_raro):
+                raise ActividadInusual("Google avisa de actividad inusual en esta cuenta")
             if agente and self._miniatura_bloqueada(sel_tile):
                 raise FalloGeneracion("Google bloqueó la escena por sus filtros de seguridad "
                                       "(devuelve el crédito); la reintento más suave")
@@ -527,6 +534,8 @@ class Flow:
             # Flow repite el prompt en la tarjeta del clip: lo quitamos para que una palabra
             # del guion (p. ej. "failed") no se confunda con un aviso de error
             aparecido = "\n".join(e.replace(prompt, "") for e in entradas if prompt[:60] not in e)
+            if rx_raro.search(aparecido):
+                raise ActividadInusual("Google avisa de actividad inusual en esta cuenta")
             if rx_cred.search(aparecido):
                 raise SinCreditos("Flow dice que no quedan créditos")
             if rx_fallo.search(aparecido):
@@ -543,6 +552,12 @@ class Flow:
                             f"min no conseguí el video: {detalle}. Me detengo para no gastar créditos; "
                             "te mando lo que se ve en Flow.")
         raise FalloGeneracion("Se acabó el tiempo de espera del clip")
+
+    def _miniatura_con(self, sel_tile: str, rx) -> bool:
+        try:
+            return any(rx.search(t) for t in self.page.locator(f"{sel_tile}:not([data-fb-viejo])").all_inner_texts())
+        except PWError:
+            return False
 
     def _miniatura_bloqueada(self, sel_tile: str) -> bool:
         """La miniatura nueva dice 'No se pudo completar la acción / This result was blocked…'."""

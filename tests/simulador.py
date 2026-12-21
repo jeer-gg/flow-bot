@@ -178,6 +178,7 @@ $('#generar').onclick = async () => {
   }
   setTimeout(async () => {
     if (j.error === 'credits') { toast("You don't have enough credits"); return; }
+    if (j.error === 'inusual') { toast("Failed. We noticed some unusual activity. Please visit the Help Centre."); return; }
     if (j.error === 'failed') { toast('Generation failed. Please try again.'); return; }
     if (MODO.duplicar_viejo && document.querySelectorAll('video').length) {
       // Flow re-renderiza un clip viejo con otra URL antes de mostrar el nuevo
@@ -336,6 +337,8 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                 if estado.rechazar_si_contiene and re.search(estado.rechazar_si_contiene, j["prompt"]):
                     return self._enviar(200, {"error": "failed"})
                 j["cuenta"] = self._cuenta()
+                if j["cuenta"] in estado.modo.get("inusual_cuentas", ()):
+                    return self._enviar(200, {"error": "inusual"})
                 bolsa = estado.creditos_cuenta   # créditos por cuenta, si la prueba los define
                 disponibles = bolsa.get(j["cuenta"], 0) if bolsa else estado.creditos
                 if j["modo"] != "Video" or disponibles < costo:

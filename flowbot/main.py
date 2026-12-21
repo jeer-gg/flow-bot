@@ -92,6 +92,21 @@ def episodio_pendiente(base: Path, hoy: str) -> str | None:
 MARCA_SIN_CREDITOS = ".sin_creditos"
 
 
+HORAS_PAUSA_GOOGLE = 48
+
+
+def _marca_pausa(base: Path, k: int) -> Path:
+    return base / f".pausa_google-{k}"
+
+
+def _en_pausa(base: Path, k: int) -> bool:
+    """Cuenta en pausa porque Google avisó de actividad inusual (48 h)."""
+    try:
+        return time.time() - float(_marca_pausa(base, k).read_text()) < HORAS_PAUSA_GOOGLE * 3600
+    except (OSError, ValueError):
+        return False
+
+
 def _marca(base: Path, k: int) -> Path:
     return base / (MARCA_SIN_CREDITOS if k <= 1 else f"{MARCA_SIN_CREDITOS}-{k}")
 
@@ -179,7 +194,8 @@ def _sin_tiempo(inicio: float) -> bool:
 
 
 def correr(cfg: dict, hoy: str | None = None) -> int:
-    from .flow import SESION_ABIERTA, SESION_CERRADA, ErrorFlow, FalloGeneracion, Flow, SinCreditos
+    from .flow import (SESION_ABIERTA, SESION_CERRADA, ActividadInusual, ErrorFlow, FalloGeneracion, Flow,
+                       SinCreditos)
     inicio_corrida = time.time()
 
     tg = _telegram(cfg)
@@ -253,8 +269,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
             orden_cuentas = [primera] + [c for c in activas if c != primera]
             for pos, k in enumerate(orden_cuentas):
                 siguiente = orden_cuentas[pos + 1] if pos + 1 < n_cuentas else None
-                if _sin_creditos_cuenta(base, hoy, k):
+                if _sin_creditos_cuenta(base, hoy, k) or _en_pausa(base, k):
                     continue
+                if pos > 0:   # no saltar de una cuenta a otra al instante desde la misma casa
+                    time.sleep(random.uniform(*cfg["flow"].get("pausa_entre_cuentas", [180, 480])))
                 pendientes = [i for i in range(len(ep["escenas"]))
                               if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
                 if not pendientes:
@@ -322,6 +340,14 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                         if paso < len(pendientes) - 1:
                             time.sleep(random.uniform(*pausa))
                     break   # esta cuenta alcanzó para todo lo que faltaba
+                except ActividadInusual as e:
+                    # parar TODAS las cuentas: siguen saliendo por la misma casa y lo empeorarían
+                    _marca_pausa(base, k).write_text(str(time.time()))
+                    tg.avisar(f"flow-bot: {e} (cuenta {k}). Paré todo y no uso esa cuenta por "
+                              f"{HORAS_PAUSA_GOOGLE} h. No la uses tú tampoco en Flow mientras tanto. "
+                              "Si se repite, conviene dejar solo 1 o 2 cuentas.", flow.captura("actividad_inusual"))
+                    detenido = True
+                    break
                 except SinCreditos:
                     sin_creditos = True
                     _marca(base, k).write_text(hoy)

@@ -327,3 +327,21 @@ def test_subtitulos_con_lo_que_de_verdad_se_dice(cfg, sim):
     ass = list((Path(cfg["carpetas"]["salida"]) / "2027-02-02").rglob("*.ass"))
     texto = " ".join(a.read_text(encoding="utf-8") for a in ass).upper()
     assert "DISTINTO" in texto
+
+
+def test_actividad_inusual_para_todo_y_pausa_la_cuenta(cfg, sim):
+    """Google avisa 'unusual activity' en la cuenta 1: se para todo (no se salta a la cuenta 2 desde
+    la misma casa), se avisa, y la cuenta 1 queda en pausa 48 h; la corrida siguiente usa la 2."""
+    from flowbot import config as cfgmod
+    sim.creditos_cuenta = {"1": 50, "2": 50}
+    cfg["creditos"]["maximo_escenas"] = 3
+    iniciar_sesion(cfg)
+    iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
+    sim.modo["inusual_cuentas"] = ["1"]
+    main.correr(cfg, "2027-03-10")
+    assert not [g for g in sim.generaciones if g.get("cuenta") == "2"]           # no siguió con la 2
+    textos = json.dumps([d for _, d, _ in sim.telegram], ensure_ascii=False)
+    assert "actividad inusual" in textos and "48 h" in textos
+    assert (Path(cfg["carpetas"]["salida"]) / ".pausa_google-1").exists()
+    assert main.correr(cfg, "2027-03-10") == main.SALIDA_OK                     # otra corrida: usa la 2
+    assert [g for g in sim.generaciones if g.get("cuenta") == "2" and "error" not in g]

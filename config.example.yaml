@@ -27,6 +27,7 @@ flow:
   cuentas: auto
   estricto_ajustes: true   # si no logra poner modelo/9:16/1 resultado, NO genera (no gasta créditos)
   pausa_entre_clips: [20, 60]     # segundos aleatorios entre clips (parece más humano)
+  pausa_entre_cuentas: [180, 480] # al pasar a otra cuenta de Google, esperar 3-8 min (misma casa)
 
 # ---------- Navegador ----------
 navegador:
