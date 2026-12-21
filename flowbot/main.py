@@ -107,11 +107,29 @@ def _sin_creditos_hoy(base: Path, hoy: str, n: int = 1) -> bool:
     return all(_sin_creditos_cuenta(base, hoy, k) for k in range(1, n + 1))
 
 
+def _forzar() -> bool:
+    """FLOWBOT_FORZAR=1 (casilla "forzar" del workflow): hacer el episodio de hoy aunque el día quedó
+    marcado como usado para terminar el episodio anterior. No salta un episodio ya enviado ni los créditos."""
+    return os.environ.get("FLOWBOT_FORZAR") == "1"
+
+
+def _enviado(estado: dict) -> bool:
+    return bool(estado.get("enviado")) and not (estado.get("omitido") and _forzar())
+
+
+def _cuenta_inicial() -> int:
+    """Con qué cuenta de Google empieza correr (FLOWBOT_EMPEZAR_CUENTA); luego siguen las demás en orden."""
+    try:
+        return max(1, int(os.environ.get("FLOWBOT_EMPEZAR_CUENTA") or 1))
+    except ValueError:
+        return 1
+
+
 def ya_enviado_hoy(cfg: dict, hoy: str | None = None) -> bool:
     """¿No queda nada que hacer hoy? (episodio enviado, o ya no hay créditos de Flow hoy)"""
     hoy = hoy or dt.date.today().isoformat()
     base = Path(cfg["carpetas"]["salida"])
-    return bool(_json(base / hoy / "estado.json", {}).get("enviado")) or _sin_creditos_hoy(base, hoy, cfgmod.cuentas(cfg))
+    return _enviado(_json(base / hoy / "estado.json", {})) or _sin_creditos_hoy(base, hoy, cfgmod.cuentas(cfg))
 
 
 def _al_salir_de_flow() -> None:
@@ -144,9 +162,12 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
 
     base = Path(cfg["carpetas"]["salida"])
     hoy = hoy or dt.date.today().isoformat()
-    if _json(base / hoy / "estado.json", {}).get("enviado"):
+    if _enviado(_json(base / hoy / "estado.json", {})):
         log.info("El episodio de %s ya se envió.", hoy)
         return SALIDA_OK
+    if _json(base / hoy / "estado.json", {}).get("omitido"):   # forzado: el día empieza de cero
+        (base / hoy / "estado.json").unlink()
+        log.info("Forzado: hago el episodio de %s aunque el día se usó para terminar el anterior", hoy)
     if _sin_creditos_hoy(base, hoy, cfgmod.cuentas(cfg)):
         log.info("Hoy ya se acabaron los créditos de Flow; se sigue mañana.")
         return SALIDA_OK
@@ -197,7 +218,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                    for r in estado["clips"].values() if _clip(carpeta, r).exists()}  # un clip que ya tenemos
         n_cuentas = cfgmod.cuentas(cfg)
         try:
-            for k in range(1, n_cuentas + 1):
+            primera = min(_cuenta_inicial(), n_cuentas)
+            orden_cuentas = [primera] + [c for c in range(1, n_cuentas + 1) if c != primera]
+            for pos, k in enumerate(orden_cuentas):
+                siguiente = orden_cuentas[pos + 1] if pos + 1 < n_cuentas else None
                 if _sin_creditos_cuenta(base, hoy, k):
                     continue
                 pendientes = [i for i in range(len(ep["escenas"]))
@@ -211,12 +235,12 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                     flow.abrir()
                     sesion = flow.estado_sesion()
                     if sesion == SESION_CERRADA:
-                        if k < n_cuentas:
+                        if siguiente:
                             tg.avisar(f"flow-bot: la cuenta {k} de Flow no tiene la sesión abierta; sigo con la "
-                                      f"cuenta {k + 1}. Para arreglarla corre la acción login con cuenta {k}.",
+                                      f"cuenta {siguiente}. Para arreglarla corre la acción login con cuenta {k}.",
                                       flow.captura(f"sin_sesion_{k}"))
                             continue
-                        if estado["clips"] or k > 1:
+                        if estado["clips"] or pos > 0:
                             tg.avisar(_msg_sesion_cerrada() + nombre, flow.captura("sin_sesion"))
                             break
                         tg.avisar(_msg_sesion_cerrada(), flow.captura("sin_sesion"))
@@ -266,8 +290,8 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                     sin_creditos = True
                     _marca(base, k).write_text(hoy)
                     log.warning("Se acabaron los créditos de hoy%s", nombre)
-                    if k < n_cuentas:
-                        tg.avisar(f"flow-bot: se acabaron los créditos de la cuenta {k}; sigo con la cuenta {k + 1}.")
+                    if siguiente:
+                        tg.avisar(f"flow-bot: se acabaron los créditos de la cuenta {k}; sigo con la cuenta {siguiente}.")
                 except ErrorFlow as e:
                     tg.avisar(f"flow-bot: problema con Flow{nombre}: {e}", flow.captura("error"))
                     try:

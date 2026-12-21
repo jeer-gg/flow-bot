@@ -287,3 +287,29 @@ def test_segunda_cuenta_sigue_cuando_la_primera_se_queda_sin_creditos(cfg, sim):
     for k in (1, 2):                                     # las dos sesiones siguen abiertas
         with Flow(cfgmod.con_cuenta(cfg, k), str(Path(cfg["carpetas"]["salida"]) / f"cap{k}")) as f:
             assert f.estado_sesion() == "abierta"
+
+
+def test_forzar_dia_usado_y_empezar_por_la_cuenta_2(cfg, sim, monkeypatch):
+    """Caso real del 20-dic: el día quedó marcado como usado (se terminó el episodio anterior).
+    Sin forzar no hace nada; con forzar y cuenta 2 hace el episodio empezando por la cuenta 2.
+    Forzar nunca repite un episodio de verdad ya enviado."""
+    from flowbot import config as cfgmod
+    sim.creditos_cuenta = {"1": 50, "2": 50}
+    iniciar_sesion(cfg)
+    iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
+    carpeta = Path(cfg["carpetas"]["salida"]) / "2026-12-20"
+    carpeta.mkdir(parents=True)
+    (carpeta / "estado.json").write_text(json.dumps(
+        {"enviado": True, "omitido": "se terminó el episodio del 2026-12-19", "clips": {}, "fallidas": []}))
+    assert main.ya_enviado_hoy(cfg, "2026-12-20")
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK and sim.generaciones == []
+    monkeypatch.setenv("FLOWBOT_FORZAR", "1")
+    monkeypatch.setenv("FLOWBOT_EMPEZAR_CUENTA", "2")
+    assert not main.ya_enviado_hoy(cfg, "2026-12-20")
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
+    hechas = [g["cuenta"] for g in sim.generaciones if "error" not in g]
+    assert hechas and set(hechas) == {"2"}
+    assert _estado(cfg, "2026-12-20")["enviado"] and not _estado(cfg, "2026-12-20").get("omitido")
+    assert main.ya_enviado_hoy(cfg, "2026-12-20")       # con el episodio real enviado, forzar ya no repite
+    n = len(sim.generaciones)
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK and len(sim.generaciones) == n
