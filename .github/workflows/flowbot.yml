@@ -120,6 +120,30 @@ jobs:
           FLOWBOT_AL_VOLVER_A_FLOW: sudo tailscale set --exit-node=${{ secrets.TS_EXIT_NODE }}
         run: python -m flowbot.acciones ciclo "$ACCION"
 
+      - name: Reporte cifrado para Claude (solo Claude puede abrirlo)
+        if: always() && (env.ACCION == 'explorar' || failure())
+        run: |
+          mkdir -p reporte_tmp reporte
+          find "$HOME/.flowbot" -type f \( -name 'inventario_*.json' -o -name '*.png' \) -mmin -360 \
+            -exec cp --backup=numbered {} reporte_tmp/ \; 2>/dev/null || true
+          if [ -n "$(ls -A reporte_tmp)" ]; then
+            tar czf reporte.tgz -C reporte_tmp .
+            openssl rand -out clave.bin 32
+            openssl enc -aes-256-cbc -pbkdf2 -salt -in reporte.tgz -out reporte/reporte.tgz.enc -pass file:clave.bin
+            openssl pkeyutl -encrypt -pubin -inkey reporte_publica.pem -pkeyopt rsa_padding_mode:oaep \
+              -in clave.bin -out reporte/clave.bin.enc
+          fi
+          rm -rf reporte_tmp reporte.tgz clave.bin
+
+      - name: Subir reporte cifrado
+        if: always() && (env.ACCION == 'explorar' || failure())
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-cifrado
+          path: reporte
+          retention-days: 3
+          if-no-files-found: ignore
+
       - name: Guardar estado
         if: always() && steps.bajar.outcome == 'success'
         run: |
