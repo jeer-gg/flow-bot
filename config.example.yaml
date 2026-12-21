@@ -150,8 +150,8 @@ guion:
     - "Leonardo y Fernanda planean juntos separar a Rodrigo y Valeria"
 # ---------- Montaje ----------
 montaje:
-  ancho: 720
-  alto: 1280
+  ancho: 1080   # Full HD vertical (Veo entrega 720p: se escala con lanczos y se afina)
+  alto: 1920
   subtitulos: true
   subtitulos_reales: true   # Gemini escucha cada clip y subtitula lo que de verdad se dice (no el guion)
   texto_gancho: true    # la incógnita en grande arriba durante la primera escena

@@ -256,3 +256,10 @@ def test_hasta_diez_cuentas_aunque_falte_alguna(cfg):
     assert cfgmod.cuentas(cfg) == 3
     P(cfgmod.perfil_de(cfg, 10)).mkdir(parents=True)
     assert cfgmod.cuentas(cfg) == 10
+
+
+def test_episodio_en_full_hd(cfg, clips, tmp_path):
+    cfg["montaje"].update(ancho=1080, alto=1920, estilo="viral")
+    final = montaje.montar([(clips[0], "hola"), (clips[1], "adiós")], str(tmp_path / "fhd.mp4"), cfg)
+    i = montaje.info(final)
+    assert (i["ancho"], i["alto"]) == (1080, 1920)

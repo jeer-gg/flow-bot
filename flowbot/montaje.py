@@ -404,9 +404,12 @@ def renderizar_plan(entrada: str, salida: str, cfg: dict, plan: dict, arriba: st
     ass = Path(salida).with_suffix(".ass")
     _ass_viral(subs, largo + congela, W, H, ass, arriba, final, largo)
 
-    # el zoom se hace sobre una copia al doble de tamaño (lanczos) para no perder nitidez
-    filtro = (f"scale={W * 2}:{H * 2}:force_original_aspect_ratio=increase:flags=lanczos,"
-              f"crop={W * 2}:{H * 2},setsar=1,fps=30")
+    # el zoom se hace sobre una copia más grande (lanczos) para no perder nitidez;
+    # en Full HD basta 1.5x (más sería muy lento para la máquina de GitHub)
+    f = 2 if W < 1000 else 1.5
+    ZW, ZH = int(W * f) // 2 * 2, int(H * f) // 2 * 2
+    filtro = (f"scale={ZW}:{ZH}:force_original_aspect_ratio=increase:flags=lanczos,"
+              f"crop={ZW}:{ZH},setsar=1,fps=30")
     if congela:
         filtro += f",tpad=stop_mode=clone:stop_duration={congela}"
     filtro += (f",zoompan=z='{zoom}':d=1:x='iw*({fx})-iw/zoom*({fx})':y='ih*({fy})-ih/zoom*({fy})'"
@@ -435,6 +438,8 @@ def renderizar_plan(entrada: str, salida: str, cfg: dict, plan: dict, arriba: st
     args += ["-filter_complex", f"[0:v]{filtro}[vout];" + ";".join(af),
              "-map", "[vout]", "-map", "[aout]",
              "-c:v", "libx264", "-preset", m.get("preset_viral", "veryfast"), "-crf", "18",
+             # en Full HD, tope de bitrate para que 1+ minuto quepa en los 49 MB de Telegram sin recomprimir
+             *(["-maxrate", "4600k", "-bufsize", "9200k"] if W >= 1000 else []),
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
              "-t", f"{largo + congela:.3f}", os.path.abspath(salida)]
     p = subprocess.run(args, capture_output=True, text=True, cwd=str(ass.parent))

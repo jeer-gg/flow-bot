@@ -77,6 +77,7 @@ def cfg(sim, tmp_path, monkeypatch):
         "tendencias": {"activo": False},                   # sin internet real en las pruebas
         "guion": {"pausa_saturado": 0, "escritor": "gemini"},
         "claude": {"guion_respaldo": False},               # se activa solo en su prueba
+        "montaje": {"ancho": 720, "alto": 1280},           # más rápido; Full HD tiene su propia prueba
     }
     ruta = tmp_path / "config.yaml"
     ruta.write_text(yaml.safe_dump(datos), encoding="utf-8")
