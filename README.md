@@ -1,6 +1,6 @@
 # flow-bot
 
-Bot que hace **una telenovela de animales al día** (gatos y perros que viven dramas de novela) con los **50 créditos gratis** de Google Flow,
+Bot que hace **una telenovela corta al día** (actores adultos con IA, dramas de novela con gancho y suspenso) con los **50 créditos gratis** de Google Flow,
 desde un Android secundario, y te la manda a **Telegram**.
 
 ## Cómo funciona

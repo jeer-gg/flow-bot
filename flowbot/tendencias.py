@@ -1,4 +1,4 @@
-"""Lo que está funcionando ahora: novelas de animales y telenovelas cortas con buena retención en YouTube.
+"""Lo que está funcionando ahora: telenovelas cortas con buena retención en YouTube.
 
 Cada `cada_dias` días (antes de escribir una historia nueva):
   1. Busca en YouTube (yt-dlp, sin descargar videos) con las búsquedas del nicho.
@@ -156,15 +156,15 @@ def buscar(cfg: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------- análisis
-PIDE_RESUMEN = """Eres analista de videos virales de telenovelas cortas (a menudo con animales o personajes IA)
+PIDE_RESUMEN = """Eres analista de videos virales de telenovelas cortas (microdramas, a menudo hechos con IA)
 y de microdramas en español. Para cada video (título, vistas y lo que se dice) resume en JSON:
 {"videos": [{"url": "...", "premisa": "una frase", "gancho": "cómo engancha en los primeros 3 s",
              "giros": ["giro 1", "giro 2"], "final": "cómo termina (cliffhanger, karma, etc.)",
              "por_que_retiene": "una frase"}]}
 Si un video no es una historia (o no hay texto), ponlo igual con premisa "no es historia"."""
 
-PIDE_SINTESIS = """Eres el jefe de guionistas de una cuenta de telenovelas verticales de animales (gatos y
-perros adultos que viven dramas de telenovela con amor, celos y traiciones). Te paso los videos que mejor están funcionando AHORA en el género, con sus vistas
+PIDE_SINTESIS = """Eres el jefe de guionistas de una cuenta de telenovelas verticales con actores adultos
+(dramas de telenovela con amor, celos y traiciones). Te paso los videos que mejor están funcionando AHORA en el género, con sus vistas
 (y cuántas veces superan lo normal de su canal: es la mejor señal de retención) y el resumen de cada
 historia. Saca SOLO lo que se REPITE en varios videos (no un solo éxito) y adáptalo a nuestro elenco:
 {elenco}.

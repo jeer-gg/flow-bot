@@ -48,49 +48,54 @@ guion:
   # Para jerga dominicana cambia esta línea.
   idioma_dialogos: "español mexicano norteño, con jerga natural"
   # Temporada: al cambiarla, la próxima corrida empieza una historia nueva con el elenco de abajo.
-  temporada: "animales-1"
+  temporada: "personas-1"
   estilo_visual: >-
-    Clean, sharp, modern high-definition vertical 9:16 live-action video shot on a high-end phone camera.
-    Bright, soft, even lighting; natural true-to-life colors with neutral white balance; crisp detail and
-    clear faces in focus. Every character is a photorealistic ADULT animal (cats and dogs) with realistic fur,
-    standing upright on two legs like a person, wearing clothes, with expressive human-like facial
-    acting, performing a serious Latin American telenovela in real human settings. No humans anywhere:
-    no people, hands or bodies in frame. No kittens or puppies. No watermarks, no logos, no app icons,
-    no brand names, no text or captions. No film grain, no vintage or sepia look, no blur.
+    Clean, sharp, modern high-definition vertical 9:16 live-action video shot on a high-end phone camera,
+    like a premium Latin American telenovela. Bright, soft, flattering lighting; natural true-to-life colors;
+    crisp detail and clear faces in focus. Every character is a fictional, very attractive ADULT actor
+    (25 to 45 years old), well groomed, with expressive dramatic telenovela acting; they do not resemble any
+    real celebrity. No children or teenagers in frame. No watermarks, no logos, no app icons, no brand names,
+    no text or captions. No film grain, no vintage or sepia look, no blur.
   # Ropa fija = "uniforme". Se repite completa en cada prompt: es lo que mantiene a los personajes iguales.
   personajes:
     Rodrigo: >-
-      an adult orange tabby cat with bright green eyes, a white cotton shirt with rolled-up sleeves,
-      a brown leather vest, dark jeans and a thin silver chain
+      a handsome Latino man about 30 years old, tan skin, short dark wavy hair, light stubble, green eyes,
+      a white cotton shirt with rolled-up sleeves, a brown leather vest, dark jeans and a thin silver chain
     Valeria: >-
-      an adult fluffy white Angora cat with blue eyes, a red satin dress, a pearl necklace and a small
-      red flower behind one ear
+      a beautiful Latina woman about 27 years old, long glossy dark-brown hair with soft waves, brown eyes,
+      a red satin midi dress, a pearl necklace and small gold earrings
     Leonardo: >-
-      an adult sleek black cat with golden eyes, a black tailored suit with a burgundy tie, a gold watch
-      and a gold ring
+      a handsome, elegant man about 35 years old, fair skin, slicked-back black hair, a trimmed beard,
+      a black tailored suit with a burgundy tie, a gold watch and a gold ring
     Fernanda: >-
-      an adult Siamese cat with blue eyes, a tight purple sequin dress, long gold hoop earrings and
-      cat-eye sunglasses pushed up on her head
+      a gorgeous woman about 30 years old, olive skin, long straight blonde hair, bold red lipstick,
+      a purple sequin dress, long gold hoop earrings and sunglasses pushed up on her head
     Don Aurelio: >-
-      an old adult English bulldog, a grey three-piece suit, a white cowboy hat, a gold pocket watch chain
-      and a wooden cane
+      a distinguished man about 62 years old, grey hair and grey mustache, a grey three-piece suit,
+      a white cowboy hat, a gold pocket watch chain and a wooden cane
     Toño: >-
-      an adult tan chihuahua, an oversized yellow hoodie, a backwards red cap, usually holding a taco
+      a friendly chubby man about 29 years old, brown skin, curly black hair, a backwards red cap,
+      an oversized yellow hoodie, usually holding a taco
     Doña Remedios: >-
-      an elderly grey Persian cat, a floral house dress, a beige cardigan, small reading glasses on a chain
+      an elegant grandmother about 70 years old, silver hair in a bun, a floral dress, a beige cardigan
+      and reading glasses on a chain
     Paloma: >-
-      an adult calico cat, a pink blouse, big hoop earrings and a phone in a glittery case
+      a pretty woman about 28 years old, curly auburn hair, a pink blouse, big hoop earrings and a phone
+      in a glittery case
     Bruno: >-
-      an adult German Shepherd, a black leather jacket, a white t-shirt, a gold chain and an acoustic
-      guitar on his back
+      a rugged handsome man about 33 years old, dark short hair, a black leather jacket over a white t-shirt,
+      a gold chain and an acoustic guitar on his back
     Dr. Ramírez: >-
-      an adult dachshund in a white doctor coat with a stethoscope and small round glasses
+      a serious doctor about 50 years old, short salt-and-pepper hair, small round glasses, a white coat
+      and a stethoscope
     Chuy: >-
-      an adult raccoon in a white apron and a paper cap, holding a little order notepad
+      a cheerful waiter about 26 years old, a white apron, a paper cap and a little order notepad
     Don Chema: >-
-      an adult basset hound, a plaid shirt, suspenders, a straw hat and a small black debt notebook
+      a grumpy moneylender about 58 years old, bald with a thick mustache, a plaid shirt, suspenders,
+      a straw hat and a small black debt notebook
     Luna: >-
-      an adult hairless Sphynx cat, a pastel pink tracksuit, heart-shaped sunglasses, filming with her phone
+      a glamorous influencer about 25 years old, platinum hair in high pigtails, a pastel pink tracksuit,
+      heart-shaped sunglasses, filming with her phone
   # Voz fija de cada personaje (Veo genera la voz; se repite igual en cada escena).
   voces:
     Rodrigo: "warm, slightly husky young man's voice, sincere and passionate"
@@ -180,17 +185,17 @@ claude:
   guion_respaldo: true
 
 # ---------- Tendencias: lo que está funcionando en el género ----------
-# Cada `cada_dias` días, antes de una historia nueva, busca en YouTube las novelas de animales y
+# Cada `cada_dias` días, antes de una historia nueva, busca en YouTube las telenovelas cortas y
 # microdramas con mejor retención (videos con muchas más vistas que lo normal de su canal),
 # lee lo que dicen, Gemini resume cada historia y Claude saca las tramas y ganchos que se repiten.
 tendencias:
   activo: true
   cada_dias: 3
   busquedas:
-    - "telenovela de gatos"
-    - "novela de animales IA"
-    - "gatos novela drama"
-    - "telenovela de perros"
+    - "telenovela corta"
+    - "novela IA drama"
+    - "drama corto en español"
+    - "minidrama telenovela"
     - "microdrama telenovela corta"
     - "telenovela corta capítulo 1"
   por_busqueda: 30

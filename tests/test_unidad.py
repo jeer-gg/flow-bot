@@ -210,8 +210,9 @@ def test_temporada_nueva_empieza_historia_nueva(cfg):
     assert guion.siguiente_parte(cfg, sigue)["parte"] == 2
 
 
-def test_prompt_de_animales(cfg):
+def test_prompt_con_actores_adultos(cfg):
     e = {"personajes": ["Rodrigo", "Valeria"], "habla": "Valeria", "dialogo": "No me hagas esto", "accion": "x"}
     p = guion.prompt_veo(e, cfg)
-    assert "orange tabby cat" in p and "Angora" in p and "no humans" in p.lower()
+    assert "handsome Latino man about 30" in p and "beautiful Latina woman about 27" in p
+    assert "ADULT actor" in p and "no children" in p.lower()
     assert "toddler" not in p.lower() and "baby" not in p.lower()

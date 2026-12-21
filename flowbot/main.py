@@ -483,7 +483,7 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
     try:
         if caja:
             caja.click()
-            flow.page.keyboard.insert_text("Una gata dramática en una cocina, estilo telenovela")
+            flow.page.keyboard.insert_text("Una mujer dramática en una cocina, estilo telenovela")
             time.sleep(3)
             foto("proyecto_escrito", "proyecto con idea escrita (NO se envió)")
     except Exception as e:  # noqa: BLE001
@@ -601,7 +601,7 @@ def explorar(cfg: dict) -> int:
 
 
 def principal(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="flowbot", description="Telenovelas de animales con créditos gratis de Flow")
+    ap = argparse.ArgumentParser(prog="flowbot", description="Telenovelas cortas con créditos gratis de Flow")
     ap.add_argument("comando", choices=["correr", "probar", "sesion", "explorar"])
     ap.add_argument("--config")
     ap.add_argument("--env")

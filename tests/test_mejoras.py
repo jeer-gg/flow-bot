@@ -471,7 +471,7 @@ def test_escenarios_fijos_y_continuidad(cfg):
     assert all("pale gray walls, white crib" in p for p in prompts[:4]) and "red plastic slide" in prompts[4]
     assert "Continuity" not in prompts[0] and "Continuity" in prompts[1] and "Continuity" not in prompts[4]
     for p in prompts:
-        assert "TikTok" not in p and "no humans" in p.lower() and "no logos" in p.lower()
+        assert "TikTok" not in p and "no children" in p.lower() and "no logos" in p.lower()
 
 
 def test_escena_bloqueada_por_google_se_reintenta_suave_al_momento(cfg, sim, tmp_path):

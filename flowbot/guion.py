@@ -110,14 +110,13 @@ ACTOS = {
 }
 
 REGLAS_MAESTRO = """TONO Y LENGUAJE
-- Drama de telenovela SERIO y apasionado (amor, celos, engaños, traiciones, secretos) vivido por gatos y
-  perros adultos: el humor nace del contraste, pero ellos lo actúan totalmente en serio.
+- Drama de telenovela SERIO y apasionado (amor, celos, engaños, traiciones, secretos), actuado a lo grande,
+  con miradas intensas, pausas dramáticas y frases que se vuelven meme.
 - Cada línea de diálogo tiene 2 a 7 palabras, nunca más de 8. Suena natural, con jerga.
 - Se llaman por nombre o apodo ("Vale", "Rodri"), "compa", "mi amor", "mi reina", "cariño".
 - Sin groserías fuertes (Veo rechaza las escenas groseras).
-- Cada parte necesita al menos 1 "detalle animal" NUEVO que rompa el drama, del tipo:
-  "Te di las mejores croquetas de mi vida." / una confrontación que se detiene porque alguien se distrae
-  con un láser rojo / "Mi abogado es el perro del vecino." (no repitas estos tal cual, inventa).
+- Cada parte necesita al menos 1 momento NUEVO de humor o exageración de telenovela que rompa la tensión
+  (el mesero que interrumpe, una frase absurda dicha con total seriedad, una reacción exagerada).
 
 REGLA DE ORIGINALIDAD
 - Todo debe ser ORIGINAL. Nunca uses personajes, nombres, frases, títulos ni tramas de otras cuentas del
@@ -184,9 +183,9 @@ def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
                     "y enseguida abre una incógnita nueva y más grande.")
         if plan["final"]:
             contexto += "\nEs la ÚLTIMA parte: la gran incógnita se resuelve en la última escena."
-    return f"""Eres guionista y director de una telenovela vertical de ANIMALES: gatos y perros adultos,
-fotorrealistas, que caminan en dos patas, visten ropa y viven dramas de telenovela latina (amor, celos,
-infidelidades, exes, bodas, traiciones, herencias, secretos, dinero).
+    return f"""Eres guionista y director de una telenovela vertical latina con actores ADULTOS guapos y
+fotorrealistas, que viven dramas de telenovela (amor, celos, infidelidades, exes, bodas, traiciones,
+herencias, secretos, dinero).
 
 {contexto}
 
@@ -212,7 +211,7 @@ COHERENCIA (cada escena se genera por separado, así que todo lo que debe verse 
   la escena siguiente empieza justo donde terminó la anterior (mismo lugar, mismas posiciones, mismo
   momento), solo cambia el ángulo de cámara. Cambia de escenario solo si la historia lo pide.
 - Cada plano dice quién está en cuadro, dónde está parado, qué hace y su expresión, en una frase visual.
-- Solo actúan animales del ELENCO, todos adultos: nunca humanos, ni crías (gatitos o cachorros).
+- Solo actúan los adultos del ELENCO: nunca niños, adolescentes ni gente extra.
 - El romance va en palabras, miradas, abrazos, tomarse de las patas y como mucho un beso corto. Nada
   sexual ni ropa reveladora. El drama va en lo que DICEN y en sus caras: nada de golpes, peleas, armas,
   sangre ni peligro (Veo rechaza esas escenas). Una cachetada de telenovela se cuenta con la reacción.
@@ -227,7 +226,7 @@ Responde SOLO con JSON con esta forma:
   "titulo": "formato del canal: [Personaje] [hace algo] pero [giro]",
   "gancho_pantalla": "3 a 6 palabras en MAYÚSCULAS que plantean la incógnita sin resolverla",
   "pregunta_comentarios": "pregunta para que la gente comente su teoría",
-  "descripcion": "texto corto para publicar + #telenovela #gatos #novela y 2 hashtags del tema",
+  "descripcion": "texto corto para publicar + #telenovela #novela #drama y 2 hashtags del tema",
   "resumen": "2 frases de lo que pasó en esta parte",
   "cliffhanger": "qué quedó sin resolver al final",
   "escenarios": {{
@@ -435,7 +434,7 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
         partes.append("Sound effects: " + ", ".join(escena["efectos"]) + ".")
     if suave:
         partes.append("Wholesome, playful, family-friendly comedy tone; everyone fully dressed, no physical contact beyond a hug.")
-    partes.append("Only the animal characters, no humans in frame. No music. No subtitles, no text, no logos, no watermarks on screen.")
+    partes.append("Only the adult cast in frame, no children. No music. No subtitles, no text, no logos, no watermarks on screen.")
     return " ".join(partes)
 
 
