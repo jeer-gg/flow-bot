@@ -331,7 +331,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                       "en la próxima corrida termino las que faltan y te lo mando completo.")
         return SALIDA_OK
 
-    final = str(carpeta / f"{dia}_babynovela.mp4")
+    final = str(carpeta / f"{dia}_novela.mp4")
     if ep.get("total", 1) > 1 and not ep.get("final"):
         cierre = f"CONTINUARÁ... PARTE {ep.get('parte', 1) + 1}"
     else:
@@ -366,7 +366,8 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     estado["enviado"] = True
     estado["video_final"] = Path(final).name
     _guardar(ruta_estado, estado)
-    entrada = {k: ep.get(k) for k in ("historia", "parte", "total", "titulo", "tropo", "resumen", "cliffhanger")}
+    entrada = {k: ep.get(k) for k in ("historia", "parte", "total", "titulo", "tropo", "resumen", "cliffhanger",
+                                      "temporada")}
     if str(len(ep["escenas"]) - 1) not in hechos and not ep.get("final"):
         # el cliffhanger planeado no salió en video: la próxima parte retoma lo último que sí se vio
         entrada["cliffhanger"] = clips[-1][1] or entrada["cliffhanger"]
@@ -482,7 +483,7 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
     try:
         if caja:
             caja.click()
-            flow.page.keyboard.insert_text("Un bebé llorando en una cocina, estilo telenovela")
+            flow.page.keyboard.insert_text("Una gata dramática en una cocina, estilo telenovela")
             time.sleep(3)
             foto("proyecto_escrito", "proyecto con idea escrita (NO se envió)")
     except Exception as e:  # noqa: BLE001
@@ -600,7 +601,7 @@ def explorar(cfg: dict) -> int:
 
 
 def principal(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="flowbot", description="Babynovelas con créditos gratis de Flow")
+    ap = argparse.ArgumentParser(prog="flowbot", description="Telenovelas de animales con créditos gratis de Flow")
     ap.add_argument("comando", choices=["correr", "probar", "sesion", "explorar"])
     ap.add_argument("--config")
     ap.add_argument("--env")

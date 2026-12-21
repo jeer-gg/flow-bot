@@ -56,24 +56,24 @@ def test_lee_env(tmp_path, monkeypatch):
 # ---------- guion ----------
 def test_validar_episodio_limpia(cfg):
     ep = {"titulo": "T", "escenas": [
-        {"personajes": ["Yefer", "Inventado"], "habla": "Yuli",
+        {"personajes": ["Rodrigo", "Inventado"], "habla": "Valeria",
          "dialogo": 'uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince "dieciseis"',
          "accion": "cries"},
-        {"personajes": ["Maikol"], "dialogo": "", "accion": "laughs"},
+        {"personajes": ["Leonardo"], "dialogo": "", "accion": "laughs"},
     ]}
     out = guion.validar_episodio(ep, cfg, 2)
     e1 = out["escenas"][0]
-    assert e1["personajes"] == ["Yefer", "Yuli"]        # quita el inventado, agrega a quien habla
+    assert e1["personajes"] == ["Rodrigo", "Valeria"]        # quita el inventado, agrega a quien habla
     assert len(e1["dialogo"].split()) == 8 and not e1["dialogo"].endswith("...")   # 8 palabras por línea
     assert '"' not in e1["dialogo"]
-    assert out["escenas"][1]["habla"] == "Maikol"
+    assert out["escenas"][1]["habla"] == "Leonardo"
 
 
 @pytest.mark.parametrize("ep", [
     {"escenas": []},
     {"titulo": "T", "escenas": [{"personajes": ["Nadie"], "accion": "x"}]},
-    {"titulo": "T", "escenas": [{"personajes": ["Yefer"], "accion": ""}]},
-    {"titulo": "T", "escenas": [{"personajes": ["Yefer"], "accion": "x"}]},  # pide 2, da 1
+    {"titulo": "T", "escenas": [{"personajes": ["Rodrigo"], "accion": ""}]},
+    {"titulo": "T", "escenas": [{"personajes": ["Rodrigo"], "accion": "x"}]},  # pide 2, da 1
 ])
 def test_validar_episodio_rechaza(cfg, ep):
     with pytest.raises(guion.ErrorGuion):
@@ -81,10 +81,10 @@ def test_validar_episodio_rechaza(cfg, ep):
 
 
 def test_prompt_veo_usa_fichas_fijas(cfg):
-    e = {"personajes": ["Yefer", "Yuli"], "habla": "Yuli", "dialogo": "¡Ese biberón es mío!", "accion": "fight"}
+    e = {"personajes": ["Rodrigo", "Valeria"], "habla": "Valeria", "dialogo": "¡Ese biberón es mío!", "accion": "fight"}
     p = guion.prompt_veo(e, cfg)
-    assert cfg["guion"]["personajes"]["Yefer"].strip() in p
-    assert cfg["guion"]["personajes"]["Yuli"].strip() in p
+    assert cfg["guion"]["personajes"]["Rodrigo"].strip() in p
+    assert cfg["guion"]["personajes"]["Valeria"].strip() in p
     assert '"¡Ese biberón es mío!"' in p and "No subtitles" in p
 
 
@@ -158,31 +158,31 @@ def test_telegram_token_malo(sim):
 
 def test_formato_maestro_planos_voces_tonos(cfg):
     """Prompt maestro: multi-shot, 1-2 líneas con tono, voz fija del personaje y efectos."""
-    ep = {"titulo": "El Yefer pone una taquería pero llega la Yese", "escenas": [{
-        "personajes": ["Yefer", "Yese", "Inventada"], "lugar": "taco stand at night",
-        "planos": [{"tipo": "close-up", "segundos": 2, "accion": "Yefer flips a tortilla"},
-                   {"tipo": "medium shot", "segundos": "9", "accion": "Yese slams the counter"},
+    ep = {"titulo": "El Rodrigo pone una taquería pero llega la Fernanda", "escenas": [{
+        "personajes": ["Rodrigo", "Fernanda", "Inventada"], "lugar": "taco stand at night",
+        "planos": [{"tipo": "close-up", "segundos": 2, "accion": "Rodrigo flips a tortilla"},
+                   {"tipo": "medium shot", "segundos": "9", "accion": "Fernanda slams the counter"},
                    {"tipo": "x", "accion": ""}, "basura"],
-        "dialogos": [{"habla": "Yese", "linea": "¿Y esta quién es, Yeferson?", "tono": "furious, jealous"},
-                     {"habla": "Yefer", "linea": "Es la del gas, mi reina", "tono": "nervous"},
-                     {"habla": "Yuli", "linea": "tercera línea sobra"}],
+        "dialogos": [{"habla": "Fernanda", "linea": "¿Y esta quién es, Rodrigo?", "tono": "furious, jealous"},
+                     {"habla": "Rodrigo", "linea": "Es la del gas, mi reina", "tono": "nervous"},
+                     {"habla": "Valeria", "linea": "tercera línea sobra"}],
         "efectos": ["sizzling grill"]}]}
     e = guion.validar_episodio(ep, cfg, 1)["escenas"][0]
-    assert e["personajes"] == ["Yefer", "Yese"]
+    assert e["personajes"] == ["Rodrigo", "Fernanda"]
     assert [p["segundos"] for p in e["planos"]] == [2, 4]          # 2 planos válidos, segundos acotados
-    assert [l["habla"] for l in e["dialogos"]] == ["Yese", "Yefer"]  # máximo 2 líneas
+    assert [l["habla"] for l in e["dialogos"]] == ["Fernanda", "Rodrigo"]  # máximo 2 líneas
     assert e["accion"]                                              # se arma con los planos
     p = guion.prompt_veo(e, cfg)
-    assert cfg["guion"]["voces"]["Yese"] in p and cfg["guion"]["voces"]["Yefer"] in p
+    assert cfg["guion"]["voces"]["Fernanda"] in p and cfg["guion"]["voces"]["Rodrigo"] in p
     assert "furious, jealous" in p and "Shot 2 (medium shot, 4s)" in p and "sizzling grill" in p
-    assert cfg["guion"]["personajes"]["Yese"].strip() in p
+    assert cfg["guion"]["personajes"]["Fernanda"].strip() in p
     assert "No music" in p
 
 
 def test_instrucciones_usan_el_maestro(cfg):
     plan = guion.siguiente_parte(cfg, [])
     t = guion._instrucciones(cfg, 5, [], plan)
-    for clave in ("REGLA DE ORIGINALIDAD", "ACTO 1", "Brayitan", "Confía en mí, primo", "dialogos", "planos"):
+    for clave in ("REGLA DE ORIGINALIDAD", "ACTO 1", "Leonardo", "Todo tiene un precio, cariño", "dialogos", "planos"):
         assert clave in t
     plan3 = {**plan, "parte": 3, "final": True, "nueva": False, "historia": "X"}
     assert "ACTO 4" in guion._instrucciones(cfg, 5, [], plan3)
@@ -199,3 +199,19 @@ def test_estado_guarda_los_perfiles_de_todas_las_cuentas(tmp_path):
         (tmp_path / nombre / "Default" / "Cache" / "basura").write_text("y")
     archivos = {str(p.relative_to(tmp_path)) for p in estado._perfil(tmp_path)}
     assert archivos == {"perfil-chromium/Default/Cookies", "perfil-chromium-2/Default/Cookies"}
+
+
+def test_temporada_nueva_empieza_historia_nueva(cfg):
+    """La historia de bebés quedó a medias (parte 2 de 3): con la temporada nueva no se continúa."""
+    vieja = [{"historia": "El Impostor de la Guardería", "parte": 2, "tropo": "gemelo"}]
+    plan = guion.siguiente_parte(cfg, vieja)
+    assert plan["nueva"] and plan["parte"] == 1
+    sigue = [{"historia": "Amor en el taller", "parte": 1, "tropo": "x", "temporada": cfg["guion"]["temporada"]}]
+    assert guion.siguiente_parte(cfg, sigue)["parte"] == 2
+
+
+def test_prompt_de_animales(cfg):
+    e = {"personajes": ["Rodrigo", "Valeria"], "habla": "Valeria", "dialogo": "No me hagas esto", "accion": "x"}
+    p = guion.prompt_veo(e, cfg)
+    assert "orange tabby cat" in p and "Angora" in p and "no humans" in p.lower()
+    assert "toddler" not in p.lower() and "baby" not in p.lower()

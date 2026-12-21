@@ -184,7 +184,7 @@ def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
 
 
 # =====================================================================
-# Estilo VIRAL (como las babynovelas de referencia: un corte o zoom cada ~1.5 s,
+# Estilo VIRAL (como las novelas virales de referencia: un corte o zoom cada ~1.5 s,
 # subtítulos de 1-3 palabras que cambian cada medio segundo, silencios recortados,
 # golpes de sonido en los giros y final congelado con zoom + "CONTINUARÁ")
 # =====================================================================

@@ -1,4 +1,4 @@
-"""Lo que está funcionando ahora: babynovelas y telenovelas cortas con buena retención en YouTube.
+"""Lo que está funcionando ahora: novelas de animales y telenovelas cortas con buena retención en YouTube.
 
 Cada `cada_dias` días (antes de escribir una historia nueva):
   1. Busca en YouTube (yt-dlp, sin descargar videos) con las búsquedas del nicho.
@@ -156,15 +156,15 @@ def buscar(cfg: dict) -> list[dict]:
 
 
 # ---------------------------------------------------------------- análisis
-PIDE_RESUMEN = """Eres analista de videos virales de "babynovelas" (telenovelas cortas, a menudo con bebés)
+PIDE_RESUMEN = """Eres analista de videos virales de telenovelas cortas (a menudo con animales o personajes IA)
 y de microdramas en español. Para cada video (título, vistas y lo que se dice) resume en JSON:
 {"videos": [{"url": "...", "premisa": "una frase", "gancho": "cómo engancha en los primeros 3 s",
              "giros": ["giro 1", "giro 2"], "final": "cómo termina (cliffhanger, karma, etc.)",
              "por_que_retiene": "una frase"}]}
 Si un video no es una historia (o no hay texto), ponlo igual con premisa "no es historia"."""
 
-PIDE_SINTESIS = """Eres el jefe de guionistas de una cuenta de babynovelas (telenovelas verticales de bebés con
-dramas de adultos). Te paso los videos que mejor están funcionando AHORA en el género, con sus vistas
+PIDE_SINTESIS = """Eres el jefe de guionistas de una cuenta de telenovelas verticales de animales (gatos y
+perros adultos que viven dramas de telenovela con amor, celos y traiciones). Te paso los videos que mejor están funcionando AHORA en el género, con sus vistas
 (y cuántas veces superan lo normal de su canal: es la mejor señal de retención) y el resumen de cada
 historia. Saca SOLO lo que se REPITE en varios videos (no un solo éxito) y adáptalo a nuestro elenco:
 {elenco}.
@@ -210,11 +210,6 @@ def _sintesis(cfg: dict, videos: list[dict], resumenes: list[dict], api_base: st
     return datos, modelo
 
 
-ROMANCE = re.compile(r"(?i)\b(novi[oa]s?|parejas?|ex(novi[oa])?|boda|casa(rse|miento)|cas[eéó]|casad[oa]s?|matrimonio|pedida|"
-                     r"enamora\w*|amor(es|oso)?|romance|romántic\w*|bes[oa]s?|bes(ar|ó)|coquet\w*|cel(os|osa|oso)|"
-                     r"infiel\w*|cuernos|amante)\b")
-
-
 def _limpiar(s: dict) -> dict:
     def lista(k, n):
         return [str(x).strip()[:300] for x in (s.get(k) or []) if str(x).strip()][:n]
@@ -224,10 +219,7 @@ def _limpiar(s: dict) -> dict:
             tramas.append({"trama": str(t["trama"]).strip()[:300], "por_que": str(t.get("por_que", ""))[:300],
                            "evidencia": int(t.get("evidencia") or 1) if str(t.get("evidencia", "1")).isdigit() else 1})
     tramas = [t for t in tramas if t["evidencia"] >= 2] or tramas   # solo lo repetido, si hay
-    # los personajes son bebés: ninguna trama de romance, aunque esté de moda
-    tramas = [t for t in tramas if not ROMANCE.search(t["trama"] + " " + t["por_que"])]
-    return {"tramas": tramas[:10], "ganchos": [g for g in lista("ganchos", 6) if not ROMANCE.search(g)],
-            "funciona": lista("funciona", 6),
+    return {"tramas": tramas[:10], "ganchos": lista("ganchos", 6), "funciona": lista("funciona", 6),
             "evitar": lista("evitar", 4)}
 
 

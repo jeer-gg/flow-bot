@@ -221,7 +221,7 @@ class Estado:
 
 def _respuesta_gemini(n: int, parte: int = 1) -> dict:
     escenas = []
-    nombres = ["Yefer", "Yuli", "Maikol"]
+    nombres = ["Rodrigo", "Valeria", "Leonardo"]
     for i in range(n):
         habla = nombres[i % 3]
         escenas.append({

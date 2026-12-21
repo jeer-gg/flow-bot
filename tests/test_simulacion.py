@@ -107,8 +107,8 @@ def test_dia_completo(cfg, sim):
     assert "Faltaron" not in datos["caption"]
     assert archivos["video"][4:8] == b"ftyp"
     # cada prompt lleva la ficha fija del personaje
-    assert all(cfg["guion"]["personajes"]["Yefer"].strip()[:40] in g["prompt"] or
-               cfg["guion"]["personajes"]["Maikol"].strip()[:40] in g["prompt"] for g in sim.generaciones)
+    assert all(cfg["guion"]["personajes"]["Rodrigo"].strip()[:40] in g["prompt"] or
+               cfg["guion"]["personajes"]["Leonardo"].strip()[:40] in g["prompt"] for g in sim.generaciones)
     est = _estado(cfg, "2026-12-20")
     assert est["enviado"] and len(est["clips"]) == 5
     hist = json.loads((Path(cfg["carpetas"]["salida"]) / "historial.json").read_text())

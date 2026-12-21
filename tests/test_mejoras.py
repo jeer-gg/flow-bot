@@ -54,11 +54,11 @@ def test_reintento_con_prompt_suave(cfg, sim):
     iniciar_sesion(cfg)
     from tests.simulador import _respuesta_gemini
     r = _respuesta_gemini(5)
-    r["escenas"][2]["accion"] = "Yuli slaps Maikol angrily in the nursery"
+    r["escenas"][2]["accion"] = "Valeria slaps Leonardo angrily in the nursery"
     sim.gemini["respuesta"] = r
     sim.rechazar_si_contiene = r"\bslaps\b"
     assert main.correr(cfg, "2027-03-03") == main.SALIDA_OK
-    escena3 = [g["prompt"] for g in sim.generaciones if "nursery" in g["prompt"] and "Yuli" in g["prompt"]
+    escena3 = [g["prompt"] for g in sim.generaciones if "nursery" in g["prompt"] and "Valeria" in g["prompt"]
                and ("slaps" in g["prompt"] or "confronts" in g["prompt"])]
     assert len(escena3) == 2 and "slaps" in escena3[0]
     assert "confronts" in escena3[1] and "Wholesome" in escena3[1]
@@ -471,7 +471,7 @@ def test_escenarios_fijos_y_continuidad(cfg):
     assert all("pale gray walls, white crib" in p for p in prompts[:4]) and "red plastic slide" in prompts[4]
     assert "Continuity" not in prompts[0] and "Continuity" in prompts[1] and "Continuity" not in prompts[4]
     for p in prompts:
-        assert "TikTok" not in p and "no adults" in p.lower() and "no logos" in p.lower()
+        assert "TikTok" not in p and "no humans" in p.lower() and "no logos" in p.lower()
 
 
 def test_escena_bloqueada_por_google_se_reintenta_suave_al_momento(cfg, sim, tmp_path):
@@ -485,9 +485,9 @@ def test_escena_bloqueada_por_google_se_reintenta_suave_al_momento(cfg, sim, tmp
         f.ajustar()
         t0 = time.time()
         with pytest.raises(FalloGeneracion, match="bloqueó"):
-            f.generar("Yuli slaps the table", str(tmp_path / "a.mp4"))
+            f.generar("Valeria slaps the table", str(tmp_path / "a.mp4"))
         assert time.time() - t0 < 30
-        assert f.generar("Yuli confronts him", str(tmp_path / "b.mp4"))   # el suave sí sale
+        assert f.generar("Valeria confronts him", str(tmp_path / "b.mp4"))   # el suave sí sale
 
 
 def test_con_dos_cuentas_el_episodio_dura_mas_de_un_minuto(cfg, tmp_path):

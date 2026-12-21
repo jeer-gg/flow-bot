@@ -45,127 +45,104 @@ guion:
   escritor: "claude"
   pausa_saturado: 20   # segundos a esperar si Google está saturado (503) antes de reintentar
   modelos: ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
-  # Sale del prompt maestro (análisis de 10 babynovelas virales). Para jerga dominicana cambia esta línea.
+  # Para jerga dominicana cambia esta línea.
   idioma_dialogos: "español mexicano norteño, con jerga natural"
+  # Temporada: al cambiarla, la próxima corrida empieza una historia nueva con el elenco de abajo.
+  temporada: "animales-1"
   estilo_visual: >-
     Clean, sharp, modern high-definition vertical 9:16 live-action video shot on a high-end phone camera.
     Bright, soft, even lighting; natural true-to-life colors with neutral white balance; crisp detail and
-    clear faces in focus. Every character on screen is a real-looking toddler aged 1 to 3 acting out a
-    serious adult Latin American telenovela drama. No adults anywhere: no adult people, hands, arms or
-    bodies in frame. No watermarks, no logos, no app icons, no brand names, no text or captions.
-    No film grain, no vintage or sepia look, no orange or yellow color cast, no blur.
+    clear faces in focus. Every character is a photorealistic ADULT animal (cats and dogs) with realistic fur,
+    standing upright on two legs like a person, wearing clothes, with expressive human-like facial
+    acting, performing a serious Latin American telenovela in real human settings. No humans anywhere:
+    no people, hands or bodies in frame. No kittens or puppies. No watermarks, no logos, no app icons,
+    no brand names, no text or captions. No film grain, no vintage or sepia look, no blur.
   # Ropa fija = "uniforme". Se repite completa en cada prompt: es lo que mantiene a los personajes iguales.
   personajes:
-    Yefer: >-
-      a chubby toddler boy about 2 years old, light brown skin, short black hair, a trucker cap worn
-      backwards, a green-and-cream varsity jacket, a thin gold chain with a small dice pendant,
-      baggy jeans and retro high-top sneakers
-    Yuli: >-
-      a toddler girl about 2 years old, tan skin, long brown hair in a high ponytail with a big pink satin
-      bow, a pastel pink knit two-piece outfit and white platform sneakers
-    Maikol: >-
-      a toddler boy about 2 years old, fair skin, slicked-back blond hair, dark sunglasses, a cream knit
-      polo shirt, tailored trousers, suede loafers and a huge shiny watch
-    Brayitan: >-
-      a toddler boy about 2 years old, olive skin, buzz-cut hair, a tracksuit with side stripes,
-      a thick gold Cuban chain, slides with white socks
-    Don Cuco: >-
-      a toddler boy about 3 years old with a small fake black mustache, a white cowboy hat, an embroidered
-      western shirt, a brown leather vest and a big silver belt buckle
-    Jhonny: >-
-      a chubby toddler boy about 2 years old, messy brown hair, an oversized orange hoodie, cargo shorts,
-      skate sneakers, always holding a snack
-    Doña Cuca: >-
-      a toddler girl about 3 years old with grey hair in a bun, small reading glasses, a maroon velvet
-      tracksuit, holding a flip-flop sandal in her hand
-    Kimberlyn: >-
-      a toddler girl about 2 years old, long dark hair with colorful butterfly clips, a crop top,
-      flared jeans and a phone in her hand
-    Chepe: >-
-      a toddler boy about 3 years old in a white doctor coat with a stethoscope and tiny round glasses
-    Yahir: >-
-      a toddler boy about 2 years old, wavy dark hair, a black fedora hat, a black mariachi-style jacket
-      with silver details, holding a small guitar
-    Lupita: >-
-      a toddler girl about 3 years old with pink hair rollers and a floral house dress,
-      always peeking over a fence
-    Wilmer: >-
-      a toddler boy about 2 years old with a white apron, a paper cap and a little notepad
-    Dayana: >-
-      a toddler girl about 2 years old, sunglasses on her head, a white tennis outfit with a visor
-      and a tiny luxury-style handbag without logos
-    Don Pancho: >-
-      a toddler boy about 3 years old with a palm straw hat, a plaid shirt and a small debt notebook
-    Estiven: >-
-      a baby boy about 1 year old, diaper visible under his pants, a pacifier clipped to his shirt
-    Brithy: >-
-      a toddler girl about 2 years old, blonde high pigtails, heart-shaped sunglasses, a pastel pink set,
-      holding a phone on a mini ring light
-    Yese: >-
-      a toddler girl about 2 years old, dark curly hair with a red headband, giant hoop earrings,
-      a denim jacket and red sneakers
-  # Voz fija de cada personaje: va en cada prompt para que Veo le ponga siempre una voz parecida.
+    Rodrigo: >-
+      an adult orange tabby cat with bright green eyes, a white cotton shirt with rolled-up sleeves,
+      a brown leather vest, dark jeans and a thin silver chain
+    Valeria: >-
+      an adult fluffy white Angora cat with blue eyes, a red satin dress, a pearl necklace and a small
+      red flower behind one ear
+    Leonardo: >-
+      an adult sleek black cat with golden eyes, a black tailored suit with a burgundy tie, a gold watch
+      and a gold ring
+    Fernanda: >-
+      an adult Siamese cat with blue eyes, a tight purple sequin dress, long gold hoop earrings and
+      cat-eye sunglasses pushed up on her head
+    Don Aurelio: >-
+      an old adult English bulldog, a grey three-piece suit, a white cowboy hat, a gold pocket watch chain
+      and a wooden cane
+    Toño: >-
+      an adult tan chihuahua, an oversized yellow hoodie, a backwards red cap, usually holding a taco
+    Doña Remedios: >-
+      an elderly grey Persian cat, a floral house dress, a beige cardigan, small reading glasses on a chain
+    Paloma: >-
+      an adult calico cat, a pink blouse, big hoop earrings and a phone in a glittery case
+    Bruno: >-
+      an adult German Shepherd, a black leather jacket, a white t-shirt, a gold chain and an acoustic
+      guitar on his back
+    Dr. Ramírez: >-
+      an adult dachshund in a white doctor coat with a stethoscope and small round glasses
+    Chuy: >-
+      an adult raccoon in a white apron and a paper cap, holding a little order notepad
+    Don Chema: >-
+      an adult basset hound, a plaid shirt, suspenders, a straw hat and a small black debt notebook
+    Luna: >-
+      an adult hairless Sphynx cat, a pastel pink tracksuit, heart-shaped sunglasses, filming with her phone
+  # Voz fija de cada personaje (Veo genera la voz; se repite igual en cada escena).
   voces:
-    Yefer: "warm, slightly raspy toddler boy voice, talks fast, sweet but dramatic"
-    Yuli: "high-pitched sassy toddler girl voice, dramatic sighs"
-    Maikol: "slow, smug, deep-ish toddler boy voice, speaks with superiority"
-    Brayitan: "nasal, sly toddler boy voice, friendly tone that sounds fake"
-    Don Cuco: "low, gravelly, authoritative toddler voice, speaks slowly"
-    Jhonny: "goofy toddler boy voice, talks with his mouth full"
-    Doña Cuca: "strict, scolding toddler grandma voice"
-    Kimberlyn: "whispery gossip toddler girl voice"
-    Chepe: "calm, monotone toddler doctor voice"
-    Yahir: "romantic, soft singing toddler voice"
-    Lupita: "excited, nosy toddler girl voice, fast whispering"
-    Wilmer: "cheerful, clueless toddler boy voice"
-    Dayana: "snobby, stretched-out toddler girl voice"
-    Don Pancho: "grumpy toddler voice, impatient"
-    Estiven: "tiny babbling baby voice, says only a few words"
-    Brithy: "bubbly influencer toddler girl voice, talks to her phone"
-    Yese: "loud, angry, bossy toddler girl voice"
-  # Personalidad y frase típica (para Gemini; no se manda a Veo).
+    Rodrigo: "warm, slightly husky young man's voice, sincere and passionate"
+    Valeria: "soft, melodic young woman's voice that turns intensely dramatic"
+    Leonardo: "deep, smooth, arrogant man's voice, speaks slowly"
+    Fernanda: "sultry, sharp woman's voice, sarcastic and venomous"
+    Don Aurelio: "low, gravelly old man's voice, authoritative"
+    Toño: "fast, goofy young man's voice, talks with his mouth full"
+    Doña Remedios: "strict, scolding old woman's voice"
+    Paloma: "excited, whispery gossip woman's voice"
+    Bruno: "rough, romantic man's voice, a little sad"
+    Dr. Ramírez: "calm, monotone doctor's voice"
+    Chuy: "cheerful, clueless young man's voice"
+    Don Chema: "grumpy, impatient old man's voice"
+    Luna: "bubbly influencer woman's voice, talks to her phone"
+  # Personalidad y frase típica (para el guionista; no se manda a Veo).
   perfiles:
-    Yefer: "Yeferson 'el Yefer', protagonista humilde, trabajador, soñador e ingenuo. Pierde al principio y gana o aprende al final."
-    Yuli: "Yuliana 'la Yuli', la socia y mejor amiga dramática del Yefer; a veces interesada, cambia de bando rápido. Frase: 'Ay no, qué oso contigo.'"
-    Maikol: "El rival rico y presumido, con troca de lujo. Habla poco y con aire de superioridad."
-    Brayitan: "'El primo', parece leal y siempre traiciona. Frase: 'Confía en mí, primo.'"
-    Don Cuco: "El patrón; decide destinos. Frase: 'Ya está decidido, mijo.'"
-    Jhonny: "El mejor amigo fiel y chistoso, siempre comiendo algo. Frase: 'Te lo dije, wey.'"
-    Doña Cuca: "La mamá o abuela brava, con la chancla en la mano."
-    Kimberlyn: "La amiga intrigosa. Frase: 'Amiga, date cuenta.'"
-    Chepe: "El doctor que da malas noticias con cero tacto. Frase: 'Le tengo dos noticias, las dos malas.'"
-    Yahir: "El excompañero de negocio que vuelve rico a presumir."
-    Lupita: "La vecina chismosa, siempre asomada."
-    Wilmer: "El mesero o taquero que interrumpe las escenas dramáticas. Frase: '¿Ya están listos para ordenar?'"
-    Dayana: "La socia presumida de Maikol."
-    Don Pancho: "El prestamista o dueño de la casa; cobra en el peor momento."
-    Estiven: "El hermanito menor; revela secretos sin querer."
-    Brithy: "La influencer fresa; todo lo graba. Frase: 'Esperen, esto lo subo a mis historias.'"
-    Yese: "La rival brava del barrio; aparece de la nada a reclamar. Frase: '¿Y esto qué es, Yeferson?'"
-  principales: ["Yefer", "Yuli", "Maikol", "Brayitan", "Don Cuco", "Jhonny"]
+    Rodrigo: "El galán humilde y trabajador (taller mecánico). Enamorado de Valeria; ingenuo, pierde al principio y gana al final. Frase: 'Por ti lo dejo todo, Vale.'"
+    Valeria: "La protagonista, hija de Don Aurelio. Ama a Rodrigo pero duda; dramática y orgullosa. Frase: 'No me hagas esto, Rodrigo.'"
+    Leonardo: "El rico y presumido que quiere casarse con Valeria por la herencia. Frío, siempre con un plan. Frase: 'Todo tiene un precio, cariño.'"
+    Fernanda: "La villana: ex de Rodrigo, celosa e intrigante, aliada secreta de Leonardo. Frase: '¿Y esta quién es, Rodrigo?'"
+    Don Aurelio: "El patrón y papá de Valeria; prohíbe el amor con Rodrigo. Frase: 'Ya está decidido, mija.'"
+    Toño: "El mejor amigo fiel y chistoso de Rodrigo, siempre comiendo. Frase: 'Te lo dije, compa.'"
+    Doña Remedios: "La abuela brava de Valeria, sabe todos los secretos de la familia, con la chancla en la mano."
+    Paloma: "La amiga chismosa de Valeria. Frase: 'Amiga, date cuenta.'"
+    Bruno: "El ex de Valeria que vuelve con serenata y un secreto."
+    Dr. Ramírez: "El doctor que da malas noticias con cero tacto. Frase: 'Le tengo dos noticias, las dos malas.'"
+    Chuy: "El mesero de la taquería que interrumpe las escenas dramáticas. Frase: '¿Ya están listos para ordenar?'"
+    Don Chema: "El prestamista; cobra en el peor momento."
+    Luna: "La influencer; todo lo graba y lo sube. Frase: 'Esperen, esto va a mis historias.'"
+  principales: ["Rodrigo", "Valeria", "Leonardo", "Fernanda", "Don Aurelio", "Toño"]
   max_secundarios: 2          # secundarios por historia, como máximo
   max_palabras_linea: 8       # cada línea de diálogo: 2 a 7 palabras, nunca más de 8
   max_palabras_dialogo: 14    # total por escena de 8 s
   # Historias por partes: cada día sale la parte siguiente y termina en cliffhanger.
   serial: true
   partes_por_historia: 3     # 1: gancho + plan/promesa · 2: traición/revelación · 3: clímax + remate
-  # Tramas tipo telenovela (familia, amistad, dinero, traición, herencias, secretos). Sin romance:
-  # los personajes son bebés. Se rotan para no repetir.
+  # Tramas de telenovela (amor, celos, engaños, traición, herencias, secretos). Se rotan para no repetir.
   tropos:
-    - "el Yefer se va a trabajar lejos por su familia y alguien de confianza lo traiciona"
-    - "pone un negocio (taquería, paletería, carwash) y alguien llega a arruinar la inauguración"
-    - "un gemelo impostor se hace pasar por el Yefer"
-    - "le revisa el celular a su socio y encuentra algo impactante"
-    - "la lectura del testamento de Don Cuco: '¿alguien tiene algo que decir?'"
-    - "un concurso de talentos del barrio que destapa un secreto"
-    - "una fiesta sorpresa que sale al revés"
-    - "deudas con Don Pancho y un plan desesperado para juntar la feria"
-    - "el excompañero vuelve rico y quiere quedarse con el negocio"
-    - "el doctor da una mala noticia y todos tienen que juntar dinero"
-    - "Don Cuco decide mandar al Yefer a trabajar a otra ciudad"
-    - "la influencer graba un chisme y se hace viral en todo el barrio"
-    - "el primo se queda con la troca, el negocio y la herencia"
-
+    - "Valeria descubre en el celular de Rodrigo un mensaje de Fernanda"
+    - "boda interrumpida: '¿alguien se opone?'"
+    - "Don Aurelio obliga a Valeria a casarse con Leonardo por la herencia"
+    - "Bruno, el ex de Valeria, vuelve con serenata y un secreto"
+    - "una pedida de mano que sale terriblemente mal"
+    - "Rodrigo pierde la memoria y Fernanda le hace creer que es su novia"
+    - "Fernanda tiene una gemela que nadie conocía"
+    - "la lectura del testamento de Don Aurelio revela un hijo secreto"
+    - "Rodrigo se va a trabajar lejos por Valeria y alguien de confianza lo traiciona"
+    - "deudas con Don Chema y un plan desesperado para salvar el taller"
+    - "Luna graba un beso que no debía y se hace viral en todo el pueblo"
+    - "el doctor da una noticia que cambia todo justo antes de la boda"
+    - "Leonardo y Fernanda planean juntos separar a Rodrigo y Valeria"
 # ---------- Montaje ----------
 montaje:
   ancho: 720
@@ -176,7 +153,7 @@ montaje:
   musica: ""            # ruta a un .mp3 opcional para poner de fondo
   volumen_musica: 0.12
   preset: "ultrafast"   # para el estilo simple
-  # "viral" = como las babynovelas de referencia: corte/zoom cada ~1.5 s, subtítulos de 1-3 palabras,
+  # "viral" = como las novelas virales de referencia: corte/zoom cada ~1.5 s, subtítulos de 1-3 palabras,
   # silencios recortados, golpes de sonido en los giros y final congelado con "CONTINUARÁ".
   # "simple" = solo une los clips con subtítulos.
   estilo: "viral"
@@ -203,17 +180,17 @@ claude:
   guion_respaldo: true
 
 # ---------- Tendencias: lo que está funcionando en el género ----------
-# Cada `cada_dias` días, antes de una historia nueva, busca en YouTube las babynovelas y
+# Cada `cada_dias` días, antes de una historia nueva, busca en YouTube las novelas de animales y
 # microdramas con mejor retención (videos con muchas más vistas que lo normal de su canal),
 # lee lo que dicen, Gemini resume cada historia y Claude saca las tramas y ganchos que se repiten.
 tendencias:
   activo: true
   cada_dias: 3
   busquedas:
-    - "babynovelas"
-    - "bebés novela memes"
-    - "novela de bebés"
-    - "bebés telenovela drama"
+    - "telenovela de gatos"
+    - "novela de animales IA"
+    - "gatos novela drama"
+    - "telenovela de perros"
     - "microdrama telenovela corta"
     - "telenovela corta capítulo 1"
   por_busqueda: 30

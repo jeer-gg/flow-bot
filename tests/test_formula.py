@@ -17,7 +17,8 @@ from tests.simulador import _respuesta_gemini
     (2, ["gancho", "cliffhanger"]),
     (3, ["gancho", "giro", "cliffhanger"]),
     (5, ["gancho", "pista", "escalada", "giro", "cliffhanger"]),
-    (7, ["gancho", "pista", "escalada", "escalada", "escalada", "giro", "cliffhanger"]),
+    (7, ["gancho", "pista", "escalada", "giro", "escalada", "giro", "cliffhanger"]),   # 2 giros
+    (9, ["gancho", "pista", "escalada", "giro", "pista", "escalada", "escalada", "giro", "cliffhanger"]),
 ])
 def test_estructura(n, esperado):
     assert guion.estructura(n) == esperado
@@ -35,7 +36,8 @@ def test_primera_historia(cfg):
 
 
 def test_continua_la_historia(cfg):
-    h = [{"historia": "El biberón", "parte": 1, "total": 3, "tropo": "t", "resumen": "R1", "cliffhanger": "C1"}]
+    h = [{"historia": "El biberón", "parte": 1, "total": 3, "tropo": "t", "resumen": "R1", "cliffhanger": "C1",
+          "temporada": cfg["guion"]["temporada"]}]
     plan = guion.siguiente_parte(cfg, h)
     assert (plan["nueva"], plan["parte"], plan["historia"], plan["cliffhanger"]) == (False, 2, "El biberón", "C1")
     h.append({**h[0], "parte": 2, "cliffhanger": "C2"})
@@ -61,9 +63,9 @@ def test_sin_serial_y_historial_viejo(cfg):
 
 def test_instrucciones(cfg):
     plan = {"historia": "El biberón", "parte": 2, "total": 3, "final": False, "tropo": "t",
-            "resumen": "Yuli descubrió el biberón", "cliffhanger": "Maikol iba a decir quién fue", "nueva": False}
+            "resumen": "Valeria descubrió el biberón", "cliffhanger": "Leonardo iba a decir quién fue", "nueva": False}
     txt = guion._instrucciones(cfg, 5, [], plan)
-    assert "PARTE 2 de 3" in txt and "Yuli descubrió el biberón" in txt and "Maikol iba a decir" in txt
+    assert "PARTE 2 de 3" in txt and "Valeria descubrió el biberón" in txt and "Leonardo iba a decir" in txt
     orden = [txt.index(f"Escena {i} ({r})") for i, r in enumerate(guion.estructura(5), 1)]
     assert orden == sorted(orden)
     plan.update(parte=3, final=True)
@@ -73,7 +75,7 @@ def test_instrucciones(cfg):
 def test_validar_fuerza_la_formula(cfg):
     plan = guion.siguiente_parte(cfg, [])
     ep = _respuesta_gemini(5)
-    ep["escenas"][-1]["dialogo"] = "El verdadero dueño del biberón es Maikol!"
+    ep["escenas"][-1]["dialogo"] = "El verdadero dueño del biberón es Leonardo!"
     ep["gancho_pantalla"] = "alguien en esta guardería esconde un secreto muy grande"
     out = guion.validar_episodio(ep, cfg, 5, plan)
     assert [e["rol"] for e in out["escenas"]] == guion.estructura(5)
@@ -83,7 +85,7 @@ def test_validar_fuerza_la_formula(cfg):
 
 
 def test_prompt_de_cliffhanger(cfg):
-    e = {"rol": "cliffhanger", "personajes": ["Yuli"], "habla": "Yuli", "dialogo": "El papá es...", "accion": "x"}
+    e = {"rol": "cliffhanger", "personajes": ["Valeria"], "habla": "Valeria", "dialogo": "El papá es...", "accion": "x"}
     p = guion.prompt_veo(e, cfg)
     assert "freezes mid-sentence" in p and "cut off mid-sentence" in p
     e["rol"] = "gancho"
@@ -160,7 +162,7 @@ def test_edicion_viral(cfg, tmp_path):
                     "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast", "-shortest", str(clip)],
                    check=True)
     cfg["montaje"]["estilo"] = "viral"
-    out = montaje.montar([(str(clip), "Yuli tu ex está afuera"), (str(clip), "¿Y esta quién es, Yeferson?")],
+    out = montaje.montar([(str(clip), "Valeria tu ex está afuera"), (str(clip), "¿Y esta quién es, Rodrigo?")],
                          str(tmp_path / "v.mp4"), cfg, "¿QUIÉN LLEGÓ?", "CONTINUARÁ... PARTE 2",
                          ["gancho", "cliffhanger"])
     i = montaje.info(out)
@@ -185,7 +187,7 @@ def _clip_con_voz(ruta):
 def test_claude_edita_con_limites(cfg, tmp_path, claude_falso):
     from flowbot import editor
     c = _clip_con_voz(tmp_path / "c.mp4")
-    planes, notas = editor.planear([(c, "Yuli tu ex"), (c, "¿Y esta quién es?")], ["gancho", "cliffhanger"],
+    planes, notas = editor.planear([(c, "Valeria tu ex"), (c, "¿Y esta quién es?")], ["gancho", "cliffhanger"],
                                    cfg, tmp_path / "ed", "CONTINUARÁ")
     llamada = json.loads(claude_falso.read_text())
     assert llamada["token"] == "sk-ant-oat01-prueba"                  # usa tu plan, no la API

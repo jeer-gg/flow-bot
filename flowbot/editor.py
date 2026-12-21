@@ -17,8 +17,8 @@ log = logging.getLogger("flowbot.editor")
 FUENTE = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 CADA = 0.5   # segundos entre cuadros de la hoja de contacto
 
-SISTEMA = """Eres el editor de video de una cuenta viral de "babynovelas": telenovelas verticales (9:16) de
-bebés con dramas de adultos. Editas como los Reels que más se viralizan en ese género. Medimos 10 de
+SISTEMA = """Eres el editor de video de una cuenta viral de telenovelas verticales (9:16) de animales:
+gatos y perros que viven dramas de telenovela. Editas como los Reels que más se viralizan en ese género. Medimos 10 de
 esos videos: cambian de plano cada 1,3 a 1,6 s (nunca más de 2 s sin un corte o un cambio de zoom),
 subtítulos de 1 a 3 palabras en mayúsculas que cambian cada 0,4 a 0,7 s pegados a la voz, cero
 tiempos muertos, golpes de sonido en las revelaciones y el final congelado en el cliffhanger.

@@ -34,7 +34,7 @@ def youtube(monkeypatch, cfg):
         if "analista de videos virales" in texto:
             return {"videos": [{"url": "https://yt/a3", "premisa": "el primo traiciona"}]}, "g"
         if "jefe de guionistas" in texto:
-            return {"tramas": [{"trama": "El primo Brayitan se queda con la troca del Yefer", "por_que": "traición",
+            return {"tramas": [{"trama": "El primo Toño se queda con la troca del Rodrigo", "por_que": "traición",
                                 "evidencia": 4},
                                {"trama": "Trama de un solo video", "evidencia": 1}],
                     "ganchos": ["Empezar con una acusación"], "funciona": ["un giro cada 15 s"],
@@ -53,11 +53,11 @@ def test_outliers_de_canal_primero(cfg, youtube):
 def test_actualizar_y_usar_en_el_guion(cfg, youtube):
     d = tendencias.actualizar(cfg, "2026-12-20")
     assert d["analista"] == "g"                                     # sin Claude: lo hace Gemini
-    assert [t["trama"] for t in d["tramas"]] == ["El primo Brayitan se queda con la troca del Yefer"]  # solo lo repetido
+    assert [t["trama"] for t in d["tramas"]] == ["El primo Toño se queda con la troca del Rodrigo"]  # solo lo repetido
     assert "texto de https://yt/a3" in youtube[0]                   # Gemini leyó lo que dicen los videos
     assert tendencias.actualizar(cfg, "2026-12-21") is None          # no repite antes de cada_dias
     plan = guion.siguiente_parte(cfg, [])
-    assert plan["tropo"] == "El primo Brayitan se queda con la troca del Yefer"
+    assert plan["tropo"] == "El primo Toño se queda con la troca del Rodrigo"
     texto = guion._instrucciones(cfg, 5, [], plan)
     assert "LO QUE ESTÁ FUNCIONANDO AHORA" in texto and "un giro cada 15 s" in texto
     hist = [{"historia": "h", "parte": 3, "tropo": plan["tropo"]}]
@@ -67,12 +67,12 @@ def test_actualizar_y_usar_en_el_guion(cfg, youtube):
 def test_sintesis_con_claude(cfg, youtube, claude_falso, monkeypatch, tmp_path):
     fake = tmp_path / "claude"
     fake.write_text("#!/usr/bin/env python3\nimport json,sys\nsys.stdin.read()\nprint(json.dumps({'result': json.dumps("
-                    "{'tramas':[{'trama':'La Yese llega a la fiesta','evidencia':3}],'funciona':['x']})}))\n")
+                    "{'tramas':[{'trama':'La Fernanda llega a la fiesta','evidencia':3}],'funciona':['x']})}))\n")
     fake.chmod(0o755)
     import os
     monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
     d = tendencias.actualizar(cfg, "2026-12-20")
-    assert d["analista"] == "claude" and d["tramas"][0]["trama"] == "La Yese llega a la fiesta"
+    assert d["analista"] == "claude" and d["tramas"][0]["trama"] == "La Fernanda llega a la fiesta"
 
 
 def test_si_youtube_bloquea_no_pasa_nada(cfg, youtube, monkeypatch):
@@ -93,13 +93,13 @@ def test_episodio_con_tendencias_avisa_por_telegram(cfg, sim, monkeypatch):
         if "analista de videos virales" in texto:
             return {"videos": []}, "g"
         if "jefe de guionistas" in texto:
-            return {"tramas": [{"trama": "La Yuli descubre el celular del Yefer", "evidencia": 3}]}, "g"
+            return {"tramas": [{"trama": "La Valeria descubre el celular del Rodrigo", "evidencia": 3}]}, "g"
         return real(cfg_, texto, api_base, procesar, temperatura, **kw)
     monkeypatch.setattr(guion, "pedir_json", mixto)
     iniciar_sesion(cfg)
     assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
     textos = [json.dumps(x[1], ensure_ascii=False) for x in sim.telegram]
-    assert any("La Yuli descubre el celular del Yefer" in t for t in textos)
+    assert any("La Valeria descubre el celular del Rodrigo" in t for t in textos)
 
 
 def test_lecciones_llegan_al_guion(cfg):
@@ -114,12 +114,3 @@ def test_resumen_del_dia_para_la_revision(cfg, sim, capsys):
     r = json.loads(linea[len("RESUMEN_DIA "):])
     assert r["escenas_hechas"] == 5 and r["editor"] == "automatico" and r["duracion"] > 5 and r["titulo"]
 
-
-def test_tramas_de_romance_se_descartan():
-    from flowbot.tendencias import _limpiar
-    s = _limpiar({"tramas": [{"trama": "la novia lo engaña con el vecino", "evidencia": 3},
-                             {"trama": "boda interrumpida", "evidencia": 4},
-                             {"trama": "el primo se roba la herencia", "evidencia": 3}],
-                  "ganchos": ["ME CASÉ CON TU EX", "¿QUIÉN ROBÓ LA TROCA?"]})
-    assert [t["trama"] for t in s["tramas"]] == ["el primo se roba la herencia"]
-    assert s["ganchos"] == ["¿QUIÉN ROBÓ LA TROCA?"]

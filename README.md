@@ -1,6 +1,6 @@
 # flow-bot
 
-Bot que hace **una babynovela al día** con los **50 créditos gratis** de Google Flow,
+Bot que hace **una telenovela de animales al día** (gatos y perros que viven dramas de novela) con los **50 créditos gratis** de Google Flow,
 desde un Android secundario, y te la manda a **Telegram**.
 
 ## Cómo funciona
@@ -197,4 +197,4 @@ se confirman con `explorar` en el teléfono.
 
 - Automatizar la web de Flow va contra los términos de Google: usa una **cuenta secundaria**.
 - Google cambia el diseño de Flow de vez en cuando; cuando pase, el bot te avisa y se ajusta `selectores.yaml`.
-- Veo no siempre mantiene idéntica la cara de cada bebé entre escenas.
+- Veo no siempre mantiene idéntica la cara de cada personaje entre escenas.

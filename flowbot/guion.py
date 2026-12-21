@@ -1,4 +1,4 @@
-"""Escribe el episodio del día con la API gratis de Gemini y arma los prompts para Veo.
+"""Escribe el episodio del día (Claude o Gemini) y arma los prompts para Veo.
 
 La fórmula de las novelas virales:
   1. GANCHO: se empieza en el momento más fuerte, sin presentar a nadie, con una incógnita.
@@ -46,10 +46,10 @@ ROLES = {
 
 CAMARA = {
     "gancho": "Open mid-action on an extreme dramatic close-up of a shocked face, fast push-in, intense telenovela mood.",
-    "pista": "Medium shot with suspicious side glances between the babies, quick cut to a reaction close-up.",
+    "pista": "Medium shot with suspicious side glances between the characters, quick cut to a reaction close-up.",
     "escalada": "Tense handheld feel, quick reaction close-ups, a dramatic gasp.",
     "giro": "Sudden dramatic zoom-in on a stunned face, jaw drop, telenovela-style reveal.",
-    "cliffhanger": "Slow dramatic push-in; the baby starts to reveal the secret and freezes mid-sentence, "
+    "cliffhanger": "Slow dramatic push-in; the character starts to reveal the secret and freezes mid-sentence, "
                    "everyone gasps, the shot ends abruptly on the frozen shocked faces.",
     "final": "Big dramatic reveal, everyone reacts in exaggerated shock, then one last mischievous look to camera.",
 }
@@ -79,7 +79,8 @@ def siguiente_parte(cfg: dict, historial: list) -> dict:
     hist = [_como_dict(h) for h in historial]
     ultimo = hist[-1] if hist else {}
     total = max(1, int(g.get("partes_por_historia", 3)))
-    if g.get("serial", True) and ultimo.get("historia") and ultimo.get("parte", total) < total:
+    misma_temporada = str(ultimo.get("temporada", "")) == str(g.get("temporada", ""))
+    if g.get("serial", True) and ultimo.get("historia") and ultimo.get("parte", total) < total and misma_temporada:
         parte = ultimo["parte"] + 1
         return {"historia": ultimo["historia"], "parte": parte, "total": total, "final": parte == total,
                 "tropo": ultimo.get("tropo", ""), "resumen": ultimo.get("resumen", ""),
@@ -98,24 +99,25 @@ def siguiente_parte(cfg: dict, historial: list) -> dict:
 ACTOS = {
     # qué parte de la fórmula de 5 actos (prompt maestro) le toca a cada parte del día
     1: "ACTO 1 GANCHO + ACTO 2 PLAN O PROMESA: arranca en medio del conflicto con la primera línea ya dramática; "
-       "el protagonista toma una decisión por su familia o por dinero (irse a trabajar lejos, poner un negocio, "
-       "juntar para algo) y suele haber una promesa. Al final asoma la amenaza.",
+       "el protagonista toma una decisión por amor o por dinero (irse a trabajar lejos, poner un negocio, "
+       "pedir matrimonio, juntar para algo) y suele haber una promesa. Al final asoma la amenaza.",
     2: "ACTO 3 TRAICIÓN O REVELACIÓN: llega alguien inesperado o se descubre algo (celular, llamada, visita, "
-       "otra persona en la casa). Un giro nuevo en cada escena. Puedes usar saltos de tiempo "
+       "otra persona en la casa, un mensaje, un beso que alguien ve). Un giro nuevo en cada escena. Puedes usar saltos de tiempo "
        "('1 año después', 'Mientras tanto en Monterrey…').",
-    3: "ACTO 4 CLÍMAX + ACTO 5 REMATE: confrontación, lectura del testamento, la gran verdad o despedida; y al final un giro "
+    3: "ACTO 4 CLÍMAX + ACTO 5 REMATE: confrontación, boda interrumpida, lectura del testamento o despedida; y al final un giro "
        "irónico o de karma (el traidor pierde todo, el rico termina lavando trastes en la taquería). "
        "Última línea corta y emocional.",
 }
 
 REGLAS_MAESTRO = """TONO Y LENGUAJE
-- Drama de telenovela SERIO vivido por bebés: el humor nace del contraste.
+- Drama de telenovela SERIO y apasionado (amor, celos, engaños, traiciones, secretos) vivido por gatos y
+  perros adultos: el humor nace del contraste, pero ellos lo actúan totalmente en serio.
 - Cada línea de diálogo tiene 2 a 7 palabras, nunca más de 8. Suena natural, con jerga.
-- Los personajes se llaman por apodos ("el Yefer", "la Yuli"), "primo", "compa", "mi reina", "rey".
-- Sin groserías ni insultos: son bebés (y Veo rechaza las escenas groseras).
-- Cada parte necesita al menos 1 "detalle bebé" NUEVO que rompa el drama, del tipo:
-  "Empeñé mi carriola para comprarte el anillo." / una pelea que se detiene porque a alguien se le cayó
-  el chupón / "Mi abogado es mi peluche, habla con él." (no repitas estos tal cual, inventa).
+- Se llaman por nombre o apodo ("Vale", "Rodri"), "compa", "mi amor", "mi reina", "cariño".
+- Sin groserías fuertes (Veo rechaza las escenas groseras).
+- Cada parte necesita al menos 1 "detalle animal" NUEVO que rompa el drama, del tipo:
+  "Te di las mejores croquetas de mi vida." / una confrontación que se detiene porque alguien se distrae
+  con un láser rojo / "Mi abogado es el perro del vecino." (no repitas estos tal cual, inventa).
 
 REGLA DE ORIGINALIDAD
 - Todo debe ser ORIGINAL. Nunca uses personajes, nombres, frases, títulos ni tramas de otras cuentas del
@@ -182,9 +184,9 @@ def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
                     "y enseguida abre una incógnita nueva y más grande.")
         if plan["final"]:
             contexto += "\nEs la ÚLTIMA parte: la gran incógnita se resuelve en la última escena."
-    return f"""Eres guionista y director de "babynovelas": telenovelas verticales donde todos los personajes son
-bebés de 1 a 3 años, fotorrealistas, que viven dramas de adultos (familia, amistad, traición, dinero, herencias, negocios, migración).
-NUNCA hay romance: nada de novios, parejas, exes, celos de pareja, bodas, pedidas de mano ni coqueteo.
+    return f"""Eres guionista y director de una telenovela vertical de ANIMALES: gatos y perros adultos,
+fotorrealistas, que caminan en dos patas, visten ropa y viven dramas de telenovela latina (amor, celos,
+infidelidades, exes, bodas, traiciones, herencias, secretos, dinero).
 
 {contexto}
 
@@ -210,11 +212,10 @@ COHERENCIA (cada escena se genera por separado, así que todo lo que debe verse 
   la escena siguiente empieza justo donde terminó la anterior (mismo lugar, mismas posiciones, mismo
   momento), solo cambia el ángulo de cámara. Cambia de escenario solo si la historia lo pide.
 - Cada plano dice quién está en cuadro, dónde está parado, qué hace y su expresión, en una frase visual.
-- Solo actúan bebés del ELENCO: nunca adultos, manos de adulto ni gente extra.
-- Google bloquea videos de bebés en situaciones "inseguras". El drama va en lo que DICEN y en sus caras,
-  nunca en la acción: nada de golpes, empujones, peleas, caídas, llanto fuerte, armas, sangre, peligro,
-  encierros, secuestros, besos ni romance físico, ni bebés solos en lugares peligrosos. Todos bien vestidos,
-  en lugares seguros y luminosos. Las acciones son miradas, gestos, señalar, cruzar los brazos, dar la espalda.
+- Solo actúan animales del ELENCO, todos adultos: nunca humanos, ni crías (gatitos o cachorros).
+- El romance va en palabras, miradas, abrazos, tomarse de las patas y como mucho un beso corto. Nada
+  sexual ni ropa reveladora. El drama va en lo que DICEN y en sus caras: nada de golpes, peleas, armas,
+  sangre ni peligro (Veo rechaza esas escenas). Una cachetada de telenovela se cuenta con la reacción.
 - Nada de logos, marcas, letreros ni texto en pantalla.
 
 Diálogos en {g['idioma_dialogos']}. Por escena: 1 o 2 líneas, máximo {g.get('max_palabras_linea', 8)} palabras
@@ -226,7 +227,7 @@ Responde SOLO con JSON con esta forma:
   "titulo": "formato del canal: [Personaje] [hace algo] pero [giro]",
   "gancho_pantalla": "3 a 6 palabras en MAYÚSCULAS que plantean la incógnita sin resolverla",
   "pregunta_comentarios": "pregunta para que la gente comente su teoría",
-  "descripcion": "texto corto para publicar + #bebés #memes #babynovelas y 2 hashtags del tema",
+  "descripcion": "texto corto para publicar + #telenovela #gatos #novela y 2 hashtags del tema",
   "resumen": "2 frases de lo que pasó en esta parte",
   "cliffhanger": "qué quedó sin resolver al final",
   "escenarios": {{
@@ -370,6 +371,7 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
         "final": plan["final"],
         "tropo": plan.get("tropo", ""),
         "titulo": titulo,
+        "temporada": str(cfg["guion"].get("temporada", "")),
         "gancho_pantalla": _gancho(ep.get("gancho_pantalla"), titulo),
         "pregunta_comentarios": str(ep.get("pregunta_comentarios") or "").strip()[:200],
         "descripcion": str(ep.get("descripcion") or titulo).strip()[:700],
@@ -424,7 +426,7 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     lineas = escena.get("dialogos") or (
         [{"habla": escena["habla"], "linea": escena["dialogo"], "tono": ""}] if escena.get("dialogo") else [])
     for l in lineas:
-        voz = voces.get(l["habla"], "clear baby-like voice")
+        voz = voces.get(l["habla"], "clear expressive adult voice")
         tono = s(l.get("tono") or "dramatic telenovela delivery")
         corte = " The line is cut off mid-sentence." if l["linea"].endswith("...") else ""
         partes.append(f'{l["habla"]} ({voz}) says in Spanish ({g["idioma_dialogos"]}), lip-synced, {tono}: '
@@ -432,8 +434,8 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     if escena.get("efectos"):
         partes.append("Sound effects: " + ", ".join(escena["efectos"]) + ".")
     if suave:
-        partes.append("Wholesome, playful, family-friendly comedy tone; all babies fully dressed.")
-    partes.append("Toddlers only, no adults in frame. Baby voices only. No music. No subtitles, no text, no logos, no watermarks on screen.")
+        partes.append("Wholesome, playful, family-friendly comedy tone; everyone fully dressed, no physical contact beyond a hug.")
+    partes.append("Only the animal characters, no humans in frame. No music. No subtitles, no text, no logos, no watermarks on screen.")
     return " ".join(partes)
 
 
