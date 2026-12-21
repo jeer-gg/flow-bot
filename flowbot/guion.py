@@ -13,6 +13,7 @@ import json
 import logging
 import random
 import re
+import time
 
 import requests
 from pathlib import Path
@@ -462,24 +463,75 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
 
 def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lambda d: d,
                temperatura: float = 1.0):
-    """Le pide a Gemini un JSON (probando modelos en orden). Devuelve (resultado, modelo).
-    Con varias claves (en GEMINI_API_KEY separadas por coma, como en explicativos-bot): empieza por la
-    primera y, si con ella no funciona ningún modelo (saturado, sin cuota, clave mala), sigue con la próxima."""
+    """Le pide un JSON a Gemini. Devuelve (resultado, modelo).
+    Varias claves (como en explicativos-bot): GEMINI_API_KEY puede tener varias separadas por coma,
+    y GEMINI_API_KEY_PAGO se usa después. Empieza por la primera; si con ella no funciona ningún modelo
+    (saturado, sin cuota, clave mala) sigue con la próxima. Si ninguna clave funciona y está Claude,
+    el guion lo escribe Claude con tu suscripción para no perder el día."""
     claves = cfg["secretos"].get("gemini_keys") or [k for k in [cfg["secretos"].get("gemini_key")] if k]
-    if not claves:
-        raise ErrorGuion("Falta GEMINI_API_KEY en .env")
     fallos = []
+    todas_malas = bool(claves)   # si todas las claves están mal copiadas, se avisa como ErrorClave
+    if not claves:
+        fallos.append("Falta GEMINI_API_KEY")
     for n, clave in enumerate(claves):
-        nombre = str(n + 1)
         try:
             return _pedir_json_con(cfg, clave, texto, api_base, procesar, temperatura)
         except ErrorGuion as e:
-            if len(claves) == 1:
-                raise
-            fallos.append(f"Con la clave {nombre}: {e}")
+            todas_malas = todas_malas and isinstance(e, ErrorClave)
+            fallos.append(f"Clave {n + 1} de {len(claves)}: {e}")
             if n + 1 < len(claves):
-                log.warning("Gemini no funcionó con la clave %s; pruebo con la siguiente", nombre)
-    raise ErrorGuion("\n\n".join(fallos))
+                log.warning("Gemini no funcionó con la clave %s; pruebo con la siguiente", n + 1)
+    if cfg.get("claude", {}).get("guion_respaldo", True) and _claude_listo():
+        try:
+            log.warning("Gemini no respondió con ninguna clave; el guion lo escribe Claude")
+            return _pedir_json_claude(cfg, texto, procesar)
+        except Exception as e:  # noqa: BLE001 - se informa junto con los fallos de Gemini
+            fallos.append(f"Claude (respaldo): {str(e)[:300]}")
+    raise (ErrorClave if todas_malas else ErrorGuion)("\n".join(fallos))
+
+
+def _claude_listo() -> bool:
+    from . import claude
+    try:
+        return claude.disponible()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _pedir_json_claude(cfg: dict, texto: str, procesar):
+    import tempfile
+    from . import claude
+    modelo = cfg.get("claude", {}).get("modelo", "claude-sonnet-5-5")
+    sistema = ("Eres el guionista del bot. Sigue al pie de la letra las instrucciones del usuario y "
+               "responde SOLO con el objeto JSON pedido, sin texto antes ni después.")
+    error = None
+    with tempfile.TemporaryDirectory() as carpeta:
+        for _ in range(2):
+            pedido = texto if error is None else (texto + f"\n\nTu respuesta anterior no sirvió ({error}). "
+                                                  "Corrígelo y responde solo el JSON.")
+            respuesta = claude.preguntar(sistema, pedido, Path(carpeta), modelo, imagenes=False, espera=900)
+            try:
+                return procesar(claude.extraer_json(respuesta)), modelo
+            except (ValueError, ErrorGuion) as e:
+                error = str(e)[:300]
+    raise ErrorGuion(f"Claude tampoco dio un guion válido: {error}")
+
+
+def _corto(r: requests.Response) -> str:
+    """Motivo en pocas palabras (sin URL ni clave), como en explicativos-bot."""
+    cuerpo = r.text.lower()
+    c = r.status_code
+    if c == 429:
+        if any(x in cuerpo for x in ("perday", "per_day", "per day", "daily")):
+            return "se acabó la cuota del día (429)"
+        if any(x in cuerpo for x in ("spend", "billing", "prepay", "balance")):
+            return "límite de gasto o saldo (429)"
+        return "demasiadas peticiones por minuto (429)"
+    if c == 402:
+        return "sin saldo o límite de gasto (402)"
+    if c in (500, 502, 503, 504):
+        return f"Google saturado ({c})"
+    return _motivo(r)
 
 
 def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, temperatura: float):
@@ -491,12 +543,13 @@ def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, tempe
     modelos = list(cfg["guion"]["modelos"])
     probados: set[str] = set()
     descubiertos = False
+    pausa = cfg["guion"].get("pausa_saturado", 20)
     while modelos:
         modelo = modelos.pop(0)
         if modelo in probados:
             continue
         probados.add(modelo)
-        for intento in range(2):
+        for intento in range(3):
             url = (api_base or API).format(modelo=modelo)
             try:
                 r = requests.post(url, json=cuerpo, headers={"x-goog-api-key": clave}, timeout=120)
@@ -504,19 +557,31 @@ def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, tempe
                     # claves nuevas "AQ." : algunas cuentas solo las aceptan como parámetro ?key=
                     r = requests.post(url, json=cuerpo, params={"key": clave}, timeout=120)
                 if r.status_code in (401, 403):
-                    raise ErrorClave("Google rechazó la clave de Gemini: " + _motivo(r)
-                                     + "\nRevisa que GEMINI_API_KEY esté copiada exacta (sin espacios).")
+                    raise ErrorClave("Google rechazó la clave: " + _motivo(r)
+                                     + " (revisa que esté copiada exacta, sin espacios)")
                 if r.status_code in (400, 404):
                     errores.append(f"{modelo}: {r.status_code} {_motivo(r)}")
                     break  # modelo no existe o petición rechazada: pasar al siguiente
+                motivo = _corto(r) if r.status_code in (402, 429) else ""
+                if "saldo" in motivo or "cuota del día" in motivo:
+                    errores.append(f"{modelo}: {motivo}")
+                    break  # reintentar no sirve: otro modelo (o la próxima clave)
+                if r.status_code == 429 or r.status_code >= 500:
+                    errores.append(f"{modelo}: {_corto(r)}")
+                    if intento < 2:
+                        time.sleep(pausa * (intento + 1))   # saturado: esperar un poco y reintentar
+                    continue
                 r.raise_for_status()
                 datos = r.json()
                 texto = "".join(p.get("text", "") for p in datos["candidates"][0]["content"]["parts"])
                 return procesar(_extraer_json(texto)), modelo
-            except (requests.RequestException, KeyError, IndexError, ValueError, ErrorGuion) as e:
+            except requests.RequestException as e:
+                errores.append(f"{modelo}: sin conexión ({type(e).__name__})")
+                log.warning("Gemini %s falló: %s", modelo, e)
+            except (KeyError, IndexError, ValueError, ErrorGuion) as e:
                 if isinstance(e, ErrorClave):
                     raise
-                errores.append(f"{modelo} intento {intento + 1}: {e}")
+                errores.append(f"{modelo}: respuesta inválida ({str(e)[:120]})")
                 log.warning("Gemini %s falló: %s", modelo, e)
         if not modelos and not descubiertos:
             descubiertos = True
@@ -524,4 +589,8 @@ def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, tempe
             if nuevos:
                 log.info("Probando modelos que ofrece Google ahora: %s", ", ".join(nuevos))
                 modelos.extend(nuevos)
-    raise ErrorGuion("Ningún modelo de Gemini funcionó:\n" + "\n".join(errores[-6:]))
+    # resumen corto: un renglón por modelo con su último motivo
+    ultimos = {}
+    for e in errores:
+        ultimos[e.split(":", 1)[0]] = e
+    raise ErrorGuion("ningún modelo funcionó — " + "; ".join(list(ultimos.values())[-5:]))

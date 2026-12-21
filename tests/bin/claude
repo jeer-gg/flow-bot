@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code falso para las pruebas del editor. Modo con FAKE_CLAUDE: ok | basura | limite."""
+"""Claude Code falso para las pruebas del editor. Modo con FAKE_CLAUDE: ok | basura | limite | roto | guion."""
 import json, os, re, sys
 from pathlib import Path
 modo = os.environ.get("FAKE_CLAUDE", "ok")
@@ -10,6 +10,12 @@ Path(os.environ.get("FAKE_CLAUDE_LOG", "/tmp/fake_claude.log")).write_text(
                 "hojas": sorted(p.name for p in Path(os.getcwd()).glob("clip_*.jpg"))}))
 if modo == "limite":
     print("Claude AI usage limit reached", file=sys.stderr); sys.exit(1)
+if modo == "guion":   # responde el guion del simulador (respaldo cuando Gemini está caído)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tests.simulador import _respuesta_gemini
+    n = int(re.search(r"exactamente (\d+) escenas", entrada).group(1))
+    parte = int(re.search(r"PARTE (\d+)", entrada).group(1))
+    print(json.dumps({"result": "Listo:\n" + json.dumps(_respuesta_gemini(n, parte), ensure_ascii=False)})); sys.exit(0)
 if modo == "basura":
     print(json.dumps({"result": "no sé editar"})); sys.exit(0)
 datos = json.loads(entrada[entrada.index("["):entrada.rindex("]") + 1])

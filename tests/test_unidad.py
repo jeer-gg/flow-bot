@@ -99,7 +99,7 @@ def test_gemini_salta_modelo_roto_y_lee_markdown(cfg, sim):
 
 def test_gemini_todo_falla(cfg, sim):
     sim.gemini["rotos"].update(cfg["guion"]["modelos"])
-    with pytest.raises(guion.ErrorGuion, match="Ningún modelo"):
+    with pytest.raises(guion.ErrorGuion, match="ningún modelo"):
         guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
 
 

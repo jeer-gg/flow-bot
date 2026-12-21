@@ -40,6 +40,7 @@ navegador:
 # ---------- Guion (Gemini, API gratis de Google AI Studio) ----------
 guion:
   # Se prueban en orden: si uno falla o no existe, pasa al siguiente.
+  pausa_saturado: 20   # segundos a esperar si Google está saturado (503) antes de reintentar
   modelos: ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
   # Sale del prompt maestro (análisis de 10 babynovelas virales). Para jerga dominicana cambia esta línea.
   idioma_dialogos: "español mexicano norteño, con jerga natural"
@@ -194,6 +195,8 @@ carpetas:
 # ---------- Claude (editor) ----------
 claude:
   modelo: "claude-sonnet-5-5"
+  # si Gemini no responde con ninguna clave, el guion lo escribe Claude (tu suscripción)
+  guion_respaldo: true
 
 # ---------- Tendencias: lo que está funcionando en el género ----------
 # Cada `cada_dias` días, antes de una historia nueva, busca en YouTube las babynovelas y

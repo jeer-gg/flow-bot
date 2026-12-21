@@ -92,8 +92,17 @@ def test_gemini_saturado_con_la_gratis_usa_la_de_pago(cfg, sim, monkeypatch):
     sim.gemini["claves_saturadas"] = {"clave-prueba", "clave-pago"}   # las dos caídas: avisa de las dos
     with pytest.raises(guion.ErrorGuion) as e:
         guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
-    assert "clave 1" in str(e.value) and "clave 2" in str(e.value) and "503" in str(e.value)
-    assert "clave-pago" not in str(e.value)                            # nunca muestra la clave
+    assert "Clave 1 de 2" in str(e.value) and "Clave 2 de 2" in str(e.value) and "saturado (503)" in str(e.value)
+    assert "clave-pago" not in str(e.value) and "http" not in str(e.value)   # sin clave ni URLs largas
+
+
+def test_gemini_caido_con_todas_las_claves_escribe_claude(cfg, sim, claude_falso, monkeypatch):
+    """Si Google está saturado con todas las claves, el guion lo escribe Claude y no se pierde el día."""
+    monkeypatch.setenv("FAKE_CLAUDE", "guion")
+    cfg["claude"]["guion_respaldo"] = True
+    sim.gemini["claves_saturadas"] = {"clave-prueba"}
+    ep = guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+    assert len(ep["escenas"]) == 5 and ep["modelo"].startswith("claude")
 
 
 # ---------- retomar el episodio de ayer ----------
