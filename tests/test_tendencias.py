@@ -26,6 +26,7 @@ def youtube(monkeypatch, cfg):
                          "multiplo_minimo": 3, "con_subtitulos": 5, "sintesis_con_claude": True,
                          "minimo_videos": 2}
     monkeypatch.setattr(tendencias, "_extraer", _yt_falso)
+    monkeypatch.setattr(tendencias, "medir_ritmo", lambda url, *a, **k: {"plano": 1.3, "duracion": 70})
     monkeypatch.setattr(tendencias, "subtitulos", lambda url, *a, **k: f"texto de {url}")
     llamadas = []
 
@@ -86,6 +87,7 @@ def test_episodio_con_tendencias_avisa_por_telegram(cfg, sim, monkeypatch):
     cfg["tendencias"] = {"activo": True, "busquedas": ["babynovelas"], "sintesis_con_claude": False,
                          "minimo_videos": 2}
     monkeypatch.setattr(tendencias, "_extraer", _yt_falso)
+    monkeypatch.setattr(tendencias, "medir_ritmo", lambda url, *a, **k: {"plano": 1.3, "duracion": 70})
     monkeypatch.setattr(tendencias, "subtitulos", lambda url, *a, **k: "")
     real = guion.pedir_json
 
@@ -114,3 +116,25 @@ def test_resumen_del_dia_para_la_revision(cfg, sim, capsys):
     r = json.loads(linea[len("RESUMEN_DIA "):])
     assert r["escenas_hechas"] == 5 and r["editor"] == "automatico" and r["duracion"] > 5 and r["titulo"]
 
+
+
+def test_ritmo_de_los_exitos_llega_al_editor(cfg, tmp_path):
+    """Se mide cada cuánto cortan los videos que funcionan y el editor usa ese ritmo."""
+    import subprocess
+    from flowbot import tendencias
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x568:d=4:r=30",
+                    "-f", "lavfi", "-i", "color=red:s=320x568:d=4:r=30", "-f", "lavfi",
+                    "-i", "smptebars=s=320x568:d=4:r=30", "-filter_complex", "[0][1][2]concat=n=3:v=1",
+                    str(video)], check=True)
+    r = subprocess.run(["ffmpeg", "-v", "info", "-i", str(video), "-an", "-vf", "scale=180:-2,scdet=threshold=12",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    assert r.stderr.count("lavfi.scd.time") == 2                     # 3 planos = 2 cortes
+    assert tendencias.ritmo_promedio([{"plano": 1.2, "duracion": 70}, {"plano": 1.0, "duracion": 65},
+                                      {"plano": 30, "duracion": 60}, None])["plano"] == 1.2
+    tendencias.ruta(cfg).parent.mkdir(parents=True, exist_ok=True)
+    tendencias.ruta(cfg).write_text('{"tramas": [], "ritmo": {"plano": 1.1, "duracion": 72, "videos": 4}}')
+    b = tendencias.bloque_editor(cfg)
+    assert "1.1 s" in b and "4 novelas" in b and "72 s" in b
+    tendencias.ruta(cfg).write_text('{"tramas": []}')
+    assert tendencias.bloque_editor(cfg) == ""

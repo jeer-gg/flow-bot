@@ -444,6 +444,7 @@ def texto_publicacion(ep: dict) -> str:
     if ep.get("pregunta_comentarios"):
         lineas.append(ep["pregunta_comentarios"])
     lineas.append(ep["descripcion"])
+    lineas.append("Video hecho con IA.")   # Facebook, Instagram y TikTok piden marcar el contenido realista con IA
     if ep.get("total", 1) > 1 and not ep.get("final"):
         lineas.append(f"Parte {ep['parte'] + 1} mañana.")
     return "\n\n".join(lineas)

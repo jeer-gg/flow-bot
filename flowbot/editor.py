@@ -138,7 +138,9 @@ def planear(clips: list[tuple[str, str]], roles: list[str], cfg: dict, carpeta: 
               + json.dumps(datos, ensure_ascii=False, indent=1)
               + f"\n\nEl último clip termina congelado con el cartel \"{cierre or 'FIN'}\".")
     modelo = cfg.get("claude", {}).get("modelo", "claude-sonnet-5-5")
-    respuesta = claude.preguntar(SISTEMA, pedido, carpeta, modelo)
+    from . import tendencias
+    sistema = SISTEMA + tendencias.bloque_editor(cfg)   # el ritmo de los éxitos de ahora, si se midió
+    respuesta = claude.preguntar(sistema, pedido, carpeta, modelo)
     try:
         plan = claude.extraer_json(respuesta)
     except ValueError:   # un JSON roto no tira la edición: se le pide a Claude que lo corrija (sin imágenes)

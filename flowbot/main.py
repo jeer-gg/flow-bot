@@ -543,6 +543,7 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
             time.sleep(2)
             foto(spec["nombre"], f"menú {spec['nombre']}")
             if spec["nombre"] == "config_agentes":
+                _explorar_memoria(flow, tg, foto)
                 _explorar_video_predeterminado(flow, tg, foto)
             if spec["nombre"] == "ingredientes":
                 _explorar_ingredientes(flow, tg, foto)
@@ -550,6 +551,7 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
             time.sleep(1)
         except Exception as e:  # noqa: BLE001
             log.warning("explorar %s: %s", spec["nombre"], e)
+    _explorar_crear_personaje(flow, tg, foto)
     try:
         if caja:
             caja.click()
@@ -557,6 +559,52 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
             flow.page.keyboard.press("Delete")
     except Exception:  # noqa: BLE001
         pass
+
+
+def _explorar_memoria(flow, tg, foto) -> None:
+    """Configuración de agentes → Memoria → 'Agregar nueva': solo abre el formulario y lo fotografía."""
+    from .flow import _rx
+    try:
+        b = flow.page.get_by_role("button", name=_rx(r"(?i)agregar nueva|add new"))
+        if b.count() and b.first.is_visible():
+            b.first.click()
+            time.sleep(2)
+            foto("memoria_nueva", "formulario de Memoria del agente (no se guardó nada)")
+            flow.page.keyboard.press("Escape")
+            time.sleep(1)
+        else:
+            tg.avisar("explorar: no vi 'Agregar nueva' en la Memoria del agente")
+    except Exception as e:  # noqa: BLE001
+        log.warning("explorar memoria: %s", e)
+
+
+def _explorar_crear_personaje(flow, tg, foto) -> None:
+    """Menú '+' de arriba → 'Crear un personaje' y 'Nueva escena': abre los formularios sin guardar."""
+    from .flow import _rx
+    for opcion, nombre in (("crear un personaje|create a character", "crear_personaje"),
+                           ("nueva escena|new scene", "nueva_escena")):
+        try:
+            mas = flow.page.get_by_role("button", name=_rx(r"(?i)agregar men[uú] de contenido|add media menu"))
+            if not mas.count():
+                tg.avisar("explorar: no vi el menú + de arriba")
+                return
+            mas.first.click()
+            time.sleep(1.5)
+            item = flow.page.get_by_role("menuitem", name=_rx(f"(?i){opcion}"))
+            if not item.count():
+                item = flow.page.get_by_text(_rx(f"(?i){opcion}"))
+            if not item.count():
+                tg.avisar(f"explorar: no vi la opción {nombre}")
+                flow.page.keyboard.press("Escape")
+                continue
+            item.first.click()
+            time.sleep(3)
+            foto(nombre, f"formulario {nombre.replace('_', ' ')} (no se guardó nada)")
+            for _ in range(2):
+                flow.page.keyboard.press("Escape")
+                time.sleep(1)
+        except Exception as e:  # noqa: BLE001
+            log.warning("explorar %s: %s", nombre, e)
 
 
 def _explorar_ingredientes(flow, tg, foto) -> None:

@@ -65,7 +65,7 @@ def cargar(ruta_config: str | None = None, ruta_env: str | None = None) -> dict:
     cfg["secretos"]["gemini_key"] = (cfg["secretos"]["gemini_keys"] or [""])[0]
     cfg["navegador"]["perfil"] = _ruta(cfg["navegador"]["perfil"])
     cfg["carpetas"]["salida"] = _ruta(cfg["carpetas"]["salida"])
-    if cfg["montaje"].get("musica"):
+    if cfg["montaje"].get("musica") and cfg["montaje"]["musica"] != "auto":
         cfg["montaje"]["musica"] = _ruta(cfg["montaje"]["musica"])
     validar(cfg)
     k = int(os.environ.get("FLOWBOT_CUENTA") or 1)   # login/sesion/explorar de otra cuenta de Google
@@ -106,7 +106,7 @@ def validar(cfg: dict) -> None:
         errores.append("guion.tropos debe ser una lista")
     if not g.get("modelos"):
         errores.append("guion.modelos no puede estar vacío")
-    if cfg["montaje"].get("musica") and not Path(cfg["montaje"]["musica"]).exists():
+    if cfg["montaje"].get("musica") not in (None, "", "auto") and not Path(cfg["montaje"]["musica"]).exists():
         errores.append(f"no existe la música: {cfg['montaje']['musica']}")
     if not errores and escenas_por_dia(cfg) == 0:
         errores.append("con esos créditos no alcanza ni para una escena")

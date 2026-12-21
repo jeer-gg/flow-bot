@@ -160,12 +160,15 @@ def montar(clips: list[tuple[str, str]], salida: str, cfg: dict,
     _correr(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lista),
              "-c", "copy", "-movflags", "+faststart", str(unido)])
     m = cfg["montaje"]
-    if m.get("musica"):
+    musica = m.get("musica")
+    if musica == "auto":   # fondo dramático generado por el bot (sin derechos de autor)
+        musica = generar_musica(str(carpeta / "musica.m4a"), (info(str(unido))["duracion"] or 60) + 2)
+    if musica:
         _correr([
-            "ffmpeg", "-y", "-v", "error", "-i", str(unido), "-stream_loop", "-1", "-i", m["musica"],
+            "ffmpeg", "-y", "-v", "error", "-i", str(unido), "-stream_loop", "-1", "-i", musica,
             "-filter_complex",
             f"[1:a]volume={float(m['volumen_musica'])}[mus];"
-            "[0:a][mus]amix=inputs=2:duration=first:dropout_transition=0[a]",
+            "[0:a][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
             "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
             "-movflags", "+faststart", salida,
         ])
@@ -458,3 +461,32 @@ def ajustar_peso(ruta: str, max_mb: float = 45.0) -> str:
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", salida])
     os.replace(salida, ruta)
     return ruta
+
+
+# acordes de telenovela (menor, con tensión): La m – Fa – Re m – Mi, 8 s cada uno
+ACORDES = [(110.00, 130.81, 164.81), (87.31, 110.00, 130.81), (73.42, 87.31, 110.00), (82.41, 103.83, 123.47)]
+
+
+def generar_musica(salida: str, duracion: float, seg_acorde: float = 8.0) -> str:
+    """Fondo de cuerdas sintéticas: acordes menores lentos con trémolo suave y un bajo que respira."""
+    def nota(f: float, peso: float) -> str:
+        # cuerda: fundamental + 2 armónicos y un segundo oscilador desafinado (coro)
+        return (f"{peso}*(sin(2*PI*{f}*t)+0.5*sin(2*PI*{2 * f}*t)+0.25*sin(2*PI*{3 * f}*t)"
+                f"+0.7*sin(2*PI*{f * 1.004}*t))")
+    tramos = []
+    for i, (a, b, c) in enumerate(ACORDES):
+        acorde = "+".join([nota(a, 0.30), nota(b, 0.22), nota(c, 0.18), nota(a / 2, 0.35)])
+        tramos.append((i, acorde))
+    ciclo = seg_acorde * len(ACORDES)
+    expr = "0"
+    for i, acorde in reversed(tramos):
+        expr = f"if(lt(mod(t\\,{ciclo})\\,{seg_acorde * (i + 1)})\\,{acorde}\\,{expr})"
+    # que cada acorde entre y salga suave (sin clics) y respire con un trémolo lento
+    envolvente = (f"pow(sin(PI*mod(t\\,{seg_acorde})/{seg_acorde})\\,0.4)"
+                  "*(0.85+0.15*sin(2*PI*0.25*t))")
+    _correr(["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
+             "-i", f"aevalsrc=exprs='0.5*({expr})*{envolvente}':s=44100:d={duracion:.1f}",
+             "-af", "lowpass=f=1800,aecho=0.8:0.6:60|180:0.25|0.15,afade=t=in:d=2,"
+                    f"afade=t=out:st={max(0.0, duracion - 2.5):.1f}:d=2.5,alimiter=limit=0.7",
+             "-ac", "2", "-c:a", "aac", "-b:a", "128k", salida])
+    return salida

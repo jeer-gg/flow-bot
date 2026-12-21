@@ -112,6 +112,43 @@ def subtitulos(url: str, idioma: str = "es", palabras: int = 260) -> str:
     return ""
 
 
+def medir_ritmo(url: str, segundos: int = 45) -> dict | None:
+    """Baja en baja calidad los primeros segundos del video y cuenta los cortes de plano (ffmpeg scdet).
+    Devuelve {"plano": segundos promedio por plano, "duracion": duración total del video}."""
+    import subprocess
+    import tempfile
+    from yt_dlp import YoutubeDL
+    from yt_dlp.utils import download_range_func
+    with tempfile.TemporaryDirectory() as tmp:
+        opciones = {"quiet": True, "no_warnings": True, "logger": _Silencio(), "socket_timeout": 20,
+                    "format": "worstvideo[height>=240][ext=mp4]/worst[height>=240]/worst",
+                    "outtmpl": f"{tmp}/v.%(ext)s", "download_ranges": download_range_func(None, [(0, segundos)]),
+                    "force_keyframes_at_cuts": False}
+        with YoutubeDL(opciones) as y:
+            info = y.extract_info(url, download=True) or {}
+        archivos = list(Path(tmp).glob("v.*"))
+        if not archivos:
+            return None
+        r = subprocess.run(["ffmpeg", "-v", "info", "-i", str(archivos[0]), "-an", "-vf",
+                            "scale=180:-2,scdet=threshold=12", "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=180)
+        cortes = len(re.findall(r"lavfi\.scd\.time", r.stderr))
+        dur = min(float(info.get("duration") or segundos), segundos)
+        if dur < 10:
+            return None
+        return {"plano": round(dur / (cortes + 1), 2), "duracion": float(info.get("duration") or 0)}
+
+
+def ritmo_promedio(medidas: list[dict]) -> dict | None:
+    """Mediana de lo medido en los éxitos (se ignoran los extremos)."""
+    planos = sorted(m["plano"] for m in medidas if m and 0.3 <= m.get("plano", 0) <= 8)
+    if len(planos) < 2:
+        return None
+    duraciones = sorted(m["duracion"] for m in medidas if m and m.get("duracion"))
+    return {"plano": planos[len(planos) // 2], "duracion": duraciones[len(duraciones) // 2] if duraciones else 0,
+            "videos": len(planos)}
+
+
 def buscar(cfg: dict) -> list[dict]:
     """Videos que funcionaron: outliers de canal primero, luego los de muchas vistas."""
     a = _ajustes(cfg)
@@ -242,13 +279,19 @@ def actualizar(cfg: dict, hoy: str, api_base: str | None = None) -> dict | None:
         except Exception as e:  # noqa: BLE001
             log.info("Sin subtítulos de %s: %s", v["url"], str(e)[:100])
     leidos = videos[: int(a.get("con_subtitulos", 12))]
+    medidas = []
+    for v in leidos[: int(a.get("medir_ritmo", 5))]:   # cómo están EDITADOS los que funcionan
+        try:
+            medidas.append(medir_ritmo(v["url"]))
+        except Exception as e:  # noqa: BLE001
+            log.info("No pude medir el ritmo de %s: %s", v["url"], str(e)[:100])
     try:
         resumenes = _resumenes(cfg, leidos, api_base)
         sintesis, quien = _sintesis(cfg, leidos, resumenes, api_base)
     except Exception as e:  # noqa: BLE001
         log.warning("No pude analizar las tendencias: %s", e)
         return None
-    datos = {"fecha": hoy, "analista": quien, **_limpiar(sintesis),
+    datos = {"fecha": hoy, "analista": quien, **_limpiar(sintesis), "ritmo": ritmo_promedio(medidas),
              "videos": [{k: v.get(k) for k in ("titulo", "url", "vistas", "veces", "canal")} for v in leidos]}
     if not datos["tramas"]:
         return None
@@ -285,3 +328,16 @@ def informe(d: dict) -> str:
     if d.get("funciona"):
         lineas.append("Lo que más retiene: " + "; ".join(d["funciona"][:3]))
     return "\n".join(lineas)
+
+
+def bloque_editor(cfg: dict) -> str:
+    """El ritmo de edición medido en los éxitos de ahora, para el editor (vacío si no hay medida)."""
+    r = (leer(cfg) or {}).get("ritmo") or {}
+    if not r.get("plano"):
+        return ""
+    plano = max(0.8, min(3.0, float(r["plano"])))
+    txt = (f"\nRITMO MEDIDO HOY en {r.get('videos', 0)} novelas cortas exitosas: cambian de plano cada "
+           f"{plano:.1f} s en promedio. Usa ese ritmo (±0,3 s) en vez del de referencia")
+    if r.get("duracion"):
+        txt += f"; esos videos duran unos {int(r['duracion'])} s"
+    return txt + ".\n"

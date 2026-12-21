@@ -238,3 +238,12 @@ def test_sin_tiempo(monkeypatch):
     monkeypatch.setenv("FLOWBOT_LIMITE_MINUTOS", "320")
     assert not main._sin_tiempo(time.time() - 60 * 200)
     assert main._sin_tiempo(time.time() - 60 * 290)
+
+
+def test_musica_automatica(cfg, clips, tmp_path):
+    """Con musica: auto el bot genera un fondo dramático y las voces no bajan de volumen."""
+    cfg["montaje"]["musica"] = "auto"
+    cfg["montaje"]["estilo"] = "simple"
+    final = montaje.montar([(clips[0], "hola"), (clips[1], "adiós")], str(tmp_path / "f.mp4"), cfg)
+    assert montaje.info(final)["duracion"] > 3
+    assert list((tmp_path).rglob("musica.m4a"))

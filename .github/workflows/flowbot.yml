@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "47 8 * * *"    # 4:47 a. m. en República Dominicana (8:47 UTC), de madrugada
     - cron: "47 10 * * *"   # 6:47 a. m.: respaldo. Si el episodio de hoy ya salió, no hace nada
+    - cron: "47 12 * * *"   # 8:47 a. m.: otro respaldo por si GitHub se saltó los anteriores
+    - cron: "47 15 * * *"   # 11:47 a. m.: último respaldo del día
   workflow_dispatch:
     inputs:
       accion:

@@ -45,8 +45,8 @@ guion:
   escritor: "claude"
   pausa_saturado: 20   # segundos a esperar si Google está saturado (503) antes de reintentar
   modelos: ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"]
-  # Para jerga dominicana cambia esta línea.
-  idioma_dialogos: "español mexicano norteño, con jerga natural"
+  # Para acento dominicano pon por ejemplo: "español dominicano, con jerga natural".
+  idioma_dialogos: "español latino neutro de telenovela, natural y con modismos ligeros"
   # Temporada: al cambiarla, la próxima corrida empieza una historia nueva con el elenco de abajo.
   temporada: "personas-1"
   estilo_visual: >-
@@ -156,8 +156,8 @@ montaje:
   subtitulos_reales: true   # Gemini escucha cada clip y subtitula lo que de verdad se dice (no el guion)
   texto_gancho: true    # la incógnita en grande arriba durante la primera escena
   texto_final: true     # "CONTINUARÁ..." al final de cada parte (o "FIN")
-  musica: ""            # ruta a un .mp3 opcional para poner de fondo
-  volumen_musica: 0.12
+  musica: "auto"        # "auto" = fondo dramático que genera el bot; o la ruta a un .mp3 tuyo; "" = sin música
+  volumen_musica: 0.3   # bajito, debajo de las voces
   preset: "ultrafast"   # para el estilo simple
   # "viral" = como las novelas virales de referencia: corte/zoom cada ~1.5 s, subtítulos de 1-3 palabras,
   # silencios recortados, golpes de sonido en los giros y final congelado con "CONTINUARÁ".
@@ -206,4 +206,5 @@ tendencias:
   vistas_minimas: 300000     # de las búsquedas, solo los que pasan esto
   maximo: 30
   con_subtitulos: 12         # cuántos se leen por dentro
+  medir_ritmo: 5             # de esos, a cuántos se les mide el ritmo de edición (cortes por segundo)
   sintesis_con_claude: true
