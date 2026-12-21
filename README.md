@@ -101,7 +101,7 @@ El guion, el montaje y el envío a Telegram salen directo desde GitHub.
 **Para que el Android no falle:** en Ajustes → Red → VPN → Tailscale activa **VPN siempre activa**
 (así Tailscale vuelve solo si el teléfono se reinicia), y déjalo en el cargador.
 
-Todos los días a las **10:17 a. m.** corre solo, con una corrida de respaldo a las **2:17 p. m.**
+Todos los días a las **4:47 a. m.** corre solo (de madrugada), con una corrida de respaldo a las **6:47 a. m.**
 (si el episodio ya salió, la de la tarde no hace nada ni usa el Android). Las horas se cambian en
 `.github/workflows/flowbot.yml`, en hora UTC (= hora dominicana + 4).
 

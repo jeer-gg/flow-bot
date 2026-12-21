@@ -2,8 +2,8 @@ name: flow-bot
 
 on:
   schedule:
-    - cron: "17 14 * * *"   # 10:17 a. m. en República Dominicana (14:17 UTC)
-    - cron: "17 18 * * *"   # 2:17 p. m.: respaldo. Si el episodio de hoy ya salió, no hace nada
+    - cron: "47 8 * * *"    # 4:47 a. m. en República Dominicana (8:47 UTC), de madrugada
+    - cron: "47 10 * * *"   # 6:47 a. m.: respaldo. Si el episodio de hoy ya salió, no hace nada
   workflow_dispatch:
     inputs:
       accion:
