@@ -213,6 +213,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     pendientes = [i for i in range(len(ep["escenas"]))
                   if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
     sin_creditos = False
+    detenido = False   # Flow paró por un problema: las escenas que faltan se hacen en la próxima corrida
     if pendientes:
         huellas = {hashlib.sha256(_clip(carpeta, r).read_bytes()).hexdigest()   # nunca aceptar como nuevo
                    for r in estado["clips"].values() if _clip(carpeta, r).exists()}  # un clip que ya tenemos
@@ -298,6 +299,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                         tg.documento(flow.inventario(str(carpeta / "inventario_error.json")))
                     except Exception:  # noqa: BLE001
                         pass
+                    detenido = True
                     if not estado["clips"]:
                         return SALIDA_ERROR
                     break
@@ -318,11 +320,15 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     hechos = {i for i in estado["clips"] if _clip(carpeta, estado["clips"][i]).exists()}
     faltan_n = len(ep["escenas"]) - len(hechos)
     dias_viejo = (dt.date.fromisoformat(hoy) - dt.date.fromisoformat(dia)).days
-    if sin_creditos and faltan_n and dias_viejo < DIAS_PARA_RETOMAR:
-        # sin el final no hay gancho: mejor terminarlo mañana con créditos nuevos que mandarlo cojo
-        tg.avisar(f"flow-bot: se acabaron los créditos de Flow con {len(hechos)} de {len(ep['escenas'])} "
-                  "escenas. Mañana termino las que faltan y te lo mando completo.\n"
-                  "(Si pasa seguido, puede que Flow haya cambiado el costo por video: revisa costo_por_clip.)")
+    if (sin_creditos or detenido) and faltan_n and dias_viejo < DIAS_PARA_RETOMAR:
+        # sin el final no hay gancho: mejor terminarlo después que mandarlo cojo
+        if sin_creditos:
+            tg.avisar(f"flow-bot: se acabaron los créditos de Flow con {len(hechos)} de {len(ep['escenas'])} "
+                      "escenas. Mañana termino las que faltan y te lo mando completo.\n"
+                      "(Si pasa seguido, puede que Flow haya cambiado el costo por video: revisa costo_por_clip.)")
+        else:
+            tg.avisar(f"flow-bot: llevo {len(hechos)} de {len(ep['escenas'])} escenas. No mando el episodio cojo: "
+                      "en la próxima corrida termino las que faltan y te lo mando completo.")
         return SALIDA_OK
 
     final = str(carpeta / f"{dia}_babynovela.mp4")

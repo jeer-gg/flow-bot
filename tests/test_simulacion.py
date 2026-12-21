@@ -278,6 +278,8 @@ def test_segunda_cuenta_sigue_cuando_la_primera_se_queda_sin_creditos(cfg, sim):
     assert cfgmod.cuentas(cfg) == 1                      # sin login de la cuenta 2, solo hay una
     iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
     assert cfgmod.cuentas(cfg) == 2                      # "auto": se activa sola tras su login
+    assert cfgmod.escenas_por_dia(cfg) == 9              # con 2 cuentas: episodio de más de 1 minuto
+    cfg["creditos"]["maximo_escenas"] = 5                # aquí: 5 escenas, la cuenta 1 alcanza para 2
     assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
     hechas = [g["cuenta"] for g in sim.generaciones if "error" not in g]
     assert hechas.count("1") >= 2 and "2" in hechas
@@ -295,6 +297,7 @@ def test_forzar_dia_usado_y_empezar_por_la_cuenta_2(cfg, sim, monkeypatch):
     Forzar nunca repite un episodio de verdad ya enviado."""
     from flowbot import config as cfgmod
     sim.creditos_cuenta = {"1": 50, "2": 50}
+    cfg["creditos"]["maximo_escenas"] = 5                # 5 escenas: le alcanza solo a la cuenta 2
     iniciar_sesion(cfg)
     iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
     carpeta = Path(cfg["carpetas"]["salida"]) / "2026-12-20"

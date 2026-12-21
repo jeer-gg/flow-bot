@@ -10,7 +10,7 @@ import pytest
 
 from flowbot import acciones, estado, guion, main, montaje
 from flowbot.control import LoginRemoto
-from flowbot.flow import SESION_DESCONOCIDA, ErrorFlow, Flow
+from flowbot.flow import SESION_DESCONOCIDA, ErrorFlow, FalloGeneracion, Flow
 from tests.conftest import iniciar_sesion
 
 
@@ -444,3 +444,56 @@ def test_agente_sin_video_para_al_primer_intento(cfg, sim, tmp_path):
         with pytest.raises(ErrorFlow, match="no creó ningún video"):
             f.generar("escena", str(tmp_path / "a.mp4"))
     assert len(sim.generaciones) == 1
+
+
+def test_claude_escribe_el_guion(cfg, sim, claude_falso, monkeypatch):
+    """Con escritor: claude, el guion lo escribe Claude y Gemini ni se llama."""
+    monkeypatch.setenv("FAKE_CLAUDE", "guion")
+    cfg["guion"]["escritor"] = "claude"
+    ep = guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+    assert ep["modelo"].startswith("claude") and len(ep["escenas"]) == 5
+    assert not sim.gemini["llamadas"]
+    monkeypatch.setenv("FAKE_CLAUDE", "basura")                 # Claude falla: lo escribe Gemini
+    ep = guion.escribir_episodio(cfg, 5, [], os.environ["FLOWBOT_GEMINI_API"])
+    assert ep["modelo"].startswith("gemini")
+
+
+def test_escenarios_fijos_y_continuidad(cfg):
+    """El mismo escenario se repite exacto en cada prompt y las escenas seguidas piden continuidad."""
+    from tests.simulador import _respuesta_gemini
+    crudo = _respuesta_gemini(5, 1)
+    crudo["escenarios"] = {"cuarto": "bright modern nursery, pale gray walls, white crib with pink blanket",
+                           "patio": "small backyard with green grass and a red plastic slide, midday sun"}
+    for i, e in enumerate(crudo["escenas"]):
+        e["escenario"] = "patio" if i == 4 else "cuarto"
+    ep = guion.validar_episodio(crudo, cfg, 5)
+    prompts = [guion.prompt_veo(e, cfg) for e in ep["escenas"]]
+    assert all("pale gray walls, white crib" in p for p in prompts[:4]) and "red plastic slide" in prompts[4]
+    assert "Continuity" not in prompts[0] and "Continuity" in prompts[1] and "Continuity" not in prompts[4]
+    for p in prompts:
+        assert "TikTok" not in p and "no adults" in p.lower() and "no logos" in p.lower()
+
+
+def test_escena_bloqueada_por_google_se_reintenta_suave_al_momento(cfg, sim, tmp_path):
+    """Google bloquea la escena ('minor in an unsafe context'): no se esperan 10 min, se pasa al reintento."""
+    sim.modo.update(agente=True, bloquear_si="slaps")
+    cfg["flow"]["espera_maxima_segundos"] = 120
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        t0 = time.time()
+        with pytest.raises(FalloGeneracion, match="bloqueó"):
+            f.generar("Yuli slaps the table", str(tmp_path / "a.mp4"))
+        assert time.time() - t0 < 30
+        assert f.generar("Yuli confronts him", str(tmp_path / "b.mp4"))   # el suave sí sale
+
+
+def test_con_dos_cuentas_el_episodio_dura_mas_de_un_minuto(cfg, tmp_path):
+    from flowbot import config as cfgmod
+    assert cfgmod.escenas_por_dia(cfg) == 5
+    Path(cfgmod.perfil_de(cfg, 2)).mkdir(parents=True)
+    cfg["creditos"]["maximo_escenas"] = 9
+    assert cfgmod.escenas_por_dia(cfg) == 9
+    assert len(guion.estructura(9)) == 9 and guion.estructura(9)[-1] == "cliffhanger"

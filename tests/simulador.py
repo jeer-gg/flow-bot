@@ -144,6 +144,12 @@ $('#generar').onclick = async () => {
   const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt})});
   const j = await r.json();
   if (MODO.agente && MODO.agente_sin_video) { creditos(); return; }   // el agente contesta pero no hace video
+  if (MODO.agente && MODO.bloquear_si && prompt.includes(MODO.bloquear_si)) {   // filtro de seguridad de Google
+    const t = document.createElement('flow-grid-tile-container'); t.setAttribute('role', 'group');
+    t.innerHTML = `<div>warning</div><div>No se pudo completar la acción</div>
+      <div>This result was blocked because it may include a minor in an unsafe context.</div>`;
+    $('#galeria').prepend(t); creditos(); return;
+  }
   if (MODO.agente && !j.error) {   // Flow con agente: miniatura que "se genera" y luego se abre
     for (const url of j.clips) {
       const t = document.createElement('flow-grid-tile-container');

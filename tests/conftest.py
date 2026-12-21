@@ -75,7 +75,7 @@ def cfg(sim, tmp_path, monkeypatch):
         "carpetas": {"salida": str(tmp_path / "salida")},
         "telegram": {"enviar_clips_al_momento": False},   # las pruebas cuentan mensajes exactos
         "tendencias": {"activo": False},                   # sin internet real en las pruebas
-        "guion": {"pausa_saturado": 0},
+        "guion": {"pausa_saturado": 0, "escritor": "gemini"},
         "claude": {"guion_respaldo": False},               # se activa solo en su prueba
     }
     ruta = tmp_path / "config.yaml"

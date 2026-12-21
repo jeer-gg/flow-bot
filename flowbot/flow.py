@@ -511,6 +511,9 @@ class Flow:
             time.sleep(1)
             if agente and self._clip_de_miniatura(sel_tile, antes, destino):
                 return destino
+            if agente and self._miniatura_bloqueada(sel_tile):
+                raise FalloGeneracion("Google bloqueó la escena por sus filtros de seguridad "
+                                      "(devuelve el crédito); la reintento más suave")
             nuevos = [x for x in self._srcs() if _sin_query(x) not in antes]
             for src in nuevos:
                 time.sleep(2)  # que termine de asentarse el elemento
@@ -540,6 +543,23 @@ class Flow:
                             f"min no conseguí el video: {detalle}. Me detengo para no gastar créditos; "
                             "te mando lo que se ve en Flow.")
         raise FalloGeneracion("Se acabó el tiempo de espera del clip")
+
+    def _miniatura_bloqueada(self, sel_tile: str) -> bool:
+        """La miniatura nueva dice 'No se pudo completar la acción / This result was blocked…'."""
+        rx = _rx(self.sel.get("tile_bloqueado", "no se pudo completar|was blocked"))
+        try:
+            textos = self.page.locator(f"{sel_tile}:not([data-fb-viejo])").all_inner_texts()
+        except PWError:
+            return False
+        for t in textos:
+            if rx.search(t):
+                try:  # que no se cuente de nuevo
+                    self.page.evaluate("s => document.querySelectorAll(s).forEach(t => t.dataset.fbViejo = '1')",
+                                       sel_tile)
+                except PWError:
+                    pass
+                return True
+        return False
 
     def _clip_de_miniatura(self, sel_tile: str, antes: set, destino: str) -> bool:
         """Flow con agente: el video nuevo aparece como miniatura. Cuando está lista (ícono de play),

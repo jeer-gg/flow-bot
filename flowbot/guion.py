@@ -62,7 +62,10 @@ def estructura(n: int, final: bool = False) -> list[str]:
             4: ["gancho", "escalada", "giro", cierre], 5: ["gancho", "pista", "escalada", "giro", cierre]}
     if n in base:
         return base[n]
-    return ["gancho", "pista"] + ["escalada"] * (n - 4) + ["giro", cierre]
+    # episodios largos (de más de 1 minuto): dos giros para que no decaiga a la mitad
+    medio = ["pista", "escalada", "giro", "pista"] + ["escalada"] * max(0, n - 7)
+    return ["gancho"] + medio[: n - 4] + ["escalada", "giro", cierre] if n >= 7 else \
+        ["gancho", "pista"] + ["escalada"] * (n - 4) + ["giro", cierre]
 
 
 # ---------- historias por partes ----------
@@ -199,6 +202,20 @@ Escribe exactamente {n} escenas. Cada escena = 1 video de 8 segundos cortado en 
 (multi-shot, 1 a 3 s cada uno). Estructura:
 {pasos}
 
+COHERENCIA (cada escena se genera por separado, así que todo lo que debe verse igual se repite):
+- Esta parte pasa en 1 o como mucho 2 ESCENARIOS. Descríbelos una sola vez en "escenarios", muy concretos
+  (cuarto, color de paredes, muebles y objetos, luz, hora del día) y usa siempre el mismo nombre en cada escena.
+- Las escenas son momentos SEGUIDOS de la misma situación, como una escena de novela partida en varios clips:
+  la escena siguiente empieza justo donde terminó la anterior (mismo lugar, mismas posiciones, mismo
+  momento), solo cambia el ángulo de cámara. Cambia de escenario solo si la historia lo pide.
+- Cada plano dice quién está en cuadro, dónde está parado, qué hace y su expresión, en una frase visual.
+- Solo actúan bebés del ELENCO: nunca adultos, manos de adulto ni gente extra.
+- Google bloquea videos de bebés en situaciones "inseguras". El drama va en lo que DICEN y en sus caras,
+  nunca en la acción: nada de golpes, empujones, peleas, caídas, llanto fuerte, armas, sangre, peligro,
+  encierros, secuestros, besos ni romance físico, ni bebés solos en lugares peligrosos. Todos bien vestidos,
+  en lugares seguros y luminosos. Las acciones son miradas, gestos, señalar, cruzar los brazos, dar la espalda.
+- Nada de logos, marcas, letreros ni texto en pantalla.
+
 Diálogos en {g['idioma_dialogos']}. Por escena: 1 o 2 líneas, máximo {g.get('max_palabras_linea', 8)} palabras
 cada una y {g['max_palabras_dialogo']} en total. Cada línea con su tono de actuación.
 
@@ -211,10 +228,13 @@ Responde SOLO con JSON con esta forma:
   "descripcion": "texto corto para publicar + #bebés #memes #babynovelas y 2 hashtags del tema",
   "resumen": "2 frases de lo que pasó en esta parte",
   "cliffhanger": "qué quedó sin resolver al final",
+  "escenarios": {{
+    "nombre_corto": "in English, detailed: e.g. bright modern nursery, pale gray walls, white wooden crib with pink blanket, beige rug, window with daylight on the left"
+  }},
   "escenas": [
     {{
       "rol": "{roles[0]}",
-      "lugar": "in English: setting (e.g. humble Mexican house with yellow wall at sunset, taco stand, church)",
+      "escenario": "nombre_corto",
       "personajes": ["Nombre1", "Nombre2"],
       "planos": [
         {{"tipo": "close-up", "segundos": 2, "accion": "in English: what happens in this shot"}},
@@ -307,7 +327,11 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
         raise ErrorGuion(f"Gemini dio {len(escenas)} escenas y se pidieron {n}")
     roles = estructura(n, plan["final"])
     maxp = cfg["guion"]["max_palabras_dialogo"]
+    escenarios = {str(k).strip(): re.sub(r"\s+", " ", str(v)).strip()[:450]
+                  for k, v in (ep.get("escenarios") or {}).items() if str(v).strip()} \
+        if isinstance(ep.get("escenarios"), dict) else {}
     limpias = []
+    anterior = None
     for i, e in enumerate(escenas, 1):
         nombres = [p for p in (e.get("personajes") or []) if p in personajes]
         habla = e.get("habla") if e.get("habla") in personajes else None
@@ -330,9 +354,13 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
             lineas[-1]["linea"] = " ".join(pal[:-1] if len(pal) > 2 else pal) + "..."
         dialogo = " ".join(l["linea"] for l in lineas)
         efectos = [re.sub(r"\s+", " ", str(x)).strip()[:80] for x in (e.get("efectos") or []) if str(x).strip()][:3]
+        clave = str(e.get("escenario") or "").strip()
+        lugar = escenarios.get(clave) or str(e.get("lugar") or "").strip()[:450]
         limpias.append({"rol": rol, "personajes": nombres, "habla": lineas[0]["habla"] if lineas else (habla or nombres[0]),
                         "dialogo": dialogo, "dialogos": lineas, "planos": planos, "efectos": efectos,
-                        "lugar": str(e.get("lugar") or "").strip()[:200], "accion": accion})
+                        "lugar": lugar, "escenario": clave, "accion": accion,
+                        "continua": bool(lugar) and lugar == anterior})
+        anterior = lugar
     titulo = str(ep["titulo"]).strip()[:120]
     return {
         "historia": (plan["historia"] or str(ep.get("historia") or titulo)).strip()[:120],
@@ -376,8 +404,12 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     s = suavizar if suave else (lambda t: t)
     fichas = "; ".join(f"{n} is {g['personajes'][n].strip()}" for n in escena["personajes"])
     partes = [g["estilo_visual"].strip(), f"Characters (keep outfits exactly): {fichas}."]
+    partes.append("Each character must look exactly as described in every shot: same face, hair and outfit.")
     if escena.get("lugar"):
-        partes.append(f"Setting: {escena['lugar']}.")
+        partes.append(f"Setting (keep exactly the same): {escena['lugar']}.")
+    if escena.get("continua"):
+        partes.append("Continuity: this picks up the exact moment where the previous clip ended, same room, "
+                      "same lighting, same character positions; only the camera angle changes.")
     planos = escena.get("planos") or []
     if planos:
         tomas = "; ".join(f"Shot {i} ({p['tipo']}, {p['segundos']}s): {s(p['accion'])}"
@@ -400,7 +432,7 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
         partes.append("Sound effects: " + ", ".join(escena["efectos"]) + ".")
     if suave:
         partes.append("Wholesome, playful, family-friendly comedy tone; all babies fully dressed.")
-    partes.append("Baby voices only. No music. No subtitles, no text on screen.")
+    partes.append("Toddlers only, no adults in frame. Baby voices only. No music. No subtitles, no text, no logos, no watermarks on screen.")
     return " ".join(partes)
 
 
@@ -454,15 +486,25 @@ def _modelos_disponibles(clave: str, api_base: str | None) -> list[str]:
 
 def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None = None,
                       plan: dict | None = None) -> dict:
+    """El guion lo escribe Claude (guion.escritor: claude) y, si falla, Gemini (y al revés)."""
     plan = plan or siguiente_parte(cfg, historial)
-    ep, modelo = pedir_json(cfg, _instrucciones(cfg, n, historial, plan), api_base,
-                            lambda d: validar_episodio(d, cfg, n, plan))
+    texto = _instrucciones(cfg, n, historial, plan)
+    procesar = lambda d: validar_episodio(d, cfg, n, plan)  # noqa: E731
+    ep = None
+    if cfg["guion"].get("escritor", "gemini") == "claude" and _claude_listo():
+        try:
+            ep, modelo = _pedir_json_claude(cfg, texto, procesar)
+        except Exception as e:  # noqa: BLE001 - Gemini lo intenta después
+            log.warning("Claude no pudo escribir el guion (%s); lo escribe Gemini", str(e)[:200])
+    if ep is None:
+        ep, modelo = pedir_json(cfg, texto, api_base, procesar,
+                                respaldo_claude=cfg["guion"].get("escritor", "gemini") != "claude")
     ep["modelo"] = modelo
     return ep
 
 
 def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lambda d: d,
-               temperatura: float = 1.0):
+               temperatura: float = 1.0, respaldo_claude: bool = True):
     """Le pide un JSON a Gemini. Devuelve (resultado, modelo).
     Varias claves (como en explicativos-bot): GEMINI_API_KEY puede tener varias separadas por coma,
     y GEMINI_API_KEY_PAGO se usa después. Empieza por la primera; si con ella no funciona ningún modelo
@@ -481,7 +523,7 @@ def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lamb
             fallos.append(f"Clave {n + 1} de {len(claves)}: {e}")
             if n + 1 < len(claves):
                 log.warning("Gemini no funcionó con la clave %s; pruebo con la siguiente", n + 1)
-    if cfg.get("claude", {}).get("guion_respaldo", True) and _claude_listo():
+    if respaldo_claude and cfg.get("claude", {}).get("guion_respaldo", True) and _claude_listo():
         try:
             log.warning("Gemini no respondió con ninguna clave; el guion lo escribe Claude")
             return _pedir_json_claude(cfg, texto, procesar)
@@ -502,8 +544,10 @@ def _pedir_json_claude(cfg: dict, texto: str, procesar):
     import tempfile
     from . import claude
     modelo = cfg.get("claude", {}).get("modelo", "claude-sonnet-5-5")
-    sistema = ("Eres el guionista del bot. Sigue al pie de la letra las instrucciones del usuario y "
-               "responde SOLO con el objeto JSON pedido, sin texto antes ni después.")
+    sistema = ("Eres un guionista y director experto en telenovelas virales de video corto. Sigue al pie de la "
+               "letra las instrucciones del usuario, cuida que todas las escenas sean coherentes entre sí "
+               "(mismos lugares, mismo momento, mismos personajes) y responde SOLO con el objeto JSON pedido, "
+               "sin texto antes ni después.")
     error = None
     with tempfile.TemporaryDirectory() as carpeta:
         for _ in range(2):

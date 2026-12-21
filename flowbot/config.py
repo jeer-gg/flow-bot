@@ -75,7 +75,8 @@ def cargar(ruta_config: str | None = None, ruta_env: str | None = None) -> dict:
 def escenas_por_dia(cfg: dict) -> int:
     c = cfg["creditos"]
     costo = c["costo_por_clip"] * max(1, int(cfg["flow"]["salidas_por_prompt"]))
-    return max(0, min(int(c["maximo_escenas"]), int(c["diarios"]) // costo))
+    # los créditos de todas las cuentas con sesión (cuenta 1 + cuenta 2...) se suman
+    return max(0, min(int(c["maximo_escenas"]), int(c["diarios"]) * cuentas(cfg) // costo))
 
 
 def validar(cfg: dict) -> None:
