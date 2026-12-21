@@ -506,7 +506,7 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
 
 
 def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lambda d: d,
-               temperatura: float = 1.0, respaldo_claude: bool = True):
+               temperatura: float = 1.0, respaldo_claude: bool = True, partes: list | None = None):
     """Le pide un JSON a Gemini. Devuelve (resultado, modelo).
     Varias claves (como en explicativos-bot): GEMINI_API_KEY puede tener varias separadas por coma,
     y GEMINI_API_KEY_PAGO se usa después. Empieza por la primera; si con ella no funciona ningún modelo
@@ -519,7 +519,7 @@ def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lamb
         fallos.append("Falta GEMINI_API_KEY")
     for n, clave in enumerate(claves):
         try:
-            return _pedir_json_con(cfg, clave, texto, api_base, procesar, temperatura)
+            return _pedir_json_con(cfg, clave, texto, api_base, procesar, temperatura, partes)
         except ErrorGuion as e:
             todas_malas = todas_malas and isinstance(e, ErrorClave)
             fallos.append(f"Clave {n + 1} de {len(claves)}: {e}")
@@ -580,9 +580,10 @@ def _corto(r: requests.Response) -> str:
     return _motivo(r)
 
 
-def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, temperatura: float):
+def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, temperatura: float,
+                    partes: list | None = None):
     cuerpo = {
-        "contents": [{"role": "user", "parts": [{"text": texto}]}],
+        "contents": [{"role": "user", "parts": list(partes or []) + [{"text": texto}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": temperatura},
     }
     errores = []
@@ -640,3 +641,38 @@ def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, tempe
     for e in errores:
         ultimos[e.split(":", 1)[0]] = e
     raise ErrorGuion("ningún modelo funcionó — " + "; ".join(list(ultimos.values())[-5:]))
+
+
+# ---------- subtítulos con lo que de verdad se dijo ----------
+PIDE_TRANSCRIPCION = """Transcribe EXACTAMENTE lo que dicen las voces en este audio (español). Es un clip de
+una telenovela; el guion decía: "{esperado}". Si dicen lo mismo o casi, usa la ortografía y los signos del
+guion; si dicen otra cosa, escribe lo que de verdad se oye. No agregues ruidos, música ni nombres de quién habla.
+Responde SOLO con JSON: {{"texto": "lo que se dice", "hay_voz": true}}"""
+
+
+def transcribir(cfg: dict, ruta_clip: str, esperado: str, api_base: str | None = None) -> str:
+    """Devuelve lo que de verdad se dice en el clip (para los subtítulos). Si algo falla, el guion."""
+    import base64
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        audio = str(Path(tmp) / "voz.mp3")
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", ruta_clip, "-vn", "-ac", "1", "-ar", "16000",
+                            "-b:a", "48k", audio], capture_output=True)
+        if r.returncode or not Path(audio).exists():
+            return esperado
+        datos = base64.b64encode(Path(audio).read_bytes()).decode()
+
+    def procesar(d):
+        if not isinstance(d, dict) or "texto" not in d:
+            raise ErrorGuion("transcripción sin texto")
+        return d
+    d, _ = pedir_json(cfg, PIDE_TRANSCRIPCION.format(esperado=esperado.replace('"', "'")), api_base, procesar,
+                      temperatura=0.0, respaldo_claude=False,
+                      partes=[{"inline_data": {"mime_type": "audio/mp3", "data": datos}}])
+    texto = re.sub(r"\s+", " ", str(d.get("texto") or "")).strip()
+    if d.get("hay_voz") is False or not texto:
+        return esperado
+    if esperado.rstrip().endswith("...") and not texto.endswith("..."):
+        texto = texto.rstrip(".!?, ") + "..."    # el corte del cliffhanger se mantiene
+    return texto[:200]

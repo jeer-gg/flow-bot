@@ -342,6 +342,14 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
             if m:
                 cuerpo = json.loads(self.rfile.read(largo))
                 modelo = m.group(1)
+                partes = cuerpo["contents"][0]["parts"]
+                if any("inline_data" in p for p in partes):   # transcripción del audio de un clip
+                    pedido = partes[-1]["text"]
+                    esperado = re.search(r'el guion decía: "(.*?)"\.', pedido, re.S).group(1)
+                    estado.gemini.setdefault("audios", []).append(esperado)
+                    dicho = estado.gemini.get("dicho") or esperado
+                    texto = json.dumps({"texto": dicho, "hay_voz": True}, ensure_ascii=False)
+                    return self._enviar(200, {"candidates": [{"content": {"parts": [{"text": texto}]}}]})
                 estado.gemini["llamadas"].append(modelo)
                 modo_clave = estado.gemini.get("clave")
                 trae_param = "key=" in self.path

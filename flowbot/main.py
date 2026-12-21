@@ -152,6 +152,25 @@ def _msg_sesion_cerrada() -> str:
             "Inicia sesión otra vez (/login, o login.sh en el teléfono) y vuelve a correr.")
 
 
+def _subtitulos_reales(cfg: dict, clips: list) -> list:
+    """Veo a veces cambia las palabras del guion: los subtítulos van con lo que de verdad se dice."""
+    from .guion import transcribir
+    salida, cambiados = [], 0
+    for ruta, texto in clips:
+        try:
+            real = transcribir(cfg, ruta, texto, os.environ.get("FLOWBOT_GEMINI_API"))
+        except Exception as e:  # noqa: BLE001 - sin transcripción se usa el guion
+            log.warning("No pude escuchar %s: %s", Path(ruta).name, str(e)[:200])
+            real = texto
+        if real != texto:
+            cambiados += 1
+            log.info("Subtítulo de %s: guion %r → dicho %r", Path(ruta).name, texto, real)
+        salida.append((ruta, real))
+    if cambiados:
+        log.info("Subtítulos corregidos con el audio real en %d de %d clips", cambiados, len(clips))
+    return salida
+
+
 def _sin_tiempo(inicio: float) -> bool:
     """True si ya no da tiempo de generar otra escena y además editar antes del límite de la corrida."""
     limite = float(os.environ.get("FLOWBOT_LIMITE_MINUTOS") or 0)
@@ -352,6 +371,8 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     # si faltó la última escena, el cartel final igual va al cierre del video
     roles = [ep["escenas"][int(i)].get("rol", "") for i in orden
              if _clip(carpeta, estado["clips"][i]).exists()]
+    if cfg["montaje"].get("subtitulos_reales", True) and cfg["montaje"].get("subtitulos", True):
+        clips = _subtitulos_reales(cfg, clips)
     planes, notas = None, ""
     if cfg["montaje"].get("editor", "claude") == "claude" and cfg["montaje"].get("estilo", "viral") == "viral":
         from . import claude as claudemod
@@ -523,6 +544,8 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
             foto(spec["nombre"], f"menú {spec['nombre']}")
             if spec["nombre"] == "config_agentes":
                 _explorar_video_predeterminado(flow, tg, foto)
+            if spec["nombre"] == "ingredientes":
+                _explorar_ingredientes(flow, tg, foto)
             flow.page.keyboard.press("Escape")
             time.sleep(1)
         except Exception as e:  # noqa: BLE001
@@ -534,6 +557,38 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
             flow.page.keyboard.press("Delete")
     except Exception:  # noqa: BLE001
         pass
+
+
+def _explorar_ingredientes(flow, tg, foto) -> None:
+    """Pestañas Personajes, Voces, Avatares y Estilo del panel de ingredientes, y el formulario para crear
+    un personaje (solo se abre y se fotografía: nunca se guarda ni se genera nada)."""
+    from .flow import _rx
+    crear = _rx(r"(?i)(crear|nuevo|agregar|añadir|create|new|add)\b.*(personaje|character|avatar|voz|voice)"
+                r"|^\s*(add|crear|create)\s*$")
+    abrir = flow.page.get_by_role("button", name=_rx("(?i)agregar ingredientes|add ingredients"))
+    for pestana in ("Personajes", "Voces", "Avatares", "Estilo"):
+        try:
+            tab = flow.page.get_by_role("tab", name=_rx(f"(?i){pestana}"))
+            if not tab.count() and abrir.count():   # un Escape pudo cerrar el panel: se vuelve a abrir
+                abrir.first.click()
+                time.sleep(2)
+            if not tab.count():
+                tg.avisar(f"explorar: no vi la pestaña {pestana}")
+                continue
+            tab.first.click()
+            time.sleep(2)
+            nombre = "ingred_" + pestana.lower()
+            foto(nombre, f"ingredientes → {pestana}")
+            if pestana in ("Personajes", "Voces", "Avatares"):
+                boton = flow.page.get_by_role("button", name=crear)
+                if boton.count() and boton.first.is_visible():
+                    boton.first.click()
+                    time.sleep(2.5)
+                    foto(nombre + "_crear", f"formulario para crear en {pestana} (no se guardó nada)")
+                    flow.page.keyboard.press("Escape")
+                    time.sleep(1)
+        except Exception as e:  # noqa: BLE001
+            log.warning("explorar ingredientes %s: %s", pestana, e)
 
 
 def _explorar_video_predeterminado(flow, tg, foto) -> None:

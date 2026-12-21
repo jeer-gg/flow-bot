@@ -316,3 +316,14 @@ def test_forzar_dia_usado_y_empezar_por_la_cuenta_2(cfg, sim, monkeypatch):
     assert main.ya_enviado_hoy(cfg, "2026-12-20")       # con el episodio real enviado, forzar ya no repite
     n = len(sim.generaciones)
     assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK and len(sim.generaciones) == n
+
+
+def test_subtitulos_con_lo_que_de_verdad_se_dice(cfg, sim):
+    """Veo cambió las palabras: el subtítulo lleva lo que se oye, no el guion."""
+    sim.gemini["dicho"] = "Esto lo dijo distinto el actor"
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2027-02-02") == main.SALIDA_OK
+    assert len(sim.gemini["audios"]) >= 4                       # escuchó los clips con audio
+    ass = list((Path(cfg["carpetas"]["salida"]) / "2027-02-02").rglob("*.ass"))
+    texto = " ".join(a.read_text(encoding="utf-8") for a in ass).upper()
+    assert "DISTINTO" in texto
