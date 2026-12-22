@@ -49,7 +49,17 @@ guion:
   # Para acento dominicano pon por ejemplo: "español dominicano, con jerga natural".
   idioma_dialogos: "español latino neutro de telenovela, natural y con modismos ligeros"
   # Temporada: al cambiarla, la próxima corrida empieza una historia nueva con el elenco de abajo.
-  temporada: "personas-1"
+  temporada: "dinero-1"
+  # Tema central: cada episodio gira alrededor de esto (Claude/Gemini lo reciben en el guion).
+  tema: >-
+    EL DINERO. Cada problema y cada solución nacen del dinero: un millonario que se hace pasar por pobre
+    y descubre quién lo quiere de verdad; actos de caridad que se pagan con creces (quien ayuda sin saber
+    a quién, recibe la recompensa); traiciones por dinero (el novio o la amiga que vende el amor por una
+    herencia, un préstamo o un cheque); deudas, herencias, testamentos y cuentas congeladas. Siempre hay
+    un drama amoroso en el centro: ¿me quiere a mí o a mi dinero? Muestra el dinero en imagen (cheques,
+    billetes, una tarjeta negra, un testamento, un auto de lujo, ropa humilde vs. elegante). El remate
+    premia la bondad y castiga la avaricia (humillación con la revelación, nunca violencia). No promuevas
+    apuestas, préstamos ni inversiones reales; no uses bancos, marcas ni personas reales.
   estilo_visual: >-
     Clean, sharp, modern high-definition vertical 9:16 live-action video shot on a high-end phone camera,
     like a premium Latin American telenovela. Bright, soft, flattering lighting; natural true-to-life colors;
@@ -114,11 +124,11 @@ guion:
     Luna: "bubbly influencer woman's voice, talks to her phone"
   # Personalidad y frase típica (para el guionista; no se manda a Veo).
   perfiles:
-    Rodrigo: "El galán humilde y trabajador (taller mecánico). Enamorado de Valeria; ingenuo, pierde al principio y gana al final. Frase: 'Por ti lo dejo todo, Vale.'"
+    Rodrigo: "El galán humilde y trabajador (taller mecánico), generoso aunque no tenga nada; nadie sabe que podría ser heredero. Enamorado de Valeria; ingenuo, pierde al principio y gana al final. Frase: 'Por ti lo dejo todo, Vale.'"
     Valeria: "La protagonista, hija de Don Aurelio. Ama a Rodrigo pero duda; dramática y orgullosa. Frase: 'No me hagas esto, Rodrigo.'"
     Leonardo: "El rico y presumido que quiere casarse con Valeria por la herencia. Frío, siempre con un plan. Frase: 'Todo tiene un precio, cariño.'"
     Fernanda: "La villana: ex de Rodrigo, celosa e intrigante, aliada secreta de Leonardo. Frase: '¿Y esta quién es, Rodrigo?'"
-    Don Aurelio: "El patrón y papá de Valeria; prohíbe el amor con Rodrigo. Frase: 'Ya está decidido, mija.'"
+    Don Aurelio: "El patrón millonario y papá de Valeria; a veces se disfraza de anciano pobre para probar a la gente. Prohíbe el amor con Rodrigo. Frase: 'Ya está decidido, mija.'"
     Toño: "El mejor amigo fiel y chistoso de Rodrigo, siempre comiendo. Frase: 'Te lo dije, compa.'"
     Doña Remedios: "La abuela brava de Valeria, sabe todos los secretos de la familia, con la chancla en la mano."
     Paloma: "La amiga chismosa de Valeria. Frase: 'Amiga, date cuenta.'"
@@ -136,19 +146,19 @@ guion:
   partes_por_historia: 3     # 1: gancho + plan/promesa · 2: traición/revelación · 3: clímax + remate
   # Tramas de telenovela (amor, celos, engaños, traición, herencias, secretos). Se rotan para no repetir.
   tropos:
-    - "Valeria descubre en el celular de Rodrigo un mensaje de Fernanda"
-    - "boda interrumpida: '¿alguien se opone?'"
-    - "Don Aurelio obliga a Valeria a casarse con Leonardo por la herencia"
-    - "Bruno, el ex de Valeria, vuelve con serenata y un secreto"
-    - "una pedida de mano que sale terriblemente mal"
-    - "Rodrigo pierde la memoria y Fernanda le hace creer que es su novia"
-    - "Fernanda tiene una gemela que nadie conocía"
-    - "la lectura del testamento de Don Aurelio revela un hijo secreto"
-    - "Rodrigo se va a trabajar lejos por Valeria y alguien de confianza lo traiciona"
-    - "deudas con Don Chema y un plan desesperado para salvar el taller"
-    - "Luna graba un beso que no debía y se hace viral en todo el pueblo"
-    - "el doctor da una noticia que cambia todo justo antes de la boda"
-    - "Leonardo y Fernanda planean juntos separar a Rodrigo y Valeria"
+    - "Don Aurelio se disfraza de anciano pobre en la taquería: Fernanda lo humilla y Rodrigo le paga la cuenta"
+    - "Leonardo le ofrece a Valeria un cheque en blanco para que deje a Rodrigo"
+    - "Rodrigo es un heredero secreto y finge ser pobre para saber si Valeria lo quiere de verdad"
+    - "Fernanda se acerca a Rodrigo solo cuando se entera de que heredó una fortuna"
+    - "la lectura del testamento: Don Aurelio deja todo a quien lo ayudó sin saber quién era"
+    - "Valeria vende el collar de su abuela para pagar la deuda del taller de Rodrigo, sin decírselo"
+    - "Leonardo está en la ruina y su boda con Valeria es para salvar sus cuentas congeladas"
+    - "un boleto de lotería premiado que todos se pelean y que nadie sabe de quién es"
+    - "Paloma descubre que la amiga que pedía dinero prestado lo gastaba con el novio de Valeria"
+    - "Don Chema cobra la deuda justo en la boda y alguien inesperado la paga entera"
+    - "Toño encuentra una cartera llena de dinero, la devuelve y el dueño resulta ser Don Aurelio"
+    - "Valeria pierde su herencia y descubre quién se queda a su lado sin dinero"
+    - "Luna graba a Fernanda humillando a una mesera pobre que resulta ser la nueva dueña del lugar"
 # ---------- Montaje ----------
 montaje:
   ancho: 1080   # Full HD vertical (Veo entrega 720p: se escala con lanczos y se afina)
@@ -194,6 +204,8 @@ tendencias:
   activo: true
   cada_dias: 3
   busquedas:
+    - "millonario disfrazado de pobre drama"
+    - "drama corto herencia traición dinero"
     - "telenovela corta"
     - "novela IA drama"
     - "drama corto en español"

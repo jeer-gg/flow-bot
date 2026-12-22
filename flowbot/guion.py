@@ -157,6 +157,12 @@ def _bloque_tendencias(cfg: dict) -> str:
     return ("\n" + "\n\n".join(partes) + "\n") if partes else ""
 
 
+def _tema(g: dict) -> str:
+    """Tema central de la temporada (config guion.tema): todo el episodio gira alrededor de él."""
+    tema = " ".join(str(g.get("tema") or "").split())
+    return f"TEMA CENTRAL DE ESTA TEMPORADA (obligatorio en cada episodio): {tema}\n" if tema else ""
+
+
 def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
     g = cfg["guion"]
     roles = estructura(n, plan["final"])
@@ -186,7 +192,7 @@ def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
     return f"""Eres guionista y director de una telenovela vertical latina con actores ADULTOS guapos y
 fotorrealistas, que viven dramas de telenovela (amor, celos, infidelidades, exes, bodas, traiciones,
 herencias, secretos, dinero).
-
+{_tema(g)}
 {contexto}
 
 LO QUE LE TOCA A ESTA PARTE: {acto}
