@@ -133,8 +133,10 @@ class LoginRemoto:
                                     str(tmp / "chromium.log"), env)
         self.procesos.append(self.chrome)
         tunel_log = tmp / "cloudflared.log"
-        self._lanzar(["cloudflared", "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:6080"],
-                     str(tunel_log))
+        _tunel_sin_salida_casa()
+        # http2 (TCP) aguanta mejor que QUIC (UDP) y la IPv4 coincide con la regla de arriba
+        self._lanzar(["cloudflared", "tunnel", "--no-autoupdate", "--protocol", "http2", "--edge-ip-version", "4",
+                      "--url", "http://127.0.0.1:6080"], str(tunel_log))
         fin = time.time() + 60
         while time.time() < fin:
             url = url_del_tunel(tunel_log.read_text(errors="ignore") if tunel_log.exists() else "")
@@ -338,3 +340,21 @@ def principal() -> None:
 
 if __name__ == "__main__":
     principal()
+
+
+# Red de los servidores del túnel de Cloudflare (region1/region2.v2.argotunnel.com)
+RED_TUNEL_CLOUDFLARE = "198.41.192.0/20"
+
+
+def _tunel_sin_salida_casa() -> None:
+    """La pantalla remota (túnel de Cloudflare) sale directo desde GitHub y no por el Android: por los
+    datos móviles del Android el túnel se corta (error 524). Chrome y Google siguen saliendo por la casa.
+    Solo en GitHub Actions; si no se puede (sin sudo, sin Tailscale), no pasa nada."""
+    import os
+    if os.environ.get("FLOWBOT_ENTORNO") != "actions":
+        return
+    try:
+        subprocess.run(["sudo", "-n", "ip", "rule", "add", "to", RED_TUNEL_CLOUDFLARE, "lookup", "main",
+                        "priority", "5200"], capture_output=True, timeout=10)
+    except Exception:  # noqa: BLE001
+        pass
