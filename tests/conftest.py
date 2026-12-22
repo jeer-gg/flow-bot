@@ -75,7 +75,7 @@ def cfg(sim, tmp_path, monkeypatch):
         "carpetas": {"salida": str(tmp_path / "salida")},
         "telegram": {"enviar_clips_al_momento": False},   # las pruebas cuentan mensajes exactos
         "tendencias": {"activo": False},                   # sin internet real en las pruebas
-        "guion": {"pausa_saturado": 0, "escritor": "gemini"},
+        "guion": {"pausa_saturado": 0, "escritor": "gemini", "biblia": False},
         "claude": {"guion_respaldo": False},               # se activa solo en su prueba
         "montaje": {"ancho": 720, "alto": 1280},           # más rápido; Full HD tiene su propia prueba
     }

@@ -76,6 +76,11 @@ def _como_dict(h) -> dict:
 def siguiente_parte(cfg: dict, historial: list) -> dict:
     """Decide si hoy continúa la historia de ayer o empieza una nueva."""
     g = cfg["guion"]
+    if g.get("biblia", True):   # novela con plan de temporada: el capítulo de hoy sale de la biblia
+        from . import biblia
+        p = biblia.plan(cfg, historial)
+        if p:
+            return p
     hist = [_como_dict(h) for h in historial]
     ultimo = hist[-1] if hist else {}
     total = max(1, int(g.get("partes_por_historia", 3)))
@@ -120,6 +125,16 @@ REGLAS_MAESTRO = """TONO Y LENGUAJE
 - Cada parte necesita al menos 1 momento NUEVO de humor o exageración de telenovela que rompa la tensión
   (el mesero que interrumpe, una frase absurda dicha con total seriedad, una reacción exagerada).
 
+OFICIO DE NOVELA PROFESIONAL
+- El primer segundo ya es conflicto: una cara en shock, una frase que golpea o algo que no debería estar ahí.
+- En los primeros segundos queda claro quién es el protagonista, en qué lío está y qué quiere.
+- Nadie explica la historia en voz alta ("como sabes, tu padre…"): el público lo entiende por lo que ve,
+  por un objeto o por una reacción. Nada de voz en off ni pensamientos dichos en voz alta.
+- Cada réplica trae algo NUEVO (un dato, una acción o un costo); si repite lo anterior, sobra.
+- El villano tiene un plan y juega sus cartas; el bueno gana con algo que se plantó antes, nunca por suerte.
+- Lo que se siente se actúa: un gesto, una mirada, una mano que suelta algo. Diálogo corto con doble sentido.
+- Se corta en el punto más alto: la última escena nunca termina tranquila.
+
 REGLA DE ORIGINALIDAD
 - Todo debe ser ORIGINAL. Nunca uses personajes, nombres, frases, títulos ni tramas de otras cuentas del
   género (Abelito, Aldo, Sofi, Chacal, Bryan, Camila, Chalino). Usa solo el elenco de abajo.
@@ -128,6 +143,9 @@ REGLA DE ORIGINALIDAD
 
 def _elenco(g: dict, plan: dict) -> str:
     perfiles = g.get("perfiles") or {}
+    if plan.get("personajes_cap"):   # capítulo de la biblia: solo quienes salen hoy
+        return "\n".join(f"- {n}: {perfiles.get(n, '').strip() or 'personaje del elenco'}"
+                         for n in plan["personajes_cap"])
     principales = [n for n in (g.get("principales") or []) if n in g["personajes"]] or list(g["personajes"])
     secundarios = [n for n in g["personajes"] if n not in principales]
     def linea(n):
@@ -179,7 +197,13 @@ def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
         acto = ACTOS[1]
     else:
         acto = ACTOS[2]
-    if plan["nueva"]:
+    if plan.get("biblia_txt"):
+        contexto = plan["biblia_txt"]
+        acto = "Cumple EXACTAMENTE lo que dice ESTE CAPÍTULO, con esa causa y ese efecto."
+        k, d = plan["escenario_fijo"]
+        contexto += (f"\nESCENARIO FIJO de este capítulo (en \"escenarios\" pon exactamente esta clave y esta "
+                     f"descripción, y úsala en todas las escenas):\n{k}: {d}\n")
+    elif plan["nueva"]:
         contexto = (f"Empieza una HISTORIA NUEVA de {plan['total']} partes. Esta es la PARTE 1.\n"
                     f"Trama: {plan['tropo'] or 'la que más enganche'}.\n"
                     f"No repitas estas historias ya hechas:\n{previas}")
@@ -251,7 +275,7 @@ Responde SOLO con JSON con esta forma:
       "escenario": "nombre_corto",
       "personajes": ["Nombre1", "Nombre2"],
       "planos": [
-        {{"tipo": "close-up", "segundos": 2, "accion": "in English: what happens in this shot"}},
+        {{"tipo": "close-up", "segundos": 2, "accion": "in English: starting position, the action, the facial reaction, how the shot ends"}},
         {{"tipo": "medium shot", "segundos": 3, "accion": "..."}}
       ],
       "dialogos": [
@@ -344,6 +368,11 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
     escenarios = {str(k).strip(): re.sub(r"\s+", " ", str(v)).strip()[:450]
                   for k, v in (ep.get("escenarios") or {}).items() if str(v).strip()} \
         if isinstance(ep.get("escenarios"), dict) else {}
+    if plan.get("escenario_fijo"):   # capítulo de la biblia: el escenario es el de la biblia, siempre igual
+        k, d = plan["escenario_fijo"]
+        escenarios = {k: d}
+        for e in escenas:
+            e["escenario"] = k
     usados = []
     for e in escenas:
         for p in (e.get("personajes") or []):
@@ -395,6 +424,7 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
         "tropo": plan.get("tropo", ""),
         "titulo": titulo,
         "temporada": str(cfg["guion"].get("temporada", "")),
+        "capitulo": plan.get("capitulo"),
         "gancho_pantalla": _gancho(ep.get("gancho_pantalla"), titulo),
         "pregunta_comentarios": str(ep.get("pregunta_comentarios") or "").strip()[:200],
         "descripcion": str(ep.get("descripcion") or titulo).strip()[:700],

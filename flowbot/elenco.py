@@ -85,7 +85,7 @@ def preparar(cfg: dict, nombres: list[str], api_base: str | None = None) -> dict
     faltan = [n for n in nombres if n not in hechas and n in cfg["guion"]["personajes"]]
     if not faltan or not cfg.get("elenco", {}).get("fotos", True):
         return hechas
-    claves = list(reversed(cfgmod.claves_gemini()))   # la de pago (si hay) primero: la gratis no hace imagen
+    claves = _claves(cfg)
     for nombre in faltan:
         for clave in claves:
             hecho = False
@@ -108,6 +108,33 @@ def preparar(cfg: dict, nombres: list[str], api_base: str | None = None) -> dict
     return hechas
 
 
+def _claves(cfg: dict) -> list[str]:
+    """La de pago (la última) primero: la gratis normalmente no genera imágenes."""
+    claves = cfg.get("secretos", {}).get("gemini_keys") or cfgmod.claves_gemini()
+    return list(reversed([c for c in claves if c]))
+
+
+def preparar_lugar(cfg: dict, clave_lugar: str, descripcion: str, api_base: str | None = None) -> str | None:
+    """Foto del escenario vacío (para la primera escena del capítulo: misma casa, mismos muebles)."""
+    if not clave_lugar or not descripcion or not cfg.get("elenco", {}).get("fotos", True):
+        return None
+    destino = carpeta(cfg) / f"lugar_{_slug(clave_lugar)}.png"
+    if destino.exists() and destino.stat().st_size > 5000:
+        return str(destino)
+    api_base = (api_base or API).split("/v1beta")[0]
+    texto = (f"{cfg['guion']['estilo_visual'].strip()} Establishing photo of an empty film set, no people: "
+             f"{descripcion}. Vertical 9:16, eye-level, the whole room visible. No text, no signs, no logos.")
+    for clave in _claves(cfg):
+        for modelo in _modelos(clave, api_base):
+            try:
+                destino.write_bytes(_generar(clave, modelo, texto, api_base))
+                log.info("Foto del escenario lista: %s (%s)", clave_lugar, modelo)
+                return str(destino)
+            except Exception as e:  # noqa: BLE001
+                log.info("Foto del escenario con %s: %s", modelo, str(e)[:120])
+    return None
+
+
 def ultimo_cuadro(clip: str, destino: Path) -> str | None:
     """Último cuadro nítido de un clip (para que el siguiente empiece justo ahí)."""
     try:
@@ -122,6 +149,8 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
     """Hasta 3 imágenes (límite de Veo): las caras de quien sale y, si sigue en el mismo lugar,
     el último cuadro del clip anterior. Cada una con lo que el prompt debe decir de ella."""
     refs = []
+    if not (escena.get("continua") and clip_anterior) and fotos.get("@lugar"):
+        refs.append({"ruta": fotos["@lugar"], "es": "the set: this exact room, furniture and lighting"})
     if escena.get("continua") and clip_anterior:
         cuadro = ultimo_cuadro(clip_anterior, tmp / f"cuadro_{Path(clip_anterior).stem}.jpg")
         if cuadro:

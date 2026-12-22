@@ -252,6 +252,18 @@ class Estado:
         self.updates = []           # mensajes que "escribe" el usuario al bot
 
 
+def _biblia_falsa() -> dict:
+    caps = [{"n": i, "escenario": "taller" if i % 2 else "mansion", "personajes": ["Rodrigo", "Valeria", "Leonardo"],
+             "sinopsis": f"Capítulo {i}: Rodrigo descubre una pista nueva sobre la herencia",
+             "termina_en": f"suspenso {i}"} for i in range(1, 7)]
+    return {"titulo": "La herencia del taller", "premisa": "Rodrigo quiere a Valeria pero no sabe que es heredero",
+            "conflicto_central": "Leonardo quiere la herencia.",
+            "personajes": {"Rodrigo": {"quiere": "a Valeria", "secreto": "es heredero", "relaciones": "novio de Valeria"}},
+            "escenarios": {"taller": "small mechanic workshop, gray walls, red tool cabinet, warm lamp",
+                           "mansion": "luxury living room, white marble floor, gold lamps, big window"},
+            "capitulos": caps}
+
+
 def _respuesta_gemini(n: int, parte: int = 1) -> dict:
     escenas = []
     nombres = ["Rodrigo", "Valeria", "Leonardo"]
@@ -431,8 +443,12 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                     return self._enviar(404, {"error": {"message": "model not found"}})
                 pedido = cuerpo["contents"][0]["parts"][0]["text"]
                 estado.gemini.setdefault("pedidos", []).append(pedido)
+                if "BIBLIA de la temporada" in pedido:   # plan de la novela
+                    estado.gemini.setdefault("biblias", []).append(pedido)
+                    texto = json.dumps(_biblia_falsa(), ensure_ascii=False)
+                    return self._enviar(200, {"candidates": [{"content": {"parts": [{"text": texto}]}}]})
                 n = int(re.search(r"exactamente (\d+) escenas", pedido).group(1))
-                parte = int(re.search(r"PARTE (\d+)", pedido).group(1))
+                parte = int((re.search(r"PARTE (\d+)", pedido) or re.search(r"CAPÍTULO (\d+)", pedido)).group(1))
                 resp = estado.gemini["respuesta"] or _respuesta_gemini(n, parte)
                 texto = json.dumps(resp, ensure_ascii=False)
                 if estado.gemini["envoltura"]:

@@ -94,8 +94,8 @@ def _guion_viejo(cfg: dict, ep: dict) -> bool:
     from . import tendencias
     if str(ep.get("temporada", "")) != str(cfg["guion"].get("temporada", "")):
         return True
-    if int(ep.get("parte", 1) or 1) != 1 or not ep.get("tropo"):
-        return False
+    if ep.get("capitulo") or int(ep.get("parte", 1) or 1) != 1 or not ep.get("tropo"):
+        return False   # capítulo de la biblia o continuación: sigue valiendo
     validas = set(cfg["guion"].get("tropos") or []) | set(tendencias.tramas(cfg))
     return ep["tropo"] not in validas
 
@@ -274,6 +274,11 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         try:   # misma cara en todas las escenas: foto fija de cada personaje (se hace una vez por temporada)
             quienes = list(dict.fromkeys(n for e in ep["escenas"] for n in e["personajes"]))
             fotos = elenco.preparar(cfg, quienes, os.environ.get("FLOWBOT_GEMINI_API"))
+            primera = ep["escenas"][0]
+            lugar = elenco.preparar_lugar(cfg, primera.get("escenario", ""), primera.get("lugar", ""),
+                                          os.environ.get("FLOWBOT_GEMINI_API"))
+            if lugar:
+                fotos["@lugar"] = lugar
         except Exception as e:  # noqa: BLE001 - sin fotos se sigue con solo texto
             log.warning("Sin fotos del elenco: %s", e)
     pendientes = [i for i in range(len(ep["escenas"]))
@@ -444,7 +449,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                           "Lo armé con la edición viral automática.")
         else:
             log.info("Sin token de Claude (ANTHROPIC_API_KEY): uso la edición viral automática")
-    montar(clips, final, cfg, ep.get("gancho_pantalla", ""), cierre, roles, planes)
+    gancho = ep.get("gancho_pantalla", "")
+    if ep.get("capitulo"):   # sello de novela: "Capítulo 7" arriba al empezar
+        gancho = f"CAPÍTULO {ep['capitulo']} · {gancho}" if gancho else f"CAPÍTULO {ep['capitulo']}"
+    montar(clips, final, cfg, gancho, cierre, roles, planes)
     faltaron = [str(i + 1) for i in range(len(ep["escenas"])) if str(i) not in hechos]
     nota = ""
     if faltaron:

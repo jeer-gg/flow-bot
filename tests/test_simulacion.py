@@ -395,3 +395,24 @@ def test_sin_fotos_sigue_con_texto(cfg, sim):
     iniciar_sesion(cfg)
     assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
     assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
+
+
+def test_novela_con_biblia_de_temporada(cfg, sim):
+    """La biblia se escribe una vez; cada día es el capítulo siguiente, en el escenario fijo de la biblia,
+    retomando el suspenso del anterior, con "CAPÍTULO N" arriba."""
+    from flowbot import biblia
+    cfg["guion"]["biblia"] = True
+    cfg["guion"]["partes_por_historia"] = 3
+    cfg["creditos"]["maximo_escenas"] = 2
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
+    assert main.correr(cfg, "2026-12-23") == main.SALIDA_OK
+    assert len(sim.gemini.get("biblias", [])) == 1                 # se escribe una sola vez
+    assert biblia.leer(cfg)[0]["titulo"] == "La herencia del taller"
+    pedidos = [p for p in sim.gemini["pedidos"] if "exactamente" in p]
+    assert "CAPÍTULO 1 de 6" in pedidos[0] and "CAPÍTULO 2 de 6" in pedidos[-1]
+    assert "suspenso" in pedidos[-1] and "mansion" in pedidos[-1]   # capítulo 2 = mansión
+    hist = json.loads((Path(cfg["carpetas"]["salida"]) / "historial.json").read_text())
+    assert [h["parte"] for h in hist] == [1, 2] and len({h["historia"] for h in hist}) == 1
+    prompts = [g["prompt"] for g in sim.generaciones if "error" not in g]
+    assert any("luxury living room" in p for p in prompts)
