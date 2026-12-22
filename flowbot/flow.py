@@ -339,7 +339,7 @@ class Flow:
         self.cerrar_bienvenida()
         # Preferimos "Proyecto nuevo" (editor con ajustes de modelo/formato); vive en la pestaña Proyectos
         boton = self.buscar("nuevo_proyecto", espera=6)
-        if not boton or "crear" in (boton.inner_text(timeout=2000) or "").lower():
+        if not boton or re.search(r"\b(crear|create)\b", (boton.inner_text(timeout=2000) or ""), re.I):
             try:
                 tab = self.page.get_by_role("tab", name=_rx(self.sel.get("pestana_proyectos", "(?!)")))
                 if tab.count() and tab.first.is_visible():
@@ -510,8 +510,14 @@ class Flow:
         agente = getattr(self, "modo_agente", False)
         if agente:
             for intento in range(3):
-                if self._comprobar_envio(texto, segundos=10 + 15 * intento, avisar=intento == 2):
+                if self._comprobar_envio(texto, segundos=25 + 15 * intento, avisar=intento == 2):
                     break
+                try:   # si ya apareció una miniatura nueva, sí se mandó (red lenta): no reenviar = no pagar dos veces
+                    if self.page.evaluate("s => [...document.querySelectorAll(s)].some(t => !t.dataset.fbViejo)",
+                                          sel_tile):
+                        break
+                except PWError:
+                    pass
                 # sigue en la caja (red lenta o el clic no llegó): reintenta con el botón y con Enter
                 log.info("La escena sigue en la caja; reintento enviarla (%d)", intento + 1)
                 boton = self.buscar("boton_generar", espera=3)

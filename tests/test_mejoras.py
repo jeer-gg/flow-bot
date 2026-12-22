@@ -411,7 +411,7 @@ def test_agente_que_no_recibe_el_prompt_avisa_rapido(cfg, sim, tmp_path):
         t0 = time.time()
         with pytest.raises(ErrorFlow, match="no la recibió"):
             f.generar("bebé llorando", str(tmp_path / "c.mp4"))
-        assert time.time() - t0 < 120
+        assert time.time() - t0 < 180
     assert sim.generaciones == []
 
 
