@@ -517,28 +517,9 @@ class Flow:
             self.page.keyboard.press("Enter")
         agente = getattr(self, "modo_agente", False)
         if agente:
-            for intento in range(3):
-                if self._comprobar_envio(texto, segundos=25 + 15 * intento, avisar=intento == 2):
-                    break
-                try:   # si ya apareció una miniatura nueva, sí se mandó (red lenta): no reenviar = no pagar dos veces
-                    if self.page.evaluate("s => [...document.querySelectorAll(s)].some(t => !t.dataset.fbViejo)",
-                                          sel_tile):
-                        break
-                except PWError:
-                    pass
-                # sigue en la caja (red lenta o el clic no llegó): reintenta con el botón y con Enter
-                log.info("La escena sigue en la caja; reintento enviarla (%d)", intento + 1)
-                boton = self.buscar("boton_generar", espera=3)
-                try:
-                    if boton and boton.is_enabled():
-                        boton.click()
-                    else:
-                        caja = self.buscar("caja_prompt", espera=3)
-                        if caja:
-                            caja.click()
-                        self.page.keyboard.press("Enter")
-                except PWError:
-                    self.page.keyboard.press("Enter")
+            # Sin reenviar: en la 1ª escena de cada cuenta el agente tarda en vaciar la caja y un reenvío
+            # generaba el clip DOS veces (22 dic: 4 clips por cuenta en vez de 5). Solo esperar más.
+            self._comprobar_envio(texto, segundos=120)
 
         fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
         while time.time() < fin:
