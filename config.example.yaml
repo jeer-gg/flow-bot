@@ -51,6 +51,9 @@ guion:
   # Temporada: al cambiarla, la próxima corrida empieza una historia nueva con el elenco de abajo.
   temporada: "dinero-1"
   # Tema central: cada episodio gira alrededor de esto (Claude/Gemini lo reciben en el guion).
+  max_personajes_episodio: 3   # más personajes = el público se pierde y Veo cambia las caras
+  un_escenario: true           # cada parte pasa en un solo lugar (continuidad)
+  revisar_guion: true          # Claude revisa la coherencia del guion antes de gastar créditos
   tema: >-
     EL DINERO. Cada problema y cada solución nacen del dinero: un millonario que se hace pasar por pobre
     y descubre quién lo quiere de verdad; actos de caridad que se pagan con creces (quien ayuda sin saber

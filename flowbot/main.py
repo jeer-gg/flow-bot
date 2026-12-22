@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import config as cfgmod
 from .guion import ErrorGuion, escribir_episodio, prompt_veo, siguiente_parte, texto_publicacion
-from . import montaje
+from . import elenco, montaje
 from .montaje import montar
 from .telegram import Telegram
 
@@ -269,6 +269,13 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         log.info("Guion: %s", estado["episodio"]["titulo"])
     ep = estado["episodio"]
 
+    fotos = {}
+    if cfg.get("elenco", {}).get("referencias", True):
+        try:   # misma cara en todas las escenas: foto fija de cada personaje (se hace una vez por temporada)
+            quienes = list(dict.fromkeys(n for e in ep["escenas"] for n in e["personajes"]))
+            fotos = elenco.preparar(cfg, quienes, os.environ.get("FLOWBOT_GEMINI_API"))
+        except Exception as e:  # noqa: BLE001 - sin fotos se sigue con solo texto
+            log.warning("Sin fotos del elenco: %s", e)
     pendientes = [i for i in range(len(ep["escenas"]))
                   if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
     sin_creditos = False
@@ -333,7 +340,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                             try:
                                 log.info("Generando escena %d (intento %d)%s", i + 1, intento + 1, nombre)
                                 # el reintento va con un prompt más tranquilo por si Flow lo rechazó
-                                flow.generar(prompt_veo(escena, cfg, suave=intento > 0), destino)
+                                previo = carpeta / "clips" / f"escena_{i:02d}.mp4"
+                                refs = elenco.referencias(cfg, escena, fotos, str(previo) if previo.exists() else None,
+                                                          carpeta) if intento == 0 else []
+                                flow.generar(prompt_veo(escena, cfg, suave=intento > 0), destino, refs=refs)
                                 estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
                                 if cfg["telegram"].get("enviar_clips_al_momento"):
                                     try:

@@ -494,12 +494,85 @@ class Flow:
             self.page.keyboard.press("Delete")
             self.page.keyboard.insert_text(texto)
 
-    def generar(self, prompt: str, destino: str) -> str:
-        """Genera un clip y lo guarda en `destino`. Devuelve la ruta."""
+    def _boton_adjuntar(self):
+        """El "+" de la caja del agente (adjuntar imágenes al mensaje)."""
+        caja = self.buscar("caja_prompt", espera=10)
+        if not caja:
+            return None
+        ok = caja.evaluate("""(caja) => {
+            document.querySelectorAll('[data-fb-adjuntar]').forEach(b => b.removeAttribute('data-fb-adjuntar'));
+            const rx = /^(add|attach_file|add_photo_alternate|image|upload|add_circle)$/;
+            const rxa = /agregar|añadir|adjuntar|subir|add|attach|upload/i;
+            let nodo = caja;
+            for (let i = 0; i < 6 && nodo; i++, nodo = nodo.parentElement) {
+                for (const b of nodo.querySelectorAll('button')) {
+                    const icono = (b.querySelector('mat-icon, i, span.material-symbols-outlined') || {}).textContent || '';
+                    const aria = b.getAttribute('aria-label') || '';
+                    if (rx.test(icono.trim()) || (rxa.test(aria) && !/menú|menu|proyecto|project|generar|generation|enviar|send/i.test(aria))) {
+                        b.setAttribute('data-fb-adjuntar', '1');
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }""")
+        return self.page.locator("[data-fb-adjuntar]").first if ok else None
+
+    def _adjuntar_una(self, ruta: str) -> bool:
+        rx_menu = _rx(self.sel.get("menu_subir", "(?i)subir|upload|dispositivo|device|computadora|computer"))
+        boton = self._boton_adjuntar()
+        try:
+            if boton:
+                with self.page.expect_file_chooser(timeout=12_000) as fc:
+                    boton.click()
+                    time.sleep(1.2)
+                    for item in self.page.locator("[role=menuitem], [role=option], mat-option, button").all()[:80]:
+                        try:
+                            if item.is_visible() and rx_menu.search(item.inner_text(timeout=300) or ""):
+                                item.click()
+                                break
+                        except PWError:
+                            continue
+                fc.value.set_files(ruta)
+                return True
+        except PWError as e:
+            log.info("Adjuntar con el botón no funcionó (%s); pruebo directo", str(e)[:80])
+            try:
+                self.page.keyboard.press("Escape")
+            except PWError:
+                pass
+        entradas = self.page.locator("input[type=file]")
+        try:
+            if entradas.count():
+                entradas.last.set_input_files(ruta)
+                return True
+        except PWError as e:
+            log.info("No pude adjuntar %s: %s", Path(ruta).name, str(e)[:80])
+        return False
+
+    def adjuntar(self, refs: list[dict]) -> list[dict]:
+        """Adjunta las imágenes de referencia al mensaje del agente. Devuelve las que entraron."""
+        puestas = []
+        for r in refs:
+            if self._adjuntar_una(r["ruta"]):
+                puestas.append(r)
+                time.sleep(4)   # que termine de subir antes de la siguiente
+        if refs:
+            log.info("Referencias adjuntadas: %d de %d", len(puestas), len(refs))
+        return puestas
+
+    def generar(self, prompt: str, destino: str, refs: list[dict] | None = None) -> str:
+        """Genera un clip y lo guarda en `destino`. Devuelve la ruta.
+        refs: imágenes de referencia (caras del elenco, último cuadro) que se adjuntan al agente."""
         antes = {_sin_query(x) for x in self._srcs()}
         rx_cred, rx_fallo = _rx(self.sel["texto_sin_creditos"]), _rx(self.sel["texto_fallo"])
         rx_raro = _rx(self.sel.get("texto_actividad_inusual", "(?i)unusual activity|actividad inusual"))
 
+        if refs and getattr(self, "modo_agente", False):
+            from .elenco import nota_prompt
+            puestas = self.adjuntar(refs)
+            if puestas:
+                prompt = nota_prompt(puestas) + " " + prompt
         texto = prompt
         if getattr(self, "modo_agente", False) and self.cfg["flow"].get("prefijo_agente"):
             texto = self.cfg["flow"]["prefijo_agente"].strip() + "\n\n" + prompt

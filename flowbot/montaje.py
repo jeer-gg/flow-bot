@@ -263,12 +263,12 @@ def _expr_zoom(tramos: list[dict], congelar_desde: float | None, fin_total: floa
 
 
 def _trozos(palabras: list[str]) -> list[str]:
-    """Grupos de 1-3 palabras (como los subtítulos virales)."""
+    """Frases de 3-6 palabras que se leen de un vistazo (1 palabra por pantalla no se entendía)."""
     trozos, actual = [], []
     for w in palabras:
         actual.append(w)
         largo = sum(len(x) for x in actual)
-        if len(actual) >= 3 or largo >= 11 or w.endswith((".", "?", "!", ",", "...")):
+        if len(actual) >= 6 or largo >= 26 or (len(actual) >= 2 and w.endswith((".", "?", "!", "...", ","))):
             trozos.append(" ".join(actual))
             actual = []
     if actual:
@@ -303,9 +303,21 @@ def _tiempos_subtitulos(texto: str, voz: list[tuple[float, float]], inicio: floa
     return eventos
 
 
+def _frase(t: str) -> str:
+    """Escritura normal (no TODO MAYÚSCULAS): se lee mejor una frase entera."""
+    t = t.strip()
+    if t.isupper():
+        t = t.lower()
+        t = _re.sub(r"^([¿¡\"'.…]*)(\w)", lambda m: m.group(1) + m.group(2).upper(), t)
+        for n in ("rodrigo", "valeria", "leonardo", "fernanda", "aurelio", "toño", "remedios", "paloma",
+                  "bruno", "ramírez", "chuy", "chema", "luna"):
+            t = _re.sub(rf"\b{n}\b", n.capitalize(), t)
+    return t
+
+
 def _ass_viral(eventos, duracion, ancho, alto, ruta: Path, arriba: str, final: str,
                final_desde: float) -> None:
-    tam = round(alto * 0.062)
+    tam = round(alto * 0.046)
     tam_g = round(alto * 0.045)
     chars_g = max(8, int((ancho - 80) / (tam_g * 0.66)))
     tam_f = round(alto * 0.07)
@@ -313,7 +325,7 @@ def _ass_viral(eventos, duracion, ancho, alto, ruta: Path, arriba: str, final: s
     lineas = []
     for a, b, t in eventos:
         lineas.append(f"Dialogue: 0,{_t(a)},{_t(b)},Viral,"
-                      r"{\fscx118\fscy118\t(0,90,\fscx100\fscy100)}" + _escapar_ass(t.upper()))
+                      r"{\fad(60,60)}" + _partir(_escapar_ass(_frase(t)), max(12, int((ancho - 120) / (tam * 0.6)))))
     if arriba:
         lineas.append(f"Dialogue: 1,{_t(0)},{_t(min(duracion, 4.5))},Gancho,"
                       r"{\fad(0,250)}" + _partir(_escapar_ass(arriba), chars_g))

@@ -85,7 +85,7 @@ def test_prompt_veo_usa_fichas_fijas(cfg):
     p = guion.prompt_veo(e, cfg)
     assert cfg["guion"]["personajes"]["Rodrigo"].strip() in p
     assert cfg["guion"]["personajes"]["Valeria"].strip() in p
-    assert '"¡Ese biberón es mío!"' in p and "No subtitles" in p
+    assert '"¡Ese biberón es mío!"' in p and "no subtitles" in p
 
 
 def test_gemini_salta_modelo_roto_y_lee_markdown(cfg, sim):

@@ -212,18 +212,23 @@ Escribe exactamente {n} escenas. Cada escena = 1 video de 8 segundos cortado en 
 (multi-shot, 1 a 3 s cada uno). Estructura:
 {pasos}
 
-COHERENCIA (cada escena se genera por separado, así que todo lo que debe verse igual se repite):
-- Esta parte pasa en 1 o como mucho 2 ESCENARIOS. Descríbelos una sola vez en "escenarios", muy concretos
-  (cuarto, color de paredes, muebles y objetos, luz, hora del día) y usa siempre el mismo nombre en cada escena.
-- Las escenas son momentos SEGUIDOS de la misma situación, como una escena de novela partida en varios clips:
-  la escena siguiente empieza justo donde terminó la anterior (mismo lugar, mismas posiciones, mismo
-  momento), solo cambia el ángulo de cámara. Cambia de escenario solo si la historia lo pide.
-- Cada plano dice quién está en cuadro, dónde está parado, qué hace y su expresión, en una frase visual.
-- Solo actúan los adultos del ELENCO: nunca niños, adolescentes ni gente extra.
-- El romance va en palabras, miradas, abrazos, tomarse de las patas y como mucho un beso corto. Nada
-  sexual ni ropa reveladora. El drama va en lo que DICEN y en sus caras: nada de golpes, peleas, armas,
-  sangre ni peligro (Veo rechaza esas escenas). Una cachetada de telenovela se cuenta con la reacción.
-- Nada de logos, marcas, letreros ni texto en pantalla.
+COHERENCIA (lo más importante: el capítulo anterior salió incoherente y el público no lo entendió):
+- PRIMERO piensa la historia de esta parte en 1 frase por escena, como cadena de causa y efecto:
+  cada escena pasa PORQUE pasó la anterior. Si una escena no se entiende sin explicación, cámbiala.
+- UN SOLO ESCENARIO en toda esta parte, descrito una vez en "escenarios" (cuarto, color de paredes,
+  muebles, objetos, luz, hora). Todas las escenas pasan ahí, en el mismo momento, seguidas, como una
+  sola escena de novela partida en clips: la siguiente empieza justo donde terminó la anterior.
+- MÁXIMO {g.get('max_personajes_episodio', 3)} PERSONAJES en toda esta parte, siempre con la misma ropa. Que el público sepa
+  quién es quién: el nombre se dice en voz alta en las primeras escenas.
+- Cada escena: como mucho 2 personajes en cuadro. Cada plano dice quién está, dónde está parado,
+  qué hace y su expresión, en una frase visual.
+- Solo actúan los adultos del ELENCO: nunca niños, adolescentes ni gente extra al fondo.
+- El romance va en palabras, miradas, abrazos y como mucho un beso corto. Nada sexual ni ropa
+  reveladora. El drama va en lo que DICEN y en sus caras: nada de golpes, peleas, armas, sangre ni
+  peligro (Veo rechaza esas escenas). Una cachetada de telenovela se cuenta con la reacción.
+- NADA DE TEXTO LEGIBLE en el video (Veo lo escribe mal): ni letreros, nombres, logos, menús, etiquetas,
+  pantallas de celular ni papeles con letras. Un cheque, una carta o un testamento se ven de lejos,
+  doblados o de espaldas, y lo que dicen se cuenta con el DIÁLOGO.
 
 Diálogos en {g['idioma_dialogos']}. Por escena: 1 o 2 líneas, máximo {g.get('max_palabras_linea', 8)} palabras
 cada una y {g['max_palabras_dialogo']} en total. Cada línea con su tono de actuación.
@@ -339,6 +344,17 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
     escenarios = {str(k).strip(): re.sub(r"\s+", " ", str(v)).strip()[:450]
                   for k, v in (ep.get("escenarios") or {}).items() if str(v).strip()} \
         if isinstance(ep.get("escenarios"), dict) else {}
+    usados = []
+    for e in escenas:
+        for p in (e.get("personajes") or []):
+            if p in personajes and p not in usados:
+                usados.append(p)
+    maxper = int(cfg["guion"].get("max_personajes_episodio", 3) or 3)
+    if len(usados) > maxper:
+        raise ErrorGuion(f"Usó {len(usados)} personajes ({', '.join(usados)}); máximo {maxper}")
+    lugares = {str(e.get("escenario") or "").strip() for e in escenas} - {""}
+    if len(lugares) > 1 and escenarios and cfg["guion"].get("un_escenario", True):
+        raise ErrorGuion(f"Usó {len(lugares)} escenarios; tiene que ser uno solo")
     limpias = []
     anterior = None
     for i, e in enumerate(escenas, 1):
@@ -442,7 +458,9 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
         partes.append("Sound effects: " + ", ".join(escena["efectos"]) + ".")
     if suave:
         partes.append("Wholesome, playful, family-friendly comedy tone; everyone fully dressed, no physical contact beyond a hug.")
-    partes.append("Only the adult cast in frame, no children. No music. No subtitles, no text, no logos, no watermarks on screen.")
+    partes.append("Only the named adult cast in frame, no children, no extras. No music. Absolutely no readable "
+                  "text anywhere: no subtitles, captions, name labels, signs, logos, menus, packaging, phone "
+                  "screens or writing on paper (papers are seen folded or from behind). No watermarks.")
     return " ".join(partes)
 
 
@@ -510,8 +528,40 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
     if ep is None:
         ep, modelo = pedir_json(cfg, texto, api_base, procesar,
                                 respaldo_claude=cfg["guion"].get("escritor", "gemini") != "claude")
+    if cfg["guion"].get("revisar_guion", True) and _claude_listo():
+        ep = _revisar(cfg, texto, ep, procesar)
     ep["modelo"] = modelo
     return ep
+
+
+REVISOR = """Eres el script doctor de una telenovela vertical. Antes de gastar créditos en video revisas el
+guion escena por escena como lo vería alguien que NO conoce la historia y lo ve en el celular:
+1. ¿Se entiende quién es cada personaje y qué quiere? ¿Se dice su nombre en voz alta pronto?
+2. ¿Cada escena pasa PORQUE pasó la anterior (causa y efecto)? ¿Hay saltos o cosas sin explicar?
+3. ¿Todo pasa en UN escenario, con los mismos personajes y la misma ropa, y la escena siguiente
+   empieza justo donde terminó la anterior?
+4. ¿La primera escena engancha en 2 segundos y la última deja una pregunta clara?
+5. ¿Hay texto legible (letreros, papeles con letras, pantallas), extras, niños o violencia? Quítalo.
+Corrige todo lo que falle, sin cambiar la trama ni el número de escenas, y devuelve el guion COMPLETO
+en el MISMO formato JSON que piden las instrucciones originales. Responde SOLO con el JSON."""
+
+
+def _revisar(cfg: dict, instrucciones: str, ep: dict, procesar) -> dict:
+    """Segunda pasada de Claude sobre el guion (gratis con la suscripción): corrige la coherencia."""
+    crudo = {k: ep.get(k) for k in ("historia", "titulo", "gancho_pantalla", "pregunta_comentarios",
+                                    "descripcion", "resumen", "cliffhanger")}
+    crudo["escenarios"] = {e["escenario"] or "lugar": e["lugar"] for e in ep["escenas"] if e.get("lugar")}
+    crudo["escenas"] = [{k: e.get(k) for k in ("rol", "escenario", "personajes", "planos", "dialogos",
+                                                "efectos", "accion")} for e in ep["escenas"]]
+    pedido = (f"{REVISOR}\n\n=== INSTRUCCIONES ORIGINALES ===\n{instrucciones}\n\n"
+              f"=== GUION A REVISAR ===\n{json.dumps(crudo, ensure_ascii=False, indent=1)}")
+    try:
+        nuevo, _ = _pedir_json_claude(cfg, pedido, procesar)
+        log.info("Guion revisado por Claude (coherencia)")
+        return nuevo
+    except Exception as e:  # noqa: BLE001 - se queda el guion original
+        log.warning("La revisión del guion falló (%s); uso el original", str(e)[:150])
+        return ep
 
 
 def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lambda d: d,

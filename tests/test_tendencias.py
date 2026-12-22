@@ -51,7 +51,9 @@ def test_outliers_de_canal_primero(cfg, youtube):
     assert {v["url"] for v in videos} == {"https://yt/a3", "https://yt/b1"}    # sin los de pocas vistas
 
 
-def test_actualizar_y_usar_en_el_guion(cfg, youtube):
+def test_actualizar_y_usar_en_el_guion(cfg, youtube, monkeypatch):
+    import random
+    monkeypatch.setattr(random, "random", lambda: 0.0)   # la mitad de las veces va la trama de moda: aquí sí
     d = tendencias.actualizar(cfg, "2026-12-20")
     assert d["analista"] == "g"                                     # sin Claude: lo hace Gemini
     assert [t["trama"] for t in d["tramas"]] == ["El primo Toño se queda con la troca del Rodrigo"]  # solo lo repetido

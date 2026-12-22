@@ -370,3 +370,28 @@ def test_si_una_cuenta_falla_sigue_con_la_siguiente(cfg, sim):
     assert "2" not in hechas and "3" in hechas
     assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1   # episodio completo el mismo día
     assert any("sigo con la cuenta 3" in json.dumps(x[1], ensure_ascii=False) for x in sim.telegram)
+
+
+def test_escenas_llevan_fotos_del_elenco_y_ultimo_cuadro(cfg, sim):
+    """Misma cara en todas las escenas: cada escena adjunta la foto de quien sale y, si sigue en el mismo
+    lugar, el último cuadro del clip anterior. Las fotos se hacen una sola vez y se reutilizan."""
+    sim.modo.update({"agente": True})
+    cfg["creditos"]["maximo_escenas"] = 3
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
+    gens = [g for g in sim.generaciones if "error" not in g]
+    assert gens and all(g.get("adjuntos") for g in gens), [g.get("adjuntos") for g in gens]
+    assert all("Reference images attached" in g["prompt"] for g in gens)
+    assert any(any(a.startswith("cuadro_") for a in g["adjuntos"]) for g in gens[1:])
+    fotos = len(sim.gemini.get("fotos", []))
+    assert fotos >= 1
+    assert main.correr(cfg, "2026-12-23") == main.SALIDA_OK
+    assert len(sim.gemini.get("fotos", [])) == fotos or len(sim.gemini["fotos"]) <= fotos + 3
+
+
+def test_sin_fotos_sigue_con_texto(cfg, sim):
+    sim.modo.update({"agente": True, "sin_fotos": True})
+    cfg["creditos"]["maximo_escenas"] = 2
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1

@@ -1,0 +1,145 @@
+"""Fotos fijas del elenco (una por personaje) para que Veo mantenga la misma cara en todas las escenas.
+
+Se hacen UNA vez por temporada con la API de Gemini (modelos de imagen "Nano Banana"), con tus claves
+de Gemini (la de pago primero si la normal no tiene imagen). Se guardan en episodios/elenco/ y viajan
+cifradas en el estado entre corridas. Si no se pueden hacer, el bot sigue como antes (solo texto).
+
+En Flow, cada escena lleva como referencia ("ingredientes") la foto de los personajes que salen y,
+si sigue en el mismo lugar, el último cuadro del clip anterior para que empiece donde terminó.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import subprocess
+from pathlib import Path
+
+import requests
+
+from . import config as cfgmod
+
+log = logging.getLogger("flowbot.elenco")
+
+API = "https://generativelanguage.googleapis.com"
+MODELOS = ["gemini-3-pro-image-preview", "gemini-3-pro-image", "gemini-3-flash-image",
+           "gemini-2.5-flash-image", "gemini-2.5-flash-image-preview"]
+
+
+def carpeta(cfg: dict) -> Path:
+    c = Path(cfg["carpetas"]["salida"]).expanduser() / "elenco" / str(cfg["guion"].get("temporada", "t"))
+    c.mkdir(parents=True, exist_ok=True)
+    return c
+
+
+def foto(cfg: dict, nombre: str) -> Path | None:
+    p = carpeta(cfg) / f"{_slug(nombre)}.png"
+    return p if p.exists() and p.stat().st_size > 5000 else None
+
+
+def _slug(n: str) -> str:
+    import unicodedata
+    n = unicodedata.normalize("NFKD", n).encode("ascii", "ignore").decode()
+    return "".join(c if c.isalnum() else "_" for c in n).strip("_").lower() or "x"
+
+
+def _pedido(cfg: dict, nombre: str) -> str:
+    g = cfg["guion"]
+    return (f"{g['estilo_visual'].strip()} Character reference photo for a TV series, the character "
+            f"{nombre}: {g['personajes'][nombre].strip()}. Waist-up portrait, facing the camera, neutral "
+            "light gray studio background, soft even light, sharp face in focus, natural expression, "
+            "wearing the exact outfit described. A fictional adult person (not a celebrity). Only one "
+            "person. No text, no logo, no watermark.")
+
+
+def _modelos(clave: str, api_base: str) -> list[str]:
+    try:
+        r = requests.get(f"{api_base}/v1beta/models", params={"key": clave, "pageSize": 200}, timeout=30)
+        nombres = [m["name"].split("/")[-1] for m in r.json().get("models", [])
+                   if "generateContent" in (m.get("supportedGenerationMethods") or [])]
+        extra = [n for n in nombres if "image" in n and "imagen" not in n and n not in MODELOS]
+    except Exception:  # noqa: BLE001
+        extra = []
+    return MODELOS + extra
+
+
+def _generar(clave: str, modelo: str, texto: str, api_base: str) -> bytes:
+    r = requests.post(
+        f"{api_base}/v1beta/models/{modelo}:generateContent", params={"key": clave}, timeout=180,
+        json={"contents": [{"parts": [{"text": texto}]}],
+              "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}})
+    if r.status_code != 200:
+        raise RuntimeError(f"{modelo}: HTTP {r.status_code}")
+    for c in r.json().get("candidates") or []:
+        for p in (c.get("content") or {}).get("parts") or []:
+            dato = p.get("inlineData") or p.get("inline_data")
+            if dato and dato.get("data"):
+                return base64.b64decode(dato["data"])
+    raise RuntimeError(f"{modelo}: sin imagen (¿bloqueada?)")
+
+
+def preparar(cfg: dict, nombres: list[str], api_base: str | None = None) -> dict[str, str]:
+    """Asegura la foto de cada personaje. Devuelve {nombre: ruta} de las que hay."""
+    api_base = (api_base or API).split("/v1beta")[0]
+    hechas = {n: str(foto(cfg, n)) for n in nombres if foto(cfg, n)}
+    faltan = [n for n in nombres if n not in hechas and n in cfg["guion"]["personajes"]]
+    if not faltan or not cfg.get("elenco", {}).get("fotos", True):
+        return hechas
+    claves = list(reversed(cfgmod.claves_gemini()))   # la de pago (si hay) primero: la gratis no hace imagen
+    for nombre in faltan:
+        for clave in claves:
+            hecho = False
+            for modelo in _modelos(clave, api_base):
+                try:
+                    datos = _generar(clave, modelo, _pedido(cfg, nombre), api_base)
+                except Exception as e:  # noqa: BLE001
+                    log.info("Foto de %s con %s: %s", nombre, modelo, str(e)[:120])
+                    continue
+                destino = carpeta(cfg) / f"{_slug(nombre)}.png"
+                destino.write_bytes(datos)
+                hechas[nombre] = str(destino)
+                log.info("Foto del elenco lista: %s (%s)", nombre, modelo)
+                hecho = True
+                break
+            if hecho:
+                break
+        if nombre not in hechas:
+            log.warning("No pude hacer la foto de %s: esa escena va solo con texto", nombre)
+    return hechas
+
+
+def ultimo_cuadro(clip: str, destino: Path) -> str | None:
+    """Último cuadro nítido de un clip (para que el siguiente empiece justo ahí)."""
+    try:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-sseof", "-0.25", "-i", clip, "-frames:v", "1",
+                        "-q:v", "2", str(destino)], check=True, timeout=60)
+        return str(destino) if destino.exists() and destino.stat().st_size > 3000 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None, tmp: Path) -> list[dict]:
+    """Hasta 3 imágenes (límite de Veo): las caras de quien sale y, si sigue en el mismo lugar,
+    el último cuadro del clip anterior. Cada una con lo que el prompt debe decir de ella."""
+    refs = []
+    if escena.get("continua") and clip_anterior:
+        cuadro = ultimo_cuadro(clip_anterior, tmp / f"cuadro_{Path(clip_anterior).stem}.jpg")
+        if cuadro:
+            refs.append({"ruta": cuadro, "es": "the last frame of the previous clip: start exactly from this "
+                         "moment, same room, same positions, same lighting"})
+    for n in escena["personajes"]:
+        if n in fotos and len(refs) < 3:
+            refs.append({"ruta": fotos[n], "es": f"{n}: keep exactly this face, hair and outfit"})
+    return refs
+
+
+def nota_prompt(refs: list[dict]) -> str:
+    if not refs:
+        return ""
+    return "Reference images attached, in order: " + "; ".join(
+        f"image {i} = {r['es']}" for i, r in enumerate(refs, 1)) + "."
+
+
+if __name__ == "__main__":   # prueba manual: python -m flowbot.elenco
+    c = cfgmod.cargar()
+    print(json.dumps(preparar(c, list(c["guion"]["principales"])), indent=1, ensure_ascii=False))

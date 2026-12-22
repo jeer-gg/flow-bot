@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from email.parser import BytesParser
 from email.policy import HTTP
+import base64
+import os
 import json
 import re
 import threading
@@ -56,6 +58,9 @@ video{width:120px;height:200px;background:#000;margin:4px}
 <section id="proyecto" style="display:none">
   <div id="galeria"></div>
   <textarea placeholder="What do you want to create?" id="prompt"></textarea>
+  <button id="adjuntar" aria-label="Agregar contenido multimedia"><mat-icon>add</mat-icon></button>
+  <input type="file" id="archivo" accept="image/*" style="display:none">
+  <div id="menuAdj" role="menu" style="display:none"><button role="menuitem" id="subirImg">upload Subir imagen</button></div>
   <button id="ajustes"><span id="nombreModelo">Veo 3.1 - Fast</span></button>
   <button id="generar" aria-label="Generate">arrow_forward</button>
 </section>
@@ -158,12 +163,17 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
 const cierraEditor = () => { const e = document.getElementById('editor'); if (e) e.remove(); };
 window.addEventListener('popstate', cierraEditor);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') cierraEditor(); });
+let adjuntos = [];
+$('#adjuntar').onclick = () => { $('#menuAdj').style.display = 'block'; };
+$('#subirImg').onclick = () => { $('#menuAdj').style.display = 'none'; $('#archivo').click(); };
+$('#archivo').onchange = () => { for (const f of $('#archivo').files) adjuntos.push(f.name); $('#archivo').value = ''; };
 $('#generar').onclick = async () => {
   const prompt = $('#prompt').value; if(!prompt) return;
   if (MODO.agente && window.__confirmar() === 'Siempre') { toast('¿Quieres que genere el video?'); return; }
   if (MODO.agente_sordo) return;              // el agente no recibe nada
   if (MODO.agente) $('#prompt').value = '';   // "Borrar la instrucción al enviar"
-  const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt})});
+  const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt, adjuntos})});
+  adjuntos = [];
   const j = await r.json();
   if (MODO.agente && MODO.agente_sin_video) { creditos(); return; }   // el agente contesta pero no hace video
   if (MODO.agente && MODO.bloquear_si && prompt.includes(MODO.bloquear_si)) {   // filtro de seguridad de Google
@@ -250,14 +260,15 @@ def _respuesta_gemini(n: int, parte: int = 1) -> dict:
         escenas.append({
             "rol": "x",
             "personajes": [habla, nombres[(i + 1) % 3]],
-            "habla": habla,
+            "habla": habla, "escenario": "taller",
             "dialogo": f"Escena {i + 1}: ¡Tú me engañaste con la de la guardería!",
             "accion": f"{habla} points angrily at the other baby in a luxury nursery, close-up shot {i + 1}",
         })
     return {"historia": "El biberón de la discordia", "titulo": f"El biberón de la discordia",
             "gancho_pantalla": "¿de quién es este biberón?", "pregunta_comentarios": "¿Quién crees que fue?",
             "descripcion": "Drama #babynovela #bebes", "resumen": f"Resumen de la parte {parte}.",
-            "cliffhanger": f"Secreto pendiente de la parte {parte}", "escenas": escenas}
+            "cliffhanger": f"Secreto pendiente de la parte {parte}", "escenas": escenas,
+            "escenarios": {"taller": "small mechanic workshop, gray walls, red tool cabinet, warm lamp, evening"}}
 
 
 def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
@@ -389,6 +400,13 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                 cuerpo = json.loads(self.rfile.read(largo))
                 modelo = m.group(1)
                 partes = cuerpo["contents"][0]["parts"]
+                if "IMAGE" in (cuerpo.get("generationConfig") or {}).get("responseModalities", []):
+                    estado.gemini.setdefault("fotos", []).append(modelo)   # foto del elenco
+                    if estado.modo.get("sin_fotos"):
+                        return self._enviar(400, {"error": {"message": "no image model"}})
+                    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + os.urandom(8000)).decode()
+                    return self._enviar(200, {"candidates": [{"content": {"parts": [
+                        {"inlineData": {"mimeType": "image/png", "data": png}}]}}]})
                 if any("inline_data" in p for p in partes):   # transcripción del audio de un clip
                     pedido = partes[-1]["text"]
                     esperado = re.search(r'el guion decía: "(.*?)"\.', pedido, re.S).group(1)

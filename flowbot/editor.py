@@ -17,11 +17,16 @@ log = logging.getLogger("flowbot.editor")
 FUENTE = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 CADA = 0.5   # segundos entre cuadros de la hoja de contacto
 
-SISTEMA = """Eres el editor de video de una cuenta viral de telenovelas verticales (9:16) cortas
-con actores adultos y mucho drama. Editas como los Reels que más se viralizan en ese género. Medimos 10 de
-esos videos: cambian de plano cada 1,3 a 1,6 s (nunca más de 2 s sin un corte o un cambio de zoom),
-subtítulos de 1 a 3 palabras en mayúsculas que cambian cada 0,4 a 0,7 s pegados a la voz, cero
-tiempos muertos, golpes de sonido en las revelaciones y el final congelado en el cliffhanger.
+SISTEMA = """Eres el editor de video de una telenovela vertical (9:16) con actores adultos.
+Lo primero es que la historia SE ENTIENDA: el público tiene que seguir quién habla, a quién y por qué.
+Edita como las microdramas que más retienen: ritmo ágil pero limpio, sin mareos.
+- Cada clip ya trae sus propios cortes de cámara (multi-shot): respétalos. Tu zoom solo acompaña.
+- Tramos de 2 a 4 s. Encuadre casi siempre completo (zoom 1.0 a 1.08); un único empuje a la cara
+  (hasta 1.15) en el momento clave de cada clip: la revelación o la reacción fuerte.
+- Nunca repitas el mismo instante ni cortes en medio de una frase.
+- Subtítulos legibles: la frase dicha en trozos de 3 a 6 palabras, en minúsculas normales con
+  mayúscula inicial (como se escribe), cada trozo en pantalla mientras se dice.
+- Golpes de sonido solo en el giro y en el cliffhanger; el final congelado en el cliffhanger.
 El episodio completo tiene que durar MÁS DE 60 SEGUNDOS: recorta solo silencios, respiraciones y
 arranques muertos, nunca acción ni reacciones (cada clip debería quedar de 6,5 a 8 s).
 
@@ -34,12 +39,11 @@ Reglas:
 - "inicio"/"fin": segundos del clip original donde empieza y termina lo que se usa. Quita silencios
   y cuadros muertos del principio y del final, pero deja 0,1 s antes de la primera palabra y 0,3 s
   después de la última. El primer clip empieza fuerte: si arranca quieto, entra directo a la acción.
-- "tramos": cubren de 0 a (fin - inicio), en orden, sin huecos, cada uno de 0,8 a 2,0 s. En cada tramo
-  eliges un encuadre: "zoom" (1.0 = plano completo, hasta 1.25 = más cerca; más zoom pierde nitidez) y "zoom_fin" (para un
-  empuje lento dentro del tramo), y el foco "foco_x"/"foco_y" (0 a 1, posición en el cuadro de la cara
-  o detalle que quieres mostrar). Alterna planos abiertos con primeros planos de quien habla y de quien
-  reacciona; en una revelación, golpe de zoom fuerte a la cara que reacciona.
-- "subtitulos": el diálogo dado, partido en trozos de 1 a 3 palabras en MAYÚSCULAS, con "desde"/"hasta"
+- "tramos": cubren de 0 a (fin - inicio), en orden, sin huecos, cada uno de 2 a 4 s. En cada tramo
+  eliges un encuadre: "zoom" (1.0 = plano completo, hasta 1.15 = más cerca; más zoom pierde nitidez) y
+  "zoom_fin" (empuje lento dentro del tramo), y el foco "foco_x"/"foco_y" (0 a 1, posición de la cara
+  que importa). Un solo empuje a la cara que reacciona en el momento clave del clip.
+- "subtitulos": el diálogo dado, partido en trozos de 3 a 6 palabras (escritura normal), con "desde"/"hasta"
   relativos al inicio recortado y sincronizados con la voz. No inventes palabras ni cambies el diálogo.
 - "efectos": "whoosh" (al empezar cada clip menos el primero), "golpe" (en giros y revelaciones, justo
   en el gesto) y "dun" (solo en el último clip, al final, si es cliffhanger). "t" relativo al inicio
@@ -48,7 +52,7 @@ Reglas:
 Responde SOLO con un JSON:
 {"clips": [{"n": 1, "inicio": 0.0, "fin": 7.2,
             "tramos": [{"desde": 0.0, "hasta": 1.4, "zoom": 1.0, "zoom_fin": 1.06, "foco_x": 0.5, "foco_y": 0.4}],
-            "subtitulos": [{"desde": 0.2, "hasta": 0.7, "texto": "¿POR QUÉ"}],
+            "subtitulos": [{"desde": 0.2, "hasta": 0.7, "texto": "¿Por qué me mentiste?"}],
             "efectos": [{"tipo": "golpe", "t": 3.1}]}],
  "notas": "una frase sobre cómo lo editaste"}"""
 
@@ -106,8 +110,8 @@ def validar(plan_clip: dict, d: dict, ultimo: bool) -> dict:
             tramos.append({"desde": t, "hasta": a, "zoom": 1.0, "zoom_fin": 1.04, "foco_x": 0.5, "foco_y": 0.42})
         if b - a < 0.2:
             continue
-        z = _num(tr.get("zoom"), 1.0, 1.0, 1.25)
-        tramos.append({"desde": a, "hasta": b, "zoom": z, "zoom_fin": _num(tr.get("zoom_fin"), z, 1.0, 1.25),
+        z = _num(tr.get("zoom"), 1.0, 1.0, 1.15)
+        tramos.append({"desde": a, "hasta": b, "zoom": z, "zoom_fin": _num(tr.get("zoom_fin"), z, 1.0, 1.15),
                        "foco_x": _num(tr.get("foco_x"), 0.5, 0.0, 1.0),
                        "foco_y": _num(tr.get("foco_y"), 0.42, 0.0, 1.0)})
         t = b

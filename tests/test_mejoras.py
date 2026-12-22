@@ -461,6 +461,7 @@ def test_claude_escribe_el_guion(cfg, sim, claude_falso, monkeypatch):
 def test_escenarios_fijos_y_continuidad(cfg):
     """El mismo escenario se repite exacto en cada prompt y las escenas seguidas piden continuidad."""
     from tests.simulador import _respuesta_gemini
+    cfg["guion"]["un_escenario"] = False   # aquí se prueba el cambio de escenario
     crudo = _respuesta_gemini(5, 1)
     crudo["escenarios"] = {"cuarto": "bright modern nursery, pale gray walls, white crib with pink blanket",
                            "patio": "small backyard with green grass and a red plastic slide, midday sun"}
