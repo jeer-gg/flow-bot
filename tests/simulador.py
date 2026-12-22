@@ -21,6 +21,27 @@ PAGINA_INICIO_SIN_SESION = """<!doctype html><html><body>
 <a href="/login" role="button">Crear con Google Flow</a>
 </body></html>"""
 
+# Flow real en inglés (inventario de la cuenta 2, 22 dic 2026)
+EN_INGLES = [
+    ("¡Hola Daniel! ¿Qué quieres crear?", "Let's make a video"),
+    ("Banner promocional", "Promo banner"),
+    ("Secciones de la página principal", "Homepage sections"),
+    ("spark Flujos rápidos", "spark Quick Flows"), ("grid_view Proyectos", "grid_view Projects"),
+    ("Crear video Turn", "Create Video Turn"),
+    ("Describe el video que quieres", "Describe the video you want"),
+    ("add Destino del proyecto Proyecto nuevo", "add Project destination New project"),
+    ("add Proyecto nuevo", "add New project"),
+    ("Configuración de agentes", "Agent settings"),
+    ("Siempre info", "Always info"), ("Nunca info", "Never info"),
+    ("Configuración predeterminada del video", "Default video settings"),
+    ("resultado${st.n>1?'s':''}", "output${st.n>1?'s':''}"),
+    ('aria-label="Atrás"', 'aria-label="Back"'), ("Texto editable", "Editable text"),
+    ("Más opciones", "More options"), ("download Descargar", "download Download"),
+    ("No se pudo completar la acción", "Couldn't complete the action"),
+    ("No se puede dividir el clip mientras se genera", "Can't split the clip while it's generating"),
+    ("¿Quieres que genere el video?", "Do you want me to generate the video?"),
+]
+
 PAGINA_APP = r"""<!doctype html><html><head><meta charset="utf-8"><style>
 body{font-family:sans-serif} #panel,#menuModelo,#toast{display:none}
 video{width:120px;height:200px;background:#000;margin:4px}
@@ -132,6 +153,7 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
   document.querySelectorAll('#subVid .a').forEach(b => b.onclick = () => st.asp=b.dataset.v);
   document.querySelectorAll('#subVid .c').forEach(b => b.onclick = () => st.n=+b.dataset.v);
   window.__confirmar = () => confirmar;
+  if (MODO.sin_ajustes) $('#cfgAg').remove();
 }
 const cierraEditor = () => { const e = document.getElementById('editor'); if (e) e.remove(); };
 window.addEventListener('popstate', cierraEditor);
@@ -304,7 +326,16 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
             if p.startswith("/fx/tools/flow"):
                 if not self._sesion():
                     return self._enviar(200, PAGINA_INICIO_SIN_SESION, "text/html")
-                return self._enviar(200, PAGINA_APP.replace("__MODO__", json.dumps(estado.modo)), "text/html")
+                modo = dict(estado.modo)
+                if self._cuenta() in modo.get("sin_ajustes_cuentas", ()):
+                    modo["sin_ajustes"] = True   # esta cuenta no muestra los ajustes (Flow distinto o roto)
+                if self._cuenta() in modo.get("ingles_cuentas", ()):
+                    modo["ingles"] = True
+                pagina = PAGINA_APP.replace("__MODO__", json.dumps(modo))
+                if modo.get("ingles"):   # cuenta de Google en inglés: Flow sale en inglés
+                    for es, en in EN_INGLES:
+                        pagina = pagina.replace(es, en)
+                return self._enviar(200, pagina, "text/html")
             if p == "/v1beta/models":
                 return self._enviar(200, {"models": [
                     {"name": f"models/{m}", "supportedGenerationMethods": ["generateContent"]}

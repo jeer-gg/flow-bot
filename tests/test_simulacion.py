@@ -345,3 +345,28 @@ def test_actividad_inusual_para_todo_y_pausa_la_cuenta(cfg, sim):
     assert (Path(cfg["carpetas"]["salida"]) / ".pausa_google-1").exists()
     assert main.correr(cfg, "2027-03-10") == main.SALIDA_OK                     # otra corrida: usa la 2
     assert [g for g in sim.generaciones if g.get("cuenta") == "2" and "error" not in g]
+
+
+def test_flow_en_ingles_hace_el_episodio(cfg, sim):
+    """Cuenta de Google en inglés (Flow: 'Let's make a video', 'Create Video', 'Agent settings', 'Never')."""
+    sim.modo.update({"agente": True, "inicio_2026": True, "ingles": True})
+    cfg["creditos"]["maximo_escenas"] = 3
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
+    assert len([g for g in sim.generaciones if "error" not in g]) >= 3
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
+
+
+def test_si_una_cuenta_falla_sigue_con_la_siguiente(cfg, sim):
+    """Cuenta 1 sin créditos a mitad, cuenta 2 con Flow raro (sin ajustes): la cuenta 3 termina el episodio."""
+    from flowbot import config as cfgmod
+    sim.modo.update({"agente": True, "sin_ajustes_cuentas": ["2"], "ingles_cuentas": ["3"]})
+    sim.creditos_cuenta = {"1": 20, "2": 50, "3": 50}
+    for k in (1, 2, 3):
+        iniciar_sesion(cfgmod.con_cuenta(cfg, k))
+    cfg["creditos"]["maximo_escenas"] = 4
+    assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
+    hechas = [g["cuenta"] for g in sim.generaciones if "error" not in g]
+    assert "2" not in hechas and "3" in hechas
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1   # episodio completo el mismo día
+    assert any("sigo con la cuenta 3" in json.dumps(x[1], ensure_ascii=False) for x in sim.telegram)

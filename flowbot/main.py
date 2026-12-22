@@ -375,6 +375,9 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                         tg.documento(flow.inventario(str(carpeta / "inventario_error.json")))
                     except Exception:  # noqa: BLE001
                         pass
+                    if siguiente:   # esta cuenta falló, pero la escena puede salir en la siguiente
+                        tg.avisar(f"flow-bot: sigo con la cuenta {siguiente} para terminar el episodio.")
+                        continue
                     detenido = True
                     if not estado["clips"]:
                         return SALIDA_ERROR

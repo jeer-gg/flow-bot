@@ -69,6 +69,14 @@ class SesionCerrada(ErrorFlow):
     pass
 
 
+def _con_idioma(url: str) -> str:
+    """Pide Flow en español (?hl=es-419) aunque la cuenta de Google esté en inglés. Si Google lo ignora,
+    no pasa nada: los selectores entienden los dos idiomas."""
+    if "google." not in url or "hl=" in url:
+        return url
+    return url + ("&" if "?" in url else "?") + "hl=es-419"
+
+
 class SinCreditos(ErrorFlow):
     pass
 
@@ -230,7 +238,7 @@ class Flow:
     def estado_sesion(self) -> str:
         """'abierta', 'cerrada' o 'desconocida' (la página cambió y no la reconozco).
         'desconocida' NO dispara un login: avisa con captura para revisar los selectores."""
-        self.page.goto(self.cfg["flow"]["url"], wait_until="domcontentloaded", timeout=90_000)
+        self.page.goto(_con_idioma(self.cfg["flow"]["url"]), wait_until="domcontentloaded", timeout=90_000)
         intentos_portada = 0
         fin = time.time() + 90
         while time.time() < fin:
@@ -680,6 +688,7 @@ class Flow:
             return False
         self.huellas.add(huella)
         Path(destino).parent.mkdir(parents=True, exist_ok=True)
+        Path(destino).parent.mkdir(parents=True, exist_ok=True)
         Path(destino).write_bytes(datos)
         return True
 
@@ -707,6 +716,7 @@ class Flow:
         if huella in self.huellas:
             return False
         self.huellas.add(huella)
+        Path(destino).parent.mkdir(parents=True, exist_ok=True)
         Path(destino).write_bytes(datos)
         return True
 
@@ -765,6 +775,7 @@ class Flow:
             log.warning("Ese video ya lo había bajado: no es el clip nuevo")
             return False
         self.huellas.add(huella)
+        Path(destino).parent.mkdir(parents=True, exist_ok=True)
         Path(destino).write_bytes(datos)
         return True
 
