@@ -27,4 +27,10 @@ if ! curl -fsS -m 60 -o /dev/null https://speed.cloudflare.com/__down?bytes=3000
   fallo "el Android está conectado pero muy lento o inestable."
 fi
 echo "Saliendo por la casa."
+# Solo Chrome/Google Flow necesita salir por la casa. Telegram, Claude (Anthropic) y el túnel de la
+# pantalla remota salen directo desde GitHub: por los datos del Android se caían o tardaban muchísimo.
+for red in 149.154.160.0/20 91.108.4.0/22 91.108.8.0/22 91.108.12.0/22 91.108.16.0/22 91.108.56.0/22 \
+           160.79.104.0/21 198.41.192.0/20; do
+  sudo ip rule add to "$red" lookup main priority 5200 2>/dev/null || true
+done
 echo "ok=true" >> "$SALIDA"

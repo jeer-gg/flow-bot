@@ -229,6 +229,12 @@ def _resumenes(cfg: dict, videos: list[dict], api_base: str | None) -> list[dict
 def _sintesis(cfg: dict, videos: list[dict], resumenes: list[dict], api_base: str | None) -> tuple[dict, str]:
     elenco = ", ".join(cfg["guion"].get("principales") or list(cfg["guion"]["personajes"]))
     pedido = PIDE_SINTESIS.format(elenco=elenco)
+    tema = " ".join(str(cfg["guion"].get("tema") or "").split())
+    if tema:
+        pedido += ("\n\nTEMA OBLIGATORIO de la temporada: toda trama gira alrededor de esto, con drama amoroso. "
+                   f"Descarta lo que no encaje y adapta el patrón al tema:\n{tema}")
+    pedido += ("\nNada de crímenes, drogas, armas, operativos policiales, persecuciones ni violencia: "
+               "el conflicto es de amor, dinero, secretos y humillación.")
     por_url = {r.get("url"): r for r in resumenes}
     material = json.dumps([{"titulo": v["titulo"], "vistas": v["vistas"], "veces": v.get("veces"),
                             **{k: x for k, x in (por_url.get(v["url"]) or {}).items() if k != "url"}}
@@ -291,7 +297,8 @@ def actualizar(cfg: dict, hoy: str, api_base: str | None = None) -> dict | None:
     except Exception as e:  # noqa: BLE001
         log.warning("No pude analizar las tendencias: %s", e)
         return None
-    datos = {"fecha": hoy, "analista": quien, **_limpiar(sintesis), "ritmo": ritmo_promedio(medidas),
+    datos = {"fecha": hoy, "analista": quien, "temporada": str(cfg["guion"].get("temporada", "")),
+             **_limpiar(sintesis), "ritmo": ritmo_promedio(medidas),
              "videos": [{k: v.get(k) for k in ("titulo", "url", "vistas", "veces", "canal")} for v in leidos]}
     if not datos["tramas"]:
         return None
@@ -317,7 +324,10 @@ def bloque_guion(cfg: dict) -> str:
 
 
 def tramas(cfg: dict) -> list[str]:
-    return [t["trama"] for t in leer(cfg).get("tramas") or []]
+    d = leer(cfg)
+    if str(d.get("temporada", "")) != str(cfg["guion"].get("temporada", "")):
+        return []   # analizadas para otra temporada/tema: no sirven como tramas
+    return [t["trama"] for t in d.get("tramas") or []]
 
 
 def informe(d: dict) -> str:

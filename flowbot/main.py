@@ -89,6 +89,17 @@ def episodio_pendiente(base: Path, hoy: str) -> str | None:
     return None
 
 
+def _guion_viejo(cfg: dict, ep: dict) -> bool:
+    """Guion de otra temporada, o de una historia nueva cuya trama ya no está entre las del tema."""
+    from . import tendencias
+    if str(ep.get("temporada", "")) != str(cfg["guion"].get("temporada", "")):
+        return True
+    if int(ep.get("parte", 1) or 1) != 1 or not ep.get("tropo"):
+        return False
+    validas = set(cfg["guion"].get("tropos") or []) | set(tendencias.tramas(cfg))
+    return ep["tropo"] not in validas
+
+
 MARCA_SIN_CREDITOS = ".sin_creditos"
 
 
@@ -234,6 +245,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     ruta_hist = base / "historial.json"
     historial = _json(ruta_hist, [])
 
+    if estado.get("episodio") and not estado.get("clips") and _guion_viejo(cfg, estado["episodio"]):
+        # todavía no costó créditos y es de una trama que ya no va con el tema: se escribe de nuevo
+        log.info("Descarto el guion sin clips (trama fuera del tema actual): %s", estado["episodio"].get("titulo"))
+        estado.pop("episodio", None)
     if not estado.get("episodio"):
         plan = siguiente_parte(cfg, historial)
         if plan["nueva"]:   # historia nueva: antes, mirar qué está funcionando en el género

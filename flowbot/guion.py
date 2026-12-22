@@ -90,7 +90,9 @@ def siguiente_parte(cfg: dict, historial: list) -> dict:
     de_moda = [t for t in tendencias.tramas(cfg) if t not in ya]   # lo que funciona ahora, sin repetir
     tropos = list(g.get("tropos") or [])
     usados = [h.get("tropo") for h in hist[-max(1, len(tropos) - 1):]]
-    libres = de_moda[:3] or [t for t in tropos if t not in usados] or tropos
+    propios = [t for t in tropos if t not in usados] or tropos
+    # mitad y mitad: lo que está de moda (ya adaptado al tema) y las tramas fijas de la temporada
+    libres = (de_moda[:3] if de_moda and random.random() < 0.5 else []) or propios or de_moda[:3]
     return {"historia": "", "parte": 1, "total": total if g.get("serial", True) else 1,
             "final": not g.get("serial", True) or total == 1,
             "tropo": random.choice(libres) if libres else "", "resumen": "", "cliffhanger": "", "nueva": True}

@@ -509,7 +509,22 @@ class Flow:
             self.page.keyboard.press("Enter")
         agente = getattr(self, "modo_agente", False)
         if agente:
-            self._comprobar_envio(texto)
+            for intento in range(3):
+                if self._comprobar_envio(texto, segundos=10 + 15 * intento, avisar=intento == 2):
+                    break
+                # sigue en la caja (red lenta o el clic no llegó): reintenta con el botón y con Enter
+                log.info("La escena sigue en la caja; reintento enviarla (%d)", intento + 1)
+                boton = self.buscar("boton_generar", espera=3)
+                try:
+                    if boton and boton.is_enabled():
+                        boton.click()
+                    else:
+                        caja = self.buscar("caja_prompt", espera=3)
+                        if caja:
+                            caja.click()
+                        self.page.keyboard.press("Enter")
+                except PWError:
+                    self.page.keyboard.press("Enter")
 
         fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
         while time.time() < fin:
@@ -703,11 +718,11 @@ class Flow:
         except PWError as e:
             log.warning("No pude volver al proyecto: %s", e)
 
-    def _comprobar_envio(self, texto: str) -> None:
+    def _comprobar_envio(self, texto: str, segundos: int = 10, avisar: bool = True) -> bool:
         """Con "Borrar la instrucción al enviar" la caja queda vacía al mandar. Si el texto sigue ahí,
         no se mandó: mejor avisar ya que esperar 10 minutos por nada."""
         muestra = texto.strip()[:40]
-        for _ in range(10):
+        for _ in range(segundos):
             time.sleep(1)
             caja = self.buscar("caja_prompt", espera=0)
             try:
@@ -715,9 +730,11 @@ class Flow:
                     "e => !['textarea','input'].includes(e.tagName.toLowerCase())") else
                     caja.input_value(timeout=1000) if caja else "")
             except PWError:
-                return
+                return True
             if muestra not in (actual or ""):
-                return
+                return True
+        if not avisar:
+            return False
         raise ErrorFlow("Escribí la escena pero el agente de Flow no la recibió (el texto sigue en la caja)")
 
     def descargar(self, src: str, destino: str) -> bool:

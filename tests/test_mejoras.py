@@ -400,7 +400,7 @@ def test_agente_no_genera_si_no_puede_ajustar(cfg, sim, tmp_path):
 
 
 def test_agente_que_no_recibe_el_prompt_avisa_rapido(cfg, sim, tmp_path):
-    """Si el texto se queda en la caja, se avisa en segundos (no 10 min por escena) y no se gasta nada."""
+    """Si el texto se queda en la caja, reintenta 2 veces y avisa en ~1 min (no 10 min por escena) sin gastar."""
     sim.modo["agente"] = True
     sim.modo["agente_sordo"] = True
     iniciar_sesion(cfg)
@@ -411,7 +411,7 @@ def test_agente_que_no_recibe_el_prompt_avisa_rapido(cfg, sim, tmp_path):
         t0 = time.time()
         with pytest.raises(ErrorFlow, match="no la recibió"):
             f.generar("bebé llorando", str(tmp_path / "c.mp4"))
-        assert time.time() - t0 < 20
+        assert time.time() - t0 < 120
     assert sim.generaciones == []
 
 

@@ -9,6 +9,9 @@ sudo apt-get install -y -q tigervnc-standalone-server tigervnc-tools novnc webso
 curl -fsSL -o /tmp/cloudflared.deb \
   https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
 sudo dpkg -i /tmp/cloudflared.deb
+# Claude Code aquí (antes de Tailscale): por los datos móviles del Android tardaba 25 min y fallaba
+npm install -g @anthropic-ai/claude-code >/dev/null 2>&1 || sudo npm install -g @anthropic-ai/claude-code >/dev/null 2>&1 \
+  || echo "::warning::No pude instalar Claude Code (escribirá Gemini)"
 # Que Chrome NO se conecte a la cuenta de Google (sin sincronizar): la sesión queda solo
 # en las cookies de la página, que es lo que se guarda y se lleva a la siguiente corrida.
 sudo mkdir -p /etc/opt/chrome/policies/managed
