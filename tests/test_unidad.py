@@ -169,14 +169,14 @@ def test_formato_maestro_planos_voces_tonos(cfg):
         "efectos": ["sizzling grill"]}]}
     e = guion.validar_episodio(ep, cfg, 1)["escenas"][0]
     assert e["personajes"] == ["Rodrigo", "Fernanda"]
-    assert [p["segundos"] for p in e["planos"]] == [2, 4]          # 2 planos válidos, segundos acotados
+    assert [p["segundos"] for p in e["planos"]] == [4, 4]          # 2 planos válidos, acotados y estirados a 8 s
     assert [l["habla"] for l in e["dialogos"]] == ["Fernanda", "Rodrigo"]  # máximo 2 líneas
     assert e["accion"]                                              # se arma con los planos
     p = guion.prompt_veo(e, cfg)
     assert cfg["guion"]["voces"]["Fernanda"] in p and cfg["guion"]["voces"]["Rodrigo"] in p
-    assert "furious, jealous" in p and "Shot 2 (medium shot, 4s)" in p and "sizzling grill" in p
+    assert "furious, jealous" in p and "[00:04-00:08] Medium shot" in p and "sizzling grill" in p
     assert cfg["guion"]["personajes"]["Fernanda"].strip() in p
-    assert "No music" in p
+    assert "no music" in p
 
 
 def test_instrucciones_usan_el_maestro(cfg):

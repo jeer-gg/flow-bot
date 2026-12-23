@@ -232,8 +232,15 @@ FÓRMULA VIRAL:
 ELENCO (usa solo estos nombres, exactos; su ropa y su voz las ponemos nosotros):
 {_elenco(g, plan)}
 
-Escribe exactamente {n} escenas. Cada escena = 1 video de 8 segundos cortado en 2 a 4 planos rápidos
-(multi-shot, 1 a 3 s cada uno). Estructura:
+Escribe exactamente {n} escenas. Cada escena = 1 video de 8 segundos cortado en 2 a 4 planos
+(multi-shot, 1 a 4 s cada uno, que suman 8). Piensa cada plano como un director de fotografía:
+- "tipo" (close-up, extreme close-up, medium shot, two-shot, over-the-shoulder, wide shot) y "camara"
+  (movimiento y lente: static, slow push-in, handheld, dolly, rack focus; 35mm, 50mm, 85mm, shallow depth of field).
+- Alterna: plano general corto para ubicar → primer plano de quien habla → plano de reacción del otro.
+- "dice": el número (desde 0) de la línea de "dialogos" que se dice EN ESE plano (la boca que se ve es la
+  de quien habla), o null si nadie habla. Cada línea va en un solo plano.
+- "emocion": la emoción exacta del plano; "sfx": un sonido concreto si hace falta (un portazo, una taza).
+Estructura:
 {pasos}
 
 COHERENCIA (lo más importante: el capítulo anterior salió incoherente y el público no lo entendió):
@@ -275,9 +282,12 @@ Responde SOLO con JSON con esta forma:
       "escenario": "nombre_corto",
       "personajes": ["Nombre1", "Nombre2"],
       "planos": [
-        {{"tipo": "close-up", "segundos": 2, "accion": "in English: starting position, the action, the facial reaction, how the shot ends"}},
-        {{"tipo": "medium shot", "segundos": 3, "accion": "..."}}
+        {{"tipo": "close-up", "camara": "in English: movement + lens, e.g. slow push-in, 85mm, shallow depth of field",
+          "segundos": 2, "accion": "in English: who, where they stand, starting pose, the action, the facial reaction, how the shot ends",
+          "emocion": "in English: e.g. betrayal turning into rage", "dice": 0, "sfx": "in English or empty"}},
+        {{"tipo": "two-shot", "camara": "static, 35mm", "segundos": 3, "accion": "...", "emocion": "...", "dice": 1, "sfx": ""}}
       ],
+      "ambiente": "in English: the background sound of the place (e.g. quiet hum of a fridge, distant traffic)",
       "dialogos": [
         {{"habla": "Nombre1", "linea": "lo que dice", "tono": "in English: e.g. crying but determined"}}
       ],
@@ -314,7 +324,7 @@ def _limpio(t) -> str:
 
 
 def _planos(crudos) -> list[dict]:
-    """2 a 4 planos de 1-3 s que suman ~8 s (multi-shot); si Gemini no los manda, no hay planos."""
+    """2 a 4 planos que suman 8 s (multi-shot, con tiempos [00:00-00:02] para Veo)."""
     planos = []
     for p in (crudos or [])[:4] if isinstance(crudos, list) else []:
         if not isinstance(p, dict) or not _limpio(p.get("accion")):
@@ -323,8 +333,22 @@ def _planos(crudos) -> list[dict]:
             seg = max(1, min(4, round(float(p.get("segundos") or 2))))
         except (TypeError, ValueError):
             seg = 2
+        try:
+            dice = int(p["dice"]) if p.get("dice") is not None and str(p.get("dice")).strip() != "" else None
+        except (TypeError, ValueError):
+            dice = None
         planos.append({"tipo": _limpio(p.get("tipo"))[:30] or "medium shot", "segundos": seg,
-                       "accion": _limpio(p.get("accion"))[:300]})
+                       "accion": _limpio(p.get("accion"))[:300], "camara": _limpio(p.get("camara"))[:90],
+                       "emocion": _limpio(p.get("emocion"))[:90], "sfx": _limpio(p.get("sfx"))[:90], "dice": dice})
+    total = sum(p["segundos"] for p in planos)
+    while planos and total != 8:   # que sumen exactamente 8 s (lo que dura el clip)
+        i = max(range(len(planos)), key=lambda k: planos[k]["segundos"]) if total > 8 else \
+            min(range(len(planos)), key=lambda k: planos[k]["segundos"])
+        paso = -1 if total > 8 else 1
+        if not 1 <= planos[i]["segundos"] + paso <= 4:
+            break
+        planos[i]["segundos"] += paso
+        total += paso
     return planos
 
 
@@ -413,6 +437,7 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
         limpias.append({"rol": rol, "personajes": nombres, "habla": lineas[0]["habla"] if lineas else (habla or nombres[0]),
                         "dialogo": dialogo, "dialogos": lineas, "planos": planos, "efectos": efectos,
                         "lugar": lugar, "escenario": clave, "accion": accion,
+                        "ambiente": _limpio(e.get("ambiente"))[:120],
                         "continua": bool(lugar) and lugar == anterior})
         anterior = lugar
     titulo = str(ep["titulo"]).strip()[:120]
@@ -451,46 +476,70 @@ def suavizar(texto: str) -> str:
     return texto
 
 
+def _linea_veo(l: dict, voces: dict, g: dict, s) -> str:
+    voz = voces.get(l["habla"], "clear expressive adult voice")
+    tono = s(l.get("tono") or "dramatic telenovela delivery")
+    corte = " The line is cut off mid-sentence." if l["linea"].endswith("...") else ""
+    return (f'{l["habla"]} ({voz}), lips moving in sync, says in Spanish ({g["idioma_dialogos"]}), {tono}: '
+            f'"{l["linea"]}"{corte}')
+
+
 def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
-    """Prompt final para Veo: las fichas (ropa) y las voces de los personajes las ponemos nosotros
-    (no Gemini) para que sean idénticas en todas las escenas.
+    """Prompt final para Veo, con la fórmula de la guía de Google: [cámara] + [sujeto] + [acción] +
+    [contexto] + [estilo], y los planos con tiempos ([00:00-00:02] ...) para que cada diálogo caiga en el
+    plano de quien habla. Fichas (ropa) y voces las ponemos nosotros: idénticas en todas las escenas.
     suave=True: versión más tranquila para reintentar si Flow rechazó la escena."""
     g = cfg["guion"]
     voces = g.get("voces") or {}
     s = suavizar if suave else (lambda t: t)
     fichas = "; ".join(f"{n} is {g['personajes'][n].strip()}" for n in escena["personajes"])
-    partes = [g["estilo_visual"].strip(), f"Characters (keep outfits exactly): {fichas}."]
-    partes.append("Each character must look exactly as described in every shot: same face, hair and outfit.")
+    quienes = " and ".join(escena["personajes"])
+    partes = [f"Cast (same face, hair and outfit in every shot): {fichas}. {quienes} "
+              f"{'is' if len(escena['personajes']) == 1 else 'are'} the only people in the room."]
     if escena.get("lugar"):
         partes.append(f"Setting (keep exactly the same): {escena['lugar']}.")
     if escena.get("continua"):
         partes.append("Continuity: this picks up the exact moment where the previous clip ended, same room, "
-                      "same lighting, same character positions; only the camera angle changes.")
+                      "same lighting, same character positions.")
+    lineas = escena.get("dialogos") or (
+        [{"habla": escena["habla"], "linea": escena["dialogo"], "tono": ""}] if escena.get("dialogo") else [])
     planos = escena.get("planos") or []
+    usadas = set()
     if planos:
-        tomas = "; ".join(f"Shot {i} ({p['tipo']}, {p['segundos']}s): {s(p['accion'])}"
-                          for i, p in enumerate(planos, 1))
-        partes.append(f"8-second multi-shot sequence with fast cuts. {tomas}.")
+        t = 0
+        for p in planos:
+            fin = min(8, t + p["segundos"])
+            toma = f"[00:{t:02d}-00:{fin:02d}] {p['tipo'].capitalize()}"
+            if p.get("camara"):
+                toma += f", {p['camara']}"
+            toma += f": {s(p['accion']).rstrip('.')}."
+            if p.get("emocion"):
+                toma += f" Emotion: {s(p['emocion'])}."
+            d = p.get("dice")
+            if d is not None and 0 <= d < len(lineas) and d not in usadas:
+                toma += " " + _linea_veo(lineas[d], voces, g, s)
+                usadas.add(d)
+            if p.get("sfx"):
+                toma += f" SFX: {p['sfx']}."
+            partes.append(toma)
+            t = fin
     else:
         partes.append(f"Scene: {s(escena['accion'])}")
         camara = CAMARA.get(escena.get("rol", ""))
         if camara:
             partes.append(f"Camera: {camara}")
-    lineas = escena.get("dialogos") or (
-        [{"habla": escena["habla"], "linea": escena["dialogo"], "tono": ""}] if escena.get("dialogo") else [])
-    for l in lineas:
-        voz = voces.get(l["habla"], "clear expressive adult voice")
-        tono = s(l.get("tono") or "dramatic telenovela delivery")
-        corte = " The line is cut off mid-sentence." if l["linea"].endswith("...") else ""
-        partes.append(f'{l["habla"]} ({voz}) says in Spanish ({g["idioma_dialogos"]}), lip-synced, {tono}: '
-                      f'"{l["linea"]}"{corte}')
+    for i, l in enumerate(lineas):   # las que no quedaron en un plano
+        if i not in usadas:
+            partes.append(_linea_veo(l, voces, g, s))
     if escena.get("efectos"):
-        partes.append("Sound effects: " + ", ".join(escena["efectos"]) + ".")
+        partes.append("SFX: " + ", ".join(escena["efectos"]) + ".")
+    if escena.get("ambiente"):
+        partes.append(f"Ambient noise: {escena['ambiente']}.")
     if suave:
-        partes.append("Wholesome, playful, family-friendly comedy tone; everyone fully dressed, no physical contact beyond a hug.")
-    partes.append("Only the named adult cast in frame, no children, no extras. No music. Absolutely no readable "
-                  "text anywhere: no subtitles, captions, name labels, signs, logos, menus, packaging, phone "
-                  "screens or writing on paper (papers are seen folded or from behind). No watermarks.")
+        partes.append("Wholesome, family-friendly tone; everyone fully dressed, no physical contact beyond a hug.")
+    partes.append(f"Style: {g['estilo_visual'].strip()} Only dialogue, sound effects and room tone, no music. "
+                  "Every surface is plain and unmarked, papers show only their blank side, clean frame with "
+                  "no subtitles, captions, logos or watermarks.")
     return " ".join(partes)
 
 
