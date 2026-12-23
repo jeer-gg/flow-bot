@@ -174,6 +174,13 @@ def _bloque_tendencias(cfg: dict) -> str:
                           + "\n".join(lecciones))
     except OSError:
         pass
+    try:   # tus notas por Telegram ("nota: ...") mandan por encima de todo
+        notas = json.loads((Path(cfg["carpetas"]["salida"]).expanduser() / "notas.json").read_text(encoding="utf-8"))
+        if notas.get("notas"):
+            partes.append("NOTAS DEL PRODUCTOR (obligatorias, por encima de las lecciones):\n"
+                          + "\n".join(f"- {n}" for n in notas["notas"][-15:]))
+    except (OSError, ValueError):
+        pass
     return ("\n" + "\n\n".join(partes) + "\n") if partes else ""
 
 

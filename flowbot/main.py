@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import config as cfgmod
 from .guion import ErrorGuion, escribir_episodio, prompt_veo, siguiente_parte, texto_publicacion
-from . import elenco, montaje
+from . import elenco, montaje, supervisor
 from .montaje import montar
 from .telegram import Telegram
 
@@ -87,6 +87,22 @@ def episodio_pendiente(base: Path, hoy: str) -> str | None:
                 _clip(base / fecha, r).exists() for r in e.get("clips", {}).values()):
             return fecha
     return None
+
+
+def guardar_notas(cfg: dict, tg) -> list[str]:
+    """Guarda tus "nota: ..." de Telegram (para el guion de hoy y los siguientes). Devuelve las nuevas."""
+    ruta = Path(cfg["carpetas"]["salida"]).expanduser() / "notas.json"
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        datos = {"ultimo": 0, "notas": []}
+    nuevas = [(i, t) for i, t in tg.notas() if i > datos.get("ultimo", 0) and t]
+    if nuevas:
+        datos["notas"] = (datos.get("notas", []) + [t[:300] for _, t in nuevas])[-15:]
+        datos["ultimo"] = max(i for i, _ in nuevas)
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+    return [t for _, t in nuevas]
 
 
 def _guion_viejo(cfg: dict, ep: dict) -> bool:
@@ -215,6 +231,12 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         log.error("Faltan en .env: %s", ", ".join(faltan))
         return SALIDA_ERROR
 
+    try:
+        nuevas = guardar_notas(cfg, tg)
+        if nuevas:
+            tg.avisar("flow-bot: anoté tus notas para los guiones:\n" + "\n".join(f"- {n}" for n in nuevas))
+    except Exception as e:  # noqa: BLE001
+        log.warning("No pude leer las notas de Telegram: %s", e)
     base = Path(cfg["carpetas"]["salida"])
     hoy = hoy or dt.date.today().isoformat()
     if _enviado(_json(base / hoy / "estado.json", {})):
@@ -270,6 +292,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     ep = estado["episodio"]
 
     fotos = {}
+    bloqueos_refs = 0
     if cfg.get("elenco", {}).get("referencias", True):
         try:   # misma cara en todas las escenas: foto fija de cada personaje (se hace una vez por temporada)
             quienes = list(dict.fromkeys(n for e in ep["escenas"] for n in e["personajes"]))
@@ -341,14 +364,36 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                             break
                         escena = ep["escenas"][i]
                         destino = str(carpeta / "clips" / f"escena_{i + 1:02d}.mp4")
+                        correccion = ""
                         for intento in range(cfg["flow"]["reintentos_por_escena"] + 1):
                             try:
                                 log.info("Generando escena %d (intento %d)%s", i + 1, intento + 1, nombre)
                                 # el reintento va con un prompt más tranquilo por si Flow lo rechazó
+                                # (si lo pidió el supervisor, va el mismo prompt con la corrección)
                                 previo = carpeta / "clips" / f"escena_{i:02d}.mp4"
                                 refs = elenco.referencias(cfg, escena, fotos, str(previo) if previo.exists() else None,
-                                                          carpeta) if intento == 0 else []
-                                flow.generar(prompt_veo(escena, cfg, suave=intento > 0), destino, refs=refs)
+                                                          carpeta) if intento == 0 and \
+                                    cfg.get("elenco", {}).get("referencias", True) else []
+                                prompt = prompt_veo(escena, cfg, suave=intento > 0 and not correccion)
+                                continuidad = supervisor.notas(carpeta)[-3:]
+                                if continuidad:   # lo que de verdad salió en los clips anteriores
+                                    prompt += " Continuity with the clips already filmed: " + " ".join(continuidad)
+                                if correccion:
+                                    prompt += f" Fix from the previous take: {correccion}"
+                                flow.generar(prompt, destino, refs=refs)
+                                rev = supervisor.revisar(cfg, destino, escena, prompt, i + 1, len(ep["escenas"]),
+                                                         carpeta, str(previo) if previo.exists() else None)
+                                max_rehacer = int(cfg.get("calidad", {}).get("max_rehacer", 2))
+                                if (rev["veredicto"] == "rehacer" and estado.get("rehechos", 0) < max_rehacer
+                                        and intento < cfg["flow"]["reintentos_por_escena"] and not _sin_tiempo(inicio_corrida)):
+                                    estado["rehechos"] = estado.get("rehechos", 0) + 1
+                                    _guardar(ruta_estado, estado)
+                                    correccion = rev.get("correccion") or "; ".join(rev["problemas"])
+                                    tg.avisar(f"flow-bot: el supervisor rehace la escena {i + 1}: "
+                                              + "; ".join(rev["problemas"])[:300])
+                                    Path(destino).unlink(missing_ok=True)
+                                    continue
+                                supervisor.guardar(carpeta, i + 1, rev)
                                 estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
                                 if cfg["telegram"].get("enviar_clips_al_momento"):
                                     try:
@@ -363,6 +408,12 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                             except FalloGeneracion as e:
                                 log.warning("Escena %d falló: %s", i + 1, e)
                                 flow.captura(f"fallo_escena_{i + 1}")
+                                if refs and "bloque" in str(e).lower():
+                                    bloqueos_refs += 1
+                                    if bloqueos_refs >= 2 and fotos:   # Flow no acepta las fotos: sigo sin ellas
+                                        fotos = {}
+                                        tg.avisar("flow-bot: Flow rechazó 2 veces las fotos del elenco; sigo solo "
+                                                  "con texto (las caras pueden variar).")
                         sin_clip = str(i) not in estado["clips"]
                         if sin_clip and i not in estado["fallidas"]:
                             estado["fallidas"].append(i)

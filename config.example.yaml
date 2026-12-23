@@ -195,6 +195,19 @@ telegram:
 carpetas:
   salida: "~/.flowbot/episodios"
 
+# ---------- Estudio: Claude supervisa cada clip ----------
+calidad:
+  supervisar: true     # Claude mira cada clip apenas sale (cuadros vs guion, continuidad, texto, extras)
+  max_rehacer: 2       # clips que puede mandar a rehacer por episodio (cada uno gasta créditos)
+
+# ---------- Fotos de referencia del elenco ----------
+elenco:
+  fotos: true
+  # Adjuntar las fotos en Flow. Apagado hasta confirmar el botón real: el "+" de Flow abre
+  # "Select reference image" y al subir pide aceptar "Rights to use this image" (eso lo decides tú).
+  referencias: false
+  aceptar_derechos: false
+
 # ---------- Claude (editor) ----------
 claude:
   modelo: "claude-sonnet-5-5"

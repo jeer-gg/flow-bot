@@ -46,6 +46,23 @@ class Telegram:
             time.sleep(2 * (i + 1))
         raise RuntimeError(f"Telegram {metodo} falló: {ultimo}")
 
+    def notas(self) -> list[tuple[int, str]]:
+        """Mensajes tuyos que empiezan con "nota" (ej.: "nota: Fernanda está muy exagerada").
+        No confirma el offset: así no se come el "listo" del login remoto."""
+        if not self.activo:
+            return []
+        try:
+            r = requests.get(f"{self.base}/bot{self.token}/getUpdates", params={"timeout": 0}, timeout=30).json()
+        except (requests.RequestException, ValueError):
+            return []
+        out = []
+        for u in r.get("result") or []:
+            m = u.get("message") or {}
+            texto = (m.get("text") or "").strip()
+            if str((m.get("chat") or {}).get("id")) == str(self.chat_id) and texto.lower().startswith("nota"):
+                out.append((u["update_id"], texto.split(":", 1)[-1].strip() if ":" in texto[:6] else texto[4:].strip()))
+        return out
+
     def mensaje(self, texto: str) -> None:
         if not self.activo:
             log.warning("Telegram no configurado; mensaje: %s", texto)

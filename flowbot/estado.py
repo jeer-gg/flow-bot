@@ -46,6 +46,8 @@ def _episodios(raiz: Path) -> list[Path]:
     out = [p for p in (ep / "historial.json", ep / ".telegram_offset", ep / "tendencias.json") if p.exists()]
     # pausas por "actividad inusual" de Google y marcas de "sin créditos hoy" (valen para la próxima corrida)
     out += sorted(ep.glob(".pausa_google-*")) + sorted(ep.glob(".sin_creditos*"))
+    if (ep / "notas.json").exists():
+        out.append(ep / "notas.json")   # tus notas de Telegram para los guiones
     out += sorted(ep.glob("elenco/*/*.png")) + sorted(ep.glob("biblia/*.json"))   # caras y plan de la novela   # fotos fijas del elenco (misma cara en todas las escenas)
     dias = sorted((d for d in ep.iterdir() if d.is_dir() and d.name[:4].isdigit()), reverse=True)
     for n, dia in enumerate(dias):

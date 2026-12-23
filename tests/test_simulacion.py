@@ -375,6 +375,7 @@ def test_si_una_cuenta_falla_sigue_con_la_siguiente(cfg, sim):
 def test_escenas_llevan_fotos_del_elenco_y_ultimo_cuadro(cfg, sim):
     """Misma cara en todas las escenas: cada escena adjunta la foto de quien sale y, si sigue en el mismo
     lugar, el último cuadro del clip anterior. Las fotos se hacen una sola vez y se reutilizan."""
+    cfg["elenco"] = {"fotos": True, "referencias": True}
     sim.modo.update({"agente": True})
     cfg["creditos"]["maximo_escenas"] = 3
     iniciar_sesion(cfg)
@@ -427,3 +428,20 @@ def test_explorar_prueba_adjuntar_sin_gastar(cfg, sim):
     textos += " ".join(str(v) for x in sim.telegram if len(x) > 2 for v in (x[2] or {}).values() if isinstance(v, str))
     assert "foto de prueba adjuntada: SÍ" in textos, textos[-600:]
     assert sim.generaciones == []
+
+
+def test_supervisor_revisa_cada_clip_y_rehace_lo_grave(cfg, sim, claude_falso, monkeypatch):
+    """Claude mira cada clip: el primero tiene un extra → se rehace una vez con la corrección; lo que
+    de verdad salió pasa como continuidad a los prompts de las escenas siguientes."""
+    monkeypatch.setenv("FAKE_SUPERVISOR", "rehacer_una")
+    cfg["creditos"]["maximo_escenas"] = 3
+    cfg["guion"]["revisar_guion"] = False
+    cfg["montaje"]["editor"] = "viral"
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-23") == main.SALIDA_OK
+    gens = [g for g in sim.generaciones if "error" not in g]
+    assert len(gens) == 4                                      # 3 escenas + 1 rehecha
+    assert "Fix from the previous take: Only the two named actors." in gens[1]["prompt"]
+    assert "Rodrigo stays left of the bench (3 frames)" in gens[-1]["prompt"]
+    assert any("rehace la escena 1" in json.dumps(x, ensure_ascii=False, default=str) for x in sim.telegram)
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
