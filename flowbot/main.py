@@ -616,6 +616,7 @@ def _explorar_editor(flow, tg, carpeta: Path) -> None:
             time.sleep(1)
         except Exception as e:  # noqa: BLE001
             log.warning("explorar %s: %s", spec["nombre"], e)
+    _explorar_adjuntar(flow, tg, foto)
     _explorar_crear_personaje(flow, tg, foto)
     try:
         if caja:
@@ -641,6 +642,34 @@ def _explorar_memoria(flow, tg, foto) -> None:
             tg.avisar("explorar: no vi 'Agregar nueva' en la Memoria del agente")
     except Exception as e:  # noqa: BLE001
         log.warning("explorar memoria: %s", e)
+
+
+def _explorar_adjuntar(flow, tg, foto) -> None:
+    """Prueba el '+' de la caja del agente: ¿dónde está?, ¿qué menú abre?, ¿entra una foto? (no envía nada)."""
+    import tempfile
+    try:
+        boton = flow._boton_adjuntar()
+        if not boton:
+            tg.avisar("explorar: NO encontré el + para adjuntar en la caja del agente")
+            foto("adjuntar_no_hay", "caja del agente sin + para adjuntar")
+            return
+        info = boton.evaluate("b => (b.getAttribute('aria-label') || '') + ' | ' + (b.innerText || '').trim()")
+        boton.click()
+        time.sleep(1.5)
+        foto("adjuntar_menu", f"menú del + de la caja ({info})")
+        flow.page.keyboard.press("Escape")
+        time.sleep(1)
+        prueba = Path(tempfile.mkdtemp()) / "prueba_referencia.png"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=600x800", "-frames:v", "1",
+                        str(prueba)], check=True, timeout=30)
+        puestas = flow.adjuntar([{"ruta": str(prueba), "es": "prueba"}])
+        time.sleep(3)
+        foto("adjuntar_prueba", f"foto de prueba adjuntada: {'SÍ' if puestas else 'NO'} (no se envía)")
+        flow.page.reload(wait_until="domcontentloaded")   # descarta la foto sin enviar nada
+        time.sleep(5)
+    except Exception as e:  # noqa: BLE001
+        log.warning("explorar adjuntar: %s", e)
+        tg.avisar(f"explorar: falló la prueba de adjuntar ({str(e)[:120]})")
 
 
 def _explorar_crear_personaje(flow, tg, foto) -> None:

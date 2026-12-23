@@ -416,3 +416,14 @@ def test_novela_con_biblia_de_temporada(cfg, sim):
     assert [h["parte"] for h in hist] == [1, 2] and len({h["historia"] for h in hist}) == 1
     prompts = [g["prompt"] for g in sim.generaciones if "error" not in g]
     assert any("luxury living room" in p for p in prompts)
+
+
+def test_explorar_prueba_adjuntar_sin_gastar(cfg, sim):
+    """explorar prueba el + de la caja del agente con una foto gris y no envía nada."""
+    sim.modo.update({"agente": True})
+    iniciar_sesion(cfg)
+    assert main.explorar(cfg) == main.SALIDA_OK
+    textos = " ".join(str(v) for x in sim.telegram for v in (x[1] or {}).values() if isinstance(v, str))
+    textos += " ".join(str(v) for x in sim.telegram if len(x) > 2 for v in (x[2] or {}).values() if isinstance(v, str))
+    assert "foto de prueba adjuntada: SÍ" in textos, textos[-600:]
+    assert sim.generaciones == []
