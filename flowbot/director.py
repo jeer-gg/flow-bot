@@ -100,8 +100,8 @@ def _ver_episodio(cfg: dict, final: str, tmp: Path) -> dict:
     from .guion import pedir_json
     liviano = tmp / "episodio_480.mp4"
     try:
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", final, "-vf", "scale=-2:480", "-c:v", "libx264",
-                        "-preset", "veryfast", "-crf", "30", "-c:a", "aac", "-b:a", "64k", str(liviano)],
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", final, "-vf", "scale=-2:360", "-c:v", "libx264",
+                        "-preset", "veryfast", "-crf", "32", "-c:a", "aac", "-b:a", "48k", str(liviano)],
                        check=True, timeout=300)
         datos = liviano.read_bytes()
         if len(datos) > 18_000_000:

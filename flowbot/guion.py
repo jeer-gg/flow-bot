@@ -402,7 +402,6 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
     if len(escenas) < n:
         raise ErrorGuion(f"Gemini dio {len(escenas)} escenas y se pidieron {n}")
     roles = estructura(n, plan["final"])
-    maxp = cfg["guion"]["max_palabras_dialogo"]
     escenarios = {str(k).strip(): re.sub(r"\s+", " ", str(v)).strip()[:450]
                   for k, v in (ep.get("escenarios") or {}).items() if str(v).strip()} \
         if isinstance(ep.get("escenarios"), dict) else {}
@@ -619,8 +618,20 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
         except Exception as e:  # noqa: BLE001 - Gemini lo intenta después
             log.warning("Claude no pudo escribir el guion (%s); lo escribe Gemini", str(e)[:200])
     if ep is None:
-        ep, modelo = pedir_json(cfg, texto, api_base, procesar,
-                                respaldo_claude=cfg["guion"].get("escritor", "gemini") != "claude")
+        try:
+            ep, modelo = pedir_json(cfg, texto, api_base, procesar,
+                                    respaldo_claude=cfg["guion"].get("escritor", "gemini") != "claude")
+        except ErrorClave:
+            raise
+        except ErrorGuion as e:
+            # último intento con las reglas de coherencia más flexibles: mejor un capítulo que ninguno
+            log.warning("Ningún guion cumplió las reglas (%s); pruebo con reglas flexibles", str(e)[:200])
+            import copy
+            flexible = copy.deepcopy(cfg)
+            flexible["guion"]["un_escenario"] = False
+            flexible["guion"]["max_personajes_episodio"] = 5
+            procesar = lambda d: validar_episodio(d, flexible, n, plan)  # noqa: E731
+            ep, modelo = pedir_json(flexible, texto, api_base, procesar, respaldo_claude=True)
     if cfg["guion"].get("revisar_guion", True) and _claude_listo():
         ep = _revisar(cfg, texto, ep, procesar)
     ep["modelo"] = modelo

@@ -89,7 +89,17 @@ def ver_video(cfg: dict, clip: str, pedido: str) -> dict:
     from .guion import pedir_json
     if _FALLOS["gemini"] >= MAX_FALLOS:
         return {}
-    datos = Path(clip).read_bytes()
+    # copia liviana (360p): sale a internet por los datos del Android, mejor que pese ~0,5 MB y no 5 MB
+    liviano = Path(clip).with_name(Path(clip).stem + "_360.mp4")
+    try:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", clip, "-vf", "scale=-2:360", "-c:v", "libx264",
+                        "-preset", "veryfast", "-crf", "32", "-c:a", "aac", "-b:a", "48k", str(liviano)],
+                       check=True, timeout=120)
+        datos = liviano.read_bytes()
+    except Exception:  # noqa: BLE001
+        datos = Path(clip).read_bytes()
+    finally:
+        liviano.unlink(missing_ok=True)
     if len(datos) > 18_000_000:
         return {}
     def procesar(d):
