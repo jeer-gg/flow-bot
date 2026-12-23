@@ -205,10 +205,11 @@ calidad:
 # ---------- Fotos de referencia del elenco ----------
 elenco:
   fotos: true
-  # Adjuntar las fotos en Flow. Apagado hasta confirmar el botón real: el "+" de Flow abre
-  # "Select reference image" y al subir pide aceptar "Rights to use this image" (eso lo decides tú).
-  referencias: false
-  aceptar_derechos: false
+  # Adjuntar en Flow la foto de cada personaje y el último cuadro del clip anterior (misma cara y continuidad).
+  # El "+" de la caja abre "Select reference image" → Upload media → "Rights to use this image".
+  referencias: true
+  # Jeremi lo autorizó el 23 dic 2026: las fotos son nuestras (Gemini), de adultos ficticios.
+  aceptar_derechos: true
 
 # ---------- Claude (editor) ----------
 claude:

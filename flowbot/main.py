@@ -707,6 +707,9 @@ def _explorar_adjuntar(flow, tg, foto) -> None:
     """Prueba el '+' de la caja del agente: ¿dónde está?, ¿qué menú abre?, ¿entra una foto? (no envía nada)."""
     import tempfile
     try:
+        flow.page.reload(wait_until="domcontentloaded")   # cierra ajustes y memoria: queda solo la caja
+        time.sleep(6)
+        flow.buscar("caja_prompt", espera=30)
         boton = flow._boton_adjuntar()
         if not boton:
             tg.avisar("explorar: NO encontré el + para adjuntar en la caja del agente")
@@ -716,7 +719,7 @@ def _explorar_adjuntar(flow, tg, foto) -> None:
         boton.click()
         time.sleep(1.5)
         foto("adjuntar_menu", f"menú del + de la caja ({info})")
-        flow.page.keyboard.press("Escape")
+        flow._cerrar_dialogos()
         time.sleep(1)
         prueba = Path(tempfile.mkdtemp()) / "prueba_referencia.png"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=600x800", "-frames:v", "1",
@@ -724,6 +727,8 @@ def _explorar_adjuntar(flow, tg, foto) -> None:
         puestas = flow.adjuntar([{"ruta": str(prueba), "es": "prueba"}])
         time.sleep(3)
         foto("adjuntar_prueba", f"foto de prueba adjuntada: {'SÍ' if puestas else 'NO'} (no se envía)")
+        if not puestas:   # captura de lo que quedó en pantalla para ver en qué paso se trabó
+            flow.page.locator("body").press("Escape")
         flow.page.reload(wait_until="domcontentloaded")   # descarta la foto sin enviar nada
         time.sleep(5)
     except Exception as e:  # noqa: BLE001

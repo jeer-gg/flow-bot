@@ -376,7 +376,7 @@ def test_si_una_cuenta_falla_sigue_con_la_siguiente(cfg, sim):
 def test_escenas_llevan_fotos_del_elenco_y_ultimo_cuadro(cfg, sim):
     """Misma cara en todas las escenas: cada escena adjunta la foto de quien sale y, si sigue en el mismo
     lugar, el último cuadro del clip anterior. Las fotos se hacen una sola vez y se reutilizan."""
-    cfg["elenco"] = {"fotos": True, "referencias": True}
+    cfg["elenco"] = {"fotos": True, "referencias": True, "aceptar_derechos": True}
     sim.modo.update({"agente": True})
     cfg["creditos"]["maximo_escenas"] = 3
     iniciar_sesion(cfg)
@@ -384,7 +384,7 @@ def test_escenas_llevan_fotos_del_elenco_y_ultimo_cuadro(cfg, sim):
     gens = [g for g in sim.generaciones if "error" not in g]
     assert gens and all(g.get("adjuntos") for g in gens), [g.get("adjuntos") for g in gens]
     assert all("Reference images attached" in g["prompt"] for g in gens)
-    assert any(any(a.startswith("cuadro_") for a in g["adjuntos"]) for g in gens[1:])
+    assert any(any("cuadro_" in a for a in g["adjuntos"]) for g in gens[1:])
     fotos = len(sim.gemini.get("fotos", []))
     assert fotos >= 1
     assert main.correr(cfg, "2026-12-23") == main.SALIDA_OK
@@ -466,3 +466,15 @@ def test_director_aprende_y_el_guion_siguiente_lo_usa(cfg, sim, claude_falso):
     ultimo = [p for p in sim.gemini["pedidos"] if "exactamente" in p][-1]
     assert "LECCIONES DEL DIRECTOR" in ultimo and "Abrir con la cara de Valeria" in ultimo
     assert director.leer(cfg)["lecciones"][0]["veces"] == 2    # se volvió a pedir: sube de peso
+
+
+
+def test_sin_permiso_de_derechos_cancela_y_sigue_con_texto(cfg, sim):
+    cfg["elenco"] = {"fotos": True, "referencias": True, "aceptar_derechos": False}
+    sim.modo.update({"agente": True})
+    cfg["creditos"]["maximo_escenas"] = 2
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-23") == main.SALIDA_OK
+    gens = [g for g in sim.generaciones if "error" not in g]
+    assert len(gens) == 2 and all(not g.get("adjuntos") for g in gens)
+    assert all("Reference images attached" not in g["prompt"] for g in gens)

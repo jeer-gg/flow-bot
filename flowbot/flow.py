@@ -495,20 +495,22 @@ class Flow:
             self.page.keyboard.insert_text(texto)
 
     def _boton_adjuntar(self):
-        """El "+" de la caja del agente (adjuntar imágenes al mensaje)."""
+        """El "+" de la caja del agente (adjuntar imágenes al mensaje). No el "Add reference" de la memoria."""
         caja = self.buscar("caja_prompt", espera=10)
         if not caja:
             return None
         ok = caja.evaluate("""(caja) => {
             document.querySelectorAll('[data-fb-adjuntar]').forEach(b => b.removeAttribute('data-fb-adjuntar'));
-            const rx = /^(add|attach_file|add_photo_alternate|image|upload|add_circle)$/;
+            const rx = /^(add|attach_file|add_photo_alternate|add_circle)$/;
             const rxa = /agregar|añadir|adjuntar|subir|add|attach|upload/i;
+            const fuera = /referenc|reference|memoria|memory|menú|menu|proyecto|project|generar|generation|enviar|send|colecci|collection|tool|herramienta/i;
             let nodo = caja;
-            for (let i = 0; i < 6 && nodo; i++, nodo = nodo.parentElement) {
+            for (let i = 0; i < 5 && nodo; i++, nodo = nodo.parentElement) {
                 for (const b of nodo.querySelectorAll('button')) {
-                    const icono = (b.querySelector('mat-icon, i, span.material-symbols-outlined') || {}).textContent || '';
-                    const aria = b.getAttribute('aria-label') || '';
-                    if (rx.test(icono.trim()) || (rxa.test(aria) && !/menú|menu|proyecto|project|generar|generation|enviar|send/i.test(aria))) {
+                    if (!b.offsetParent) continue;
+                    const t = (b.innerText || '').trim(), aria = b.getAttribute('aria-label') || '';
+                    if (fuera.test(t) || fuera.test(aria)) continue;
+                    if (rx.test(t) || rxa.test(aria)) {
                         b.setAttribute('data-fb-adjuntar', '1');
                         return true;
                     }
@@ -518,37 +520,125 @@ class Flow:
         }""")
         return self.page.locator("[data-fb-adjuntar]").first if ok else None
 
-    def _adjuntar_una(self, ruta: str) -> bool:
-        rx_menu = _rx(self.sel.get("menu_subir", "(?i)subir|upload|dispositivo|device|computadora|computer"))
-        boton = self._boton_adjuntar()
+    def _dialogo(self, rx: str):
+        d = self.page.locator("mat-dialog-container, [role=dialog]").filter(has_text=re.compile(rx, re.I))
         try:
-            if boton:
-                with self.page.expect_file_chooser(timeout=12_000) as fc:
-                    boton.click()
-                    time.sleep(1.2)
-                    for item in self.page.locator("[role=menuitem], [role=option], mat-option, button").all()[:80]:
-                        try:
-                            if item.is_visible() and rx_menu.search(item.inner_text(timeout=300) or ""):
-                                item.click()
-                                break
-                        except PWError:
-                            continue
-                fc.value.set_files(ruta)
-                return True
-        except PWError as e:
-            log.info("Adjuntar con el botón no funcionó (%s); pruebo directo", str(e)[:80])
+            return d.last if d.count() and d.last.is_visible() else None
+        except PWError:
+            return None
+
+    def _cerrar_dialogos(self) -> None:
+        for _ in range(3):
+            d = self._dialogo(".")
+            if not d:
+                return
             try:
-                self.page.keyboard.press("Escape")
+                cerrar = d.get_by_role("button", name=re.compile(r"^(close|cerrar|cancel|cancelar)$", re.I))
+                if cerrar.count():
+                    cerrar.first.click()
+                else:
+                    self.page.keyboard.press("Escape")
             except PWError:
-                pass
-        entradas = self.page.locator("input[type=file]")
+                self.page.keyboard.press("Escape")
+            time.sleep(0.8)
+
+    def _captura_silenciosa(self, nombre: str) -> None:
         try:
-            if entradas.count():
-                entradas.last.set_input_files(ruta)
-                return True
+            self.captura(nombre)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _miniaturas_caja(self) -> int:
+        caja = self.buscar("caja_prompt", espera=2)
+        if not caja:
+            return 0
+        try:
+            return caja.evaluate("""(caja) => { let n = caja;
+                for (let i = 0; i < 4 && n.parentElement; i++) n = n.parentElement;
+                return n.querySelectorAll('img').length; }""")
+        except PWError:
+            return 0
+
+    def _adjuntar_una(self, ruta: str) -> bool:
+        """+ de la caja → "Select reference image" → Upload media → (Rights to use this image: I agree, solo
+        si lo permitiste en elenco.aceptar_derechos) → elegir la imagen subida. Si algo no cuadra, cierra
+        todo y devuelve False (la escena sigue solo con texto)."""
+        import shutil
+        import tempfile
+        nombre = f"fbref_{int(time.time() * 1000) % 10**8}_{Path(ruta).stem}"[:60]
+        copia = Path(tempfile.mkdtemp()) / f"{nombre}{Path(ruta).suffix or '.png'}"
+        shutil.copy(ruta, copia)
+        antes = self._miniaturas_caja()
+        rx_dlg = r"select reference image|seleccionar (una )?imagen de referencia|imagen de referencia|reference image"
+        rx_subir = re.compile(r"upload media|subir (contenido|archivo|multimedia|medios)|^\s*(upload\s*)?(subir|upload)\b", re.I)
+        try:
+            boton = self._boton_adjuntar()
+            if not boton:
+                log.info("No encontré el + de la caja del agente")
+                return False
+            boton.click()
+            time.sleep(1.5)
+            dlg = self._dialogo(rx_dlg)
+            zona = dlg if dlg else self.page
+            subir = zona.get_by_role("button", name=rx_subir)
+            if not subir.count():
+                subir = zona.locator("[role=menuitem], button").filter(has_text=rx_subir)
+            if not subir.count():
+                log.info("No encontré 'Upload media' después del +")
+                self._captura_silenciosa("adjuntar_sin_subir")
+                self._cerrar_dialogos()
+                return False
+            with self.page.expect_file_chooser(timeout=12_000) as fc:
+                subir.first.click()
+            fc.value.set_files(str(copia))
+            time.sleep(2)
+            derechos = self._dialogo(r"rights to use|derechos (de uso|para usar)|derechos")
+            if derechos:
+                if not self.cfg.get("elenco", {}).get("aceptar_derechos"):
+                    log.info("Flow pide aceptar 'Rights to use this image' y no está permitido: cancelo")
+                    derechos.get_by_role("button", name=re.compile(r"cancel|cancelar", re.I)).first.click()
+                    self._cerrar_dialogos()
+                    return False
+                derechos.get_by_role("button", name=re.compile(r"^(i agree|acepto|aceptar|de acuerdo|estoy de acuerdo)$", re.I)).first.click()
+                log.info("Acepté 'Rights to use this image' (fotos propias de adultos ficticios)")
+            # esperar a que suba y elegirla si el diálogo sigue abierto
+            fin = time.time() + 60
+            while time.time() < fin:
+                time.sleep(2)
+                if self._miniaturas_caja() > antes and not self._dialogo(rx_dlg):
+                    return True
+                dlg = self._dialogo(rx_dlg)
+                if not dlg:
+                    break
+                busca = dlg.get_by_role("textbox", name=re.compile(r"search|buscar", re.I))
+                if busca.count():
+                    try:
+                        busca.first.fill(nombre)
+                        time.sleep(2)
+                    except PWError:
+                        pass
+                elegida = dlg.locator("img").filter(has_not=dlg.locator("[aria-hidden=true]"))
+                try:
+                    if elegida.count():
+                        elegida.last.click()
+                        time.sleep(1.5)
+                        listo = dlg.get_by_role("button", name=re.compile(r"^(add|agregar|añadir|insert|insertar|use|usar|select|seleccionar|done|listo|confirm|confirmar)$", re.I))
+                        if listo.count():
+                            listo.first.click()
+                except PWError:
+                    pass
+            ok = self._miniaturas_caja() > antes
+            if not ok:
+                log.info("La imagen no quedó adjunta en la caja")
+                self._captura_silenciosa("adjuntar_no_quedo")
+            self._cerrar_dialogos()
+            return ok
         except PWError as e:
-            log.info("No pude adjuntar %s: %s", Path(ruta).name, str(e)[:80])
-        return False
+            log.info("No pude adjuntar %s: %s", Path(ruta).name, str(e)[:120])
+            self._cerrar_dialogos()
+            return False
+        finally:
+            shutil.rmtree(copia.parent, ignore_errors=True)
 
     def adjuntar(self, refs: list[dict]) -> list[dict]:
         """Adjunta las imágenes de referencia al mensaje del agente. Devuelve las que entraron."""
