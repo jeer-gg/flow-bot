@@ -559,3 +559,27 @@ def test_navegador_no_delata_automatizacion(cfg, tmp_path):
             ua: navigator.userAgent, webgl: !!document.createElement('canvas').getContext('webgl')})""")
     # (en las pruebas Chrome va sin ventana; en GitHub va con pantalla virtual y sin "Headless" en el agente)
     assert h["wd"] is False and h["langs"][0].startswith("es")
+
+
+def test_agente_que_ignora_el_primer_clic_recibe_por_enter_sin_pagar_doble(cfg, sim, tmp_path):
+    """23 dic: la flecha no mandaba el texto. El bot prueba Enter y la escena sale UNA sola vez."""
+    sim.modo.update({"agente": True, "ignora_clics": 5})
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        f.generar("Rodrigo mira a Valeria", str(tmp_path / "c.mp4"))
+    assert len(sim.generaciones) == 1
+
+
+def test_agente_que_tarda_en_vaciar_la_caja_no_se_reenvia(cfg, sim, tmp_path):
+    """22 dic: Flow recibió la escena pero tardó en vaciar la caja y el reenvío pagó el clip dos veces."""
+    sim.modo.update({"agente": True, "borra_tarde": True})
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        f.generar("Rodrigo mira a Valeria", str(tmp_path / "c.mp4"))
+    assert len(sim.generaciones) == 1

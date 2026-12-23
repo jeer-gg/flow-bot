@@ -583,16 +583,16 @@ class Flow:
         except PWError:
             pass
         self.page.evaluate(JS_VIGIA)  # desde aquí anota cada aviso nuevo
-        boton = self.buscar("boton_generar", espera=10)
-        if boton and boton.is_enabled():
-            boton.click()
-        else:
-            self.page.keyboard.press("Enter")
+        time.sleep(1.5)   # que Flow registre el texto antes de enviar (si no, el clic no hace nada)
         agente = getattr(self, "modo_agente", False)
         if agente:
-            # Sin reenviar: en la 1ª escena de cada cuenta el agente tarda en vaciar la caja y un reenvío
-            # generaba el clip DOS veces (22 dic: 4 clips por cuenta en vez de 5). Solo esperar más.
-            self._comprobar_envio(texto, segundos=120)
+            self._enviar_agente(texto, sel_tile)
+        else:
+            boton = self.buscar("boton_generar", espera=10)
+            if boton and boton.is_enabled():
+                boton.click()
+            else:
+                self.page.keyboard.press("Enter")
 
         fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
         while time.time() < fin:
@@ -787,6 +787,70 @@ class Flow:
                 time.sleep(4)
         except PWError as e:
             log.warning("No pude volver al proyecto: %s", e)
+
+    def _ya_enviado(self, texto: str, sel_tile: str) -> bool:
+        """¿El agente ya lo recibió? (el texto aparece como mensaje en el chat o ya hay una miniatura nueva)."""
+        muestra = texto.strip()[-60:].strip()
+        try:
+            return bool(self.page.evaluate("""([m, s]) => {
+                if ([...document.querySelectorAll(s)].some(t => !t.dataset.fbViejo)) return true;
+                const cajas = [...document.querySelectorAll('textarea, [contenteditable=true], [role=textbox]')];
+                const enCaja = cajas.reduce((n, c) => n + ((c.value || c.innerText || '').includes(m) ? 1 : 0), 0);
+                const total = (document.body.innerText.split(m).length - 1);
+                return total > enCaja;
+            }""", [muestra, sel_tile]))
+        except PWError:
+            return False
+
+    def _boton_enviar_agente(self):
+        """La flecha de enviar de la caja del agente (la más cercana a la caja)."""
+        caja = self.buscar("caja_prompt", espera=3)
+        if not caja:
+            return None
+        ok = caja.evaluate("""(caja) => {
+            document.querySelectorAll('[data-fb-enviar]').forEach(b => b.removeAttribute('data-fb-enviar'));
+            let nodo = caja;
+            for (let i = 0; i < 6 && nodo; i++, nodo = nodo.parentElement) {
+                for (const b of nodo.querySelectorAll('button')) {
+                    const t = (b.innerText || '').trim(), a = b.getAttribute('aria-label') || '';
+                    if (/^(arrow_forward|arrow_upward|send)$/.test(t) || /enviar|send|generar|generation|generate/i.test(a)) {
+                        b.setAttribute('data-fb-enviar', '1');
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }""")
+        return self.page.locator("[data-fb-enviar]").first if ok else None
+
+    def _enviar_agente(self, texto: str, sel_tile: str) -> None:
+        """Manda el mensaje al agente y comprueba que llegó. Prueba 3 formas (la flecha de la caja, Enter,
+        el botón general) pero nunca repite si ya se mandó: así no se paga un clip dos veces."""
+        formas = [("flecha de la caja", lambda: self._boton_enviar_agente()),
+                  ("Enter", None),
+                  ("botón generar", lambda: self.buscar("boton_generar", espera=3))]
+        for k, (nombre, buscar) in enumerate(formas):
+            if k and self._ya_enviado(texto, sel_tile):
+                return
+            try:
+                if buscar is None:
+                    caja = self.buscar("caja_prompt", espera=3)
+                    if caja:
+                        caja.click()
+                        self.page.keyboard.press("End")
+                    self.page.keyboard.press("Enter")
+                else:
+                    b = buscar()
+                    if not b or not b.is_enabled():
+                        continue
+                    b.click()
+            except PWError:
+                continue
+            log.info("Escena enviada al agente (%s)", nombre)
+            if self._comprobar_envio(texto, segundos=20 if k < len(formas) - 1 else 90, avisar=False) \
+                    or self._ya_enviado(texto, sel_tile):
+                return
+        raise ErrorFlow("Escribí la escena pero el agente de Flow no la recibió (el texto sigue en la caja)")
 
     def _comprobar_envio(self, texto: str, segundos: int = 10, avisar: bool = True) -> bool:
         """Con "Borrar la instrucción al enviar" la caja queda vacía al mandar. Si el texto sigue ahí,
