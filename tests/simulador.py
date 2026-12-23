@@ -59,10 +59,10 @@ video{width:120px;height:200px;background:#000;margin:4px}
   <div id="galeria"></div>
   <textarea placeholder="What do you want to create?" id="prompt"></textarea>
   <div id="miniCaja"></div>
-  <button id="adjuntar"><mat-icon>add</mat-icon></button>
+  <button id="adjuntar" aria-label="Add ingredients to the prompt box">add</button>
   <input type="file" id="archivo" accept="image/*" style="display:none">
-  <div id="dlgRef" role="dialog" style="display:none">Select reference image
-    <button aria-label="Close" id="cerrarRef">close</button>
+  <div id="dlgRef" style="display:none">
+    <div role="tablist" aria-label="Category navigation"><span role="tab">All</span><span role="tab">Uploads</span></div>
     <input aria-label="Search assets" id="buscaRef">
     <div id="gridRef"></div>
     <button id="subirImg">upload Upload media</button></div>
@@ -172,8 +172,8 @@ window.addEventListener('popstate', cierraEditor);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') cierraEditor(); });
 let adjuntos = [];
 let pendiente = null;
-$('#adjuntar').onclick = () => { $('#dlgRef').style.display = 'block'; };
-$('#cerrarRef').onclick = () => { $('#dlgRef').style.display = 'none'; };
+const panel = (abrir) => { $('#dlgRef').style.display = abrir ? 'block' : 'none'; $('#adjuntar').textContent = abrir ? 'close' : 'add'; };
+$('#adjuntar').onclick = () => panel($('#dlgRef').style.display === 'none');
 $('#subirImg').onclick = () => { $('#archivo').click(); };
 $('#archivo').onchange = () => { pendiente = $('#archivo').files[0].name; $('#archivo').value = '';
   $('#dlgDer').style.display = 'block'; };
@@ -182,7 +182,7 @@ $('#derSi').onclick = () => { $('#dlgDer').style.display = 'none'; window.__dere
   const im = document.createElement('img'); im.alt = pendiente; im.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   im.style.width = '20px'; im.style.height = '20px'; const nombre = pendiente;
   im.onclick = () => { adjuntos.push(nombre); const t = document.createElement('img'); t.src = im.src;
-    t.style.width = '10px'; t.style.height = '10px'; $('#miniCaja').appendChild(t); $('#dlgRef').style.display = 'none';
+    t.style.width = '10px'; t.style.height = '10px'; $('#miniCaja').appendChild(t);
     $('#gridRef').innerHTML = ''; };
   $('#gridRef').appendChild(im); };
 let clicsIgnorados = 0;

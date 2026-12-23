@@ -707,10 +707,16 @@ def _explorar_adjuntar(flow, tg, foto) -> None:
     """Prueba el '+' de la caja del agente: ¿dónde está?, ¿qué menú abre?, ¿entra una foto? (no envía nada)."""
     import tempfile
     try:
-        flow.page.reload(wait_until="domcontentloaded")   # cierra ajustes y memoria: queda solo la caja
-        time.sleep(6)
-        flow.buscar("caja_prompt", espera=30)
+        for _ in range(3):   # cierra ajustes, memoria y menús: queda solo la caja
+            flow.page.keyboard.press("Escape")
+            time.sleep(0.6)
+        flow._cerrar_dialogos()
         boton = flow._boton_adjuntar()
+        if not boton:   # en Flow real, recargar el proyecto deja la caja limpia (sin ajustes ni memoria)
+            flow.page.reload(wait_until="domcontentloaded")
+            time.sleep(6)
+            flow.buscar("caja_prompt", espera=30)
+            boton = flow._boton_adjuntar()
         if not boton:
             tg.avisar("explorar: NO encontré el + para adjuntar en la caja del agente")
             foto("adjuntar_no_hay", "caja del agente sin + para adjuntar")

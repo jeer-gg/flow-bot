@@ -501,8 +501,8 @@ class Flow:
             return None
         ok = caja.evaluate("""(caja) => {
             document.querySelectorAll('[data-fb-adjuntar]').forEach(b => b.removeAttribute('data-fb-adjuntar'));
-            const rx = /^(add|attach_file|add_photo_alternate|add_circle)$/;
-            const rxa = /agregar|añadir|adjuntar|subir|add|attach|upload/i;
+            const rx = /^(add|close|attach_file|add_photo_alternate|add_circle)$/;
+            const rxa = /ingredient|agregar|añadir|adjuntar|subir|add|attach|upload/i;
             const fuera = /referenc|reference|memoria|memory|menú|menu|proyecto|project|generar|generation|enviar|send|colecci|collection|tool|herramienta/i;
             let nodo = caja;
             for (let i = 0; i < 5 && nodo; i++, nodo = nodo.parentElement) {
@@ -510,7 +510,7 @@ class Flow:
                     if (!b.offsetParent) continue;
                     const t = (b.innerText || '').trim(), aria = b.getAttribute('aria-label') || '';
                     if (fuera.test(t) || fuera.test(aria)) continue;
-                    if (rx.test(t) || rxa.test(aria)) {
+                    if ((rx.test(t) && rxa.test(aria)) || /ingredient/i.test(aria) || (t === 'add' && !aria)) {
                         b.setAttribute('data-fb-adjuntar', '1');
                         return true;
                     }
@@ -528,6 +528,7 @@ class Flow:
             return None
 
     def _cerrar_dialogos(self) -> None:
+        self._cerrar_panel_seguro()
         for _ in range(3):
             d = self._dialogo(".")
             if not d:
@@ -542,9 +543,54 @@ class Flow:
                 self.page.keyboard.press("Escape")
             time.sleep(0.8)
 
+    def _panel_ingredientes(self):
+        """El panel de ingredientes que abre el + (no es un diálogo: tiene pestañas All/Images/Uploads,
+        "Search assets" y "Upload media")."""
+        try:
+            ok = self.page.evaluate("""() => {
+                document.querySelectorAll('[data-fb-panel]').forEach(e => e.removeAttribute('data-fb-panel'));
+                const b = [...document.querySelectorAll('button, [role=button]')].find(x => x.offsetParent &&
+                    /upload media|subir (contenido|archivo|multimedia|medios)/i.test(x.innerText || ''));
+                if (!b) return false;
+                let n = b;
+                for (let i = 0; i < 10 && n.parentElement; i++) {
+                    n = n.parentElement;
+                    if (n.querySelector('[role=tablist], input[aria-label]')) { n.setAttribute('data-fb-panel', '1'); return true; }
+                }
+                b.parentElement.setAttribute('data-fb-panel', '1');
+                return true;
+            }""")
+        except PWError:
+            return None
+        return self.page.locator("[data-fb-panel]").first if ok else None
+
+    def _cerrar_panel(self) -> None:
+        """Cierra el panel de ingredientes (el + se vuelve una X mientras está abierto)."""
+        for _ in range(2):
+            if not self._panel_ingredientes():
+                return
+            try:
+                caja = self.buscar("caja_prompt", espera=2)
+                x = self.page.get_by_role("button", name=re.compile(r"add ingredients|agregar ingredientes|ingredient", re.I))
+                if x.count() and (x.first.inner_text(timeout=1000) or "").strip() == "close":
+                    x.first.click()
+                else:
+                    self.page.keyboard.press("Escape")
+                    if caja:
+                        caja.click()
+            except PWError:
+                self.page.keyboard.press("Escape")
+            time.sleep(1)
+
     def _captura_silenciosa(self, nombre: str) -> None:
         try:
             self.captura(nombre)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _cerrar_panel_seguro(self) -> None:
+        try:
+            self._cerrar_panel()
         except Exception:  # noqa: BLE001
             pass
 
@@ -555,7 +601,8 @@ class Flow:
         try:
             return caja.evaluate("""(caja) => { let n = caja;
                 for (let i = 0; i < 4 && n.parentElement; i++) n = n.parentElement;
-                return n.querySelectorAll('img').length; }""")
+                return [...n.querySelectorAll('img')].filter(im => !im.closest('[data-fb-panel], [role=dialog],' +
+                    ' mat-dialog-container, [role=tablist]')).length; }""")
         except PWError:
             return 0
 
@@ -572,17 +619,18 @@ class Flow:
         rx_dlg = r"select reference image|seleccionar (una )?imagen de referencia|imagen de referencia|reference image"
         rx_subir = re.compile(r"upload media|subir (contenido|archivo|multimedia|medios)|^\s*(upload\s*)?(subir|upload)\b", re.I)
         try:
-            boton = self._boton_adjuntar()
-            if not boton:
-                log.info("No encontré el + de la caja del agente")
-                return False
-            boton.click()
-            time.sleep(1.5)
+            if not self._panel_ingredientes():
+                boton = self._boton_adjuntar()
+                if not boton:
+                    log.info("No encontré el + de la caja del agente")
+                    return False
+                boton.click()
+                time.sleep(1.5)
             dlg = self._dialogo(rx_dlg)
-            zona = dlg if dlg else self.page
+            zona = dlg or self._panel_ingredientes() or self.page
             subir = zona.get_by_role("button", name=rx_subir)
             if not subir.count():
-                subir = zona.locator("[role=menuitem], button").filter(has_text=rx_subir)
+                subir = zona.locator("[role=menuitem], button, [role=button]").filter(has_text=rx_subir)
             if not subir.count():
                 log.info("No encontré 'Upload media' después del +")
                 self._captura_silenciosa("adjuntar_sin_subir")
@@ -605,12 +653,13 @@ class Flow:
             fin = time.time() + 60
             while time.time() < fin:
                 time.sleep(2)
-                if self._miniaturas_caja() > antes and not self._dialogo(rx_dlg):
+                if self._miniaturas_caja() > antes:
+                    self._cerrar_dialogos()
                     return True
-                dlg = self._dialogo(rx_dlg)
+                dlg = self._dialogo(rx_dlg) or self._panel_ingredientes()
                 if not dlg:
                     break
-                busca = dlg.get_by_role("textbox", name=re.compile(r"search|buscar", re.I))
+                busca = dlg.locator("input[aria-label], input[type=search], input[placeholder]")
                 if busca.count():
                     try:
                         busca.first.fill(nombre)
@@ -620,7 +669,7 @@ class Flow:
                 elegida = dlg.locator("img").filter(has_not=dlg.locator("[aria-hidden=true]"))
                 try:
                     if elegida.count():
-                        elegida.last.click()
+                        elegida.first.click()
                         time.sleep(1.5)
                         listo = dlg.get_by_role("button", name=re.compile(r"^(add|agregar|añadir|insert|insertar|use|usar|select|seleccionar|done|listo|confirm|confirmar)$", re.I))
                         if listo.count():
