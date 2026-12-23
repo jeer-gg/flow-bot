@@ -260,6 +260,8 @@ Estructura:
 COHERENCIA (lo más importante: el capítulo anterior salió incoherente y el público no lo entendió):
 - PRIMERO piensa la historia de esta parte en 1 frase por escena, como cadena de causa y efecto:
   cada escena pasa PORQUE pasó la anterior. Si una escena no se entiende sin explicación, cámbiala.
+- Lugares privados o a solas (sala, oficina, taller cerrado, el local ya cerrado): nada de lugares llenos de
+  gente, porque Veo los llena de extras. Nunca escribas "busy", "crowded" ni clientes en el escenario.
 - UN SOLO ESCENARIO en toda esta parte, descrito una vez en "escenarios" (cuarto, color de paredes,
   muebles, objetos, luz, hora). Todas las escenas pasan ahí, en el mismo momento, seguidas, como una
   sola escena de novela partida en clips: la siguiente empieza justo donde terminó la anterior.
@@ -510,7 +512,12 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     partes = [f"Cast (same face, hair and outfit in every shot): {fichas}. {quienes} "
               f"{'is' if len(escena['personajes']) == 1 else 'are'} the only people in the room."]
     if escena.get("lugar"):
-        partes.append(f"Setting (keep exactly the same): {escena['lugar']}.")
+        lugar = re.sub(r"(?i)\b(busy|crowded|bustling|packed|lively)\s+", "", escena["lugar"])
+        lugar = re.sub(r"(?i)[^,.;]*\b(customers?|diners?|patrons?|passers?-by|crowds?|people|murmur|chatter)\b[^,.;]*",
+                       "", lugar)
+        lugar = re.sub(r"\s*,\s*(,\s*)+", ", ", lugar).strip(" ,.;")
+        partes.append(f"Setting (keep exactly the same): {lugar}. The place is closed to the public and "
+                      f"empty except for {quienes}: empty tables and chairs, nobody in the background.")
     if escena.get("continua"):
         partes.append("Continuity: this picks up the exact moment where the previous clip ended, same room, "
                       "same lighting, same character positions.")
@@ -546,8 +553,10 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
             partes.append(_linea_veo(l, voces, g, s))
     if escena.get("efectos"):
         partes.append("SFX: " + ", ".join(escena["efectos"]) + ".")
-    if escena.get("ambiente"):
-        partes.append(f"Ambient noise: {escena['ambiente']}.")
+    if escena.get("ambiente"):   # sin murmullo de gente: invita a Veo a llenar el fondo de extras
+        amb = re.sub(r"(?i)[^,.;]*\b(busy|crowds?|customers?|diners?|people|murmur|chatter|voices)\b[^,.;]*", "",
+                     escena["ambiente"]).strip(" ,.;")
+        partes.append(f"Ambient noise: {amb or 'quiet room tone'}.")
     if suave:
         partes.append("Wholesome, family-friendly tone; everyone fully dressed, no physical contact beyond a hug.")
     partes.append(f"Style: {g['estilo_visual'].strip()} Only dialogue, sound effects and room tone, no music. "

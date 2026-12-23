@@ -66,6 +66,8 @@ REGLAS DE UNA NOVELA PROFESIONAL
 - Cada personaje tiene lo que QUIERE, un SECRETO y su relación con los demás. El villano tiene un plan
   y un motivo creíble; nadie cambia de personalidad sin razón.
 - 3 o 4 escenarios fijos que se repiten (descritos en inglés con detalle: paredes, muebles, objetos, luz).
+  Lugares PRIVADOS o a solas (una sala, una oficina, el taller cerrado, el local después de cerrar):
+  Veo llena de extras los lugares públicos llenos y rompe la escena. Nunca "busy", "crowded" ni clientes.
 - {caps} capítulos. Cada uno pasa en UN escenario, con 2 o 3 personajes, y cambia algo concreto.
 - Un giro grande cada 3 a 5 capítulos y una revelación enorme a la mitad. Los triunfos se ganan con algo
   que se plantó antes (una prueba, una frase, un objeto), nunca por casualidad o ayuda caída del cielo.

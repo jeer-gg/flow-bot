@@ -120,7 +120,7 @@ def validar(plan_clip: dict, d: dict, ultimo: bool) -> dict:
                        "foco_x": 0.5, "foco_y": 0.42})
     subs = []
     for s in plan_clip.get("subtitulos") or []:
-        texto = str(s.get("texto") or "").strip()[:28]
+        texto = str(s.get("texto") or "").strip()[:70]
         a = _num(s.get("desde"), 0.0, 0.0, largo)
         b = _num(s.get("hasta"), a + 0.5, a + 0.2, largo + 0.2)
         if texto:
