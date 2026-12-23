@@ -8,6 +8,8 @@ Path(os.environ.get("FAKE_CLAUDE_LOG", "/tmp/fake_claude.log")).write_text(
     json.dumps({"argv": sys.argv, "cwd": os.getcwd(), "stdin": entrada,
                 "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", ""),
                 "hojas": sorted(p.name for p in Path(os.getcwd()).glob("clip_*.jpg"))}))
+if modo == "limite":
+    print("Claude AI usage limit reached", file=sys.stderr); sys.exit(1)
 sistema = " ".join(sys.argv)
 if "supervisor de un estudio" in sistema:   # revisión de un clip (cuadros en el cwd)
     marca = Path(os.environ.get("FAKE_CLAUDE_LOG", "/tmp/fake_claude.log")).with_suffix(".rehecho")

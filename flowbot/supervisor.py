@@ -20,6 +20,10 @@ from pathlib import Path
 
 log = logging.getLogger("flowbot.supervisor")
 
+# Si Claude o Gemini fallan 2 veces seguidas en esta corrida, se dejan de usar (que nunca frenen el video)
+_FALLOS = {"claude": 0, "gemini": 0}
+MAX_FALLOS = 2
+
 SISTEMA = """Eres el supervisor de un estudio de telenovelas verticales hechas con IA (Veo). Revisas cada
 clip de 8 s apenas sale, como un director frente al monitor, y decides si pasa o se rehace.
 Lee las imágenes que te indican (un cuadro por segundo del clip y, si hay, el último cuadro del clip
@@ -83,6 +87,8 @@ def ver_video(cfg: dict, clip: str, pedido: str) -> dict:
     import base64
     import os
     from .guion import pedir_json
+    if _FALLOS["gemini"] >= MAX_FALLOS:
+        return {}
     datos = Path(clip).read_bytes()
     if len(datos) > 18_000_000:
         return {}
@@ -95,8 +101,10 @@ def ver_video(cfg: dict, clip: str, pedido: str) -> dict:
                           temperatura=0.0, respaldo_claude=False,
                           partes=[{"inline_data": {"mime_type": "video/mp4",
                                                    "data": base64.b64encode(datos).decode()}}])
+        _FALLOS["gemini"] = 0
         return d
     except Exception as e:  # noqa: BLE001
+        _FALLOS["gemini"] += 1
         log.info("Gemini no pudo ver el clip: %s", str(e)[:150])
         return {}
 
@@ -106,7 +114,8 @@ def revisar(cfg: dict, clip: str, escena: dict, prompt: str, n: int, total: int,
     """Revisión de un clip. Nunca lanza: si algo falla devuelve ok."""
     from . import claude
     from .guion import _claude_listo
-    if not cfg.get("calidad", {}).get("supervisar", True) or not _claude_listo():
+    if (not cfg.get("calidad", {}).get("supervisar", True) or _FALLOS["claude"] >= MAX_FALLOS
+            or not _claude_listo()):
         return {"veredicto": "ok", "problemas": [], "nota_continuidad": ""}
     tmp = carpeta / "revision"
     tmp.mkdir(parents=True, exist_ok=True)
@@ -140,9 +149,15 @@ Lee esas imágenes, cruza con lo que oyó Gemini (labios, voces, diálogo) y da 
              "correccion": str(r.get("correccion") or "")[:300],
              "nota_continuidad": str(r.get("nota_continuidad") or "")[:300],
              "calidad": r.get("calidad")}
+        if not r["nota_continuidad"] and visto.get("lo_que_pasa"):   # al menos lo que Gemini vio que pasó
+            r["nota_continuidad"] = str(visto["lo_que_pasa"])[:300]
         log.info("Supervisor escena %d: %s %s", n, r["veredicto"], "; ".join(r["problemas"]))
+        _FALLOS["claude"] = 0
         return r
     except Exception as e:  # noqa: BLE001
+        _FALLOS["claude"] += MAX_FALLOS if "límite" in str(e).lower() else 1
+        if _FALLOS["claude"] >= MAX_FALLOS:
+            log.warning("El supervisor falló %d veces seguidas: sigo sin supervisión en esta corrida", MAX_FALLOS)
         log.warning("Supervisor no pudo revisar la escena %d: %s", n, str(e)[:150])
         return {"veredicto": "ok", "problemas": [], "nota_continuidad": ""}
 
