@@ -11,7 +11,7 @@ Path(os.environ.get("FAKE_CLAUDE_LOG", "/tmp/fake_claude.log")).write_text(
 sistema = " ".join(sys.argv)
 if "supervisor de un estudio" in sistema:   # revisión de un clip (cuadros en el cwd)
     marca = Path(os.environ.get("FAKE_CLAUDE_LOG", "/tmp/fake_claude.log")).with_suffix(".rehecho")
-    cuadros = re.findall(r"escena_\d+_\d\.jpg", entrada)
+    cuadros = re.findall(r"escena_\d+_(?:hoja|ini|fin)\.jpg", entrada)
     if os.environ.get("FAKE_SUPERVISOR") == "rehacer_una" and not marca.exists():
         marca.write_text("1")
         r = {"veredicto": "rehacer", "problemas": ["sale un extra al fondo"], "correccion": "Only the two named actors.",

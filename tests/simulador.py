@@ -419,6 +419,14 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                     png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + os.urandom(8000)).decode()
                     return self._enviar(200, {"candidates": [{"content": {"parts": [
                         {"inlineData": {"mimeType": "image/png", "data": png}}]}}]})
+                textos = " ".join(p.get("text", "") for p in partes)
+                if "como supervisor de estudio" in textos:   # Gemini mira el clip completo (video + audio)
+                    assert any(p.get("inline_data", {}).get("mime_type") == "video/mp4" for p in partes)
+                    estado.gemini["videos_vistos"] = estado.gemini.get("videos_vistos", 0) + 1
+                    texto = json.dumps({"lo_que_pasa": "Rodrigo habla con Valeria en el taller", "dialogo_oido": "hola",
+                                        "labios_sincronizados": True, "voces_coherentes": True,
+                                        "personas_en_cuadro": 2, "problemas": []})
+                    return self._enviar(200, {"candidates": [{"content": {"parts": [{"text": texto}]}}]})
                 if any("inline_data" in p for p in partes):   # transcripción del audio de un clip
                     pedido = partes[-1]["text"]
                     esperado = re.search(r'el guion decía: "(.*?)"\.', pedido, re.S).group(1)
@@ -443,6 +451,13 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                     return self._enviar(404, {"error": {"message": "model not found"}})
                 pedido = cuerpo["contents"][0]["parts"][0]["text"]
                 estado.gemini.setdefault("pedidos", []).append(pedido)
+                if "como supervisor de estudio" in pedido:   # Gemini mira el clip completo
+                    estado.gemini.setdefault("videos_vistos", 0)
+                    estado.gemini["videos_vistos"] += 1
+                    texto = json.dumps({"lo_que_pasa": "Rodrigo habla con Valeria en el taller", "dialogo_oido": "hola",
+                                        "labios_sincronizados": True, "voces_coherentes": True,
+                                        "personas_en_cuadro": 2, "problemas": []})
+                    return self._enviar(200, {"candidates": [{"content": {"parts": [{"text": texto}]}}]})
                 if "BIBLIA de la temporada" in pedido:   # plan de la novela
                     estado.gemini.setdefault("biblias", []).append(pedido)
                     texto = json.dumps(_biblia_falsa(), ensure_ascii=False)

@@ -22,13 +22,15 @@ log = logging.getLogger("flowbot.supervisor")
 
 SISTEMA = """Eres el supervisor de un estudio de telenovelas verticales hechas con IA (Veo). Revisas cada
 clip de 8 s apenas sale, como un director frente al monitor, y decides si pasa o se rehace.
-Lee las imágenes que te indican (cuadros del clip y, si hay, el último cuadro del clip anterior).
+Lee las imágenes que te indican (un cuadro por segundo del clip y, si hay, el último cuadro del clip
+anterior) y el reporte de Gemini, que vio el clip completo CON audio.
 Rehacer gasta créditos: pide "rehacer" SOLO si hay algo grave:
 - aparece gente que no debería (extras, más personas de las pedidas) o un niño/adolescente;
 - texto legible, subtítulos, logos o marcas de agua dentro del video;
 - caras o manos deformes muy visibles, o personajes que no se parecen en nada a su ficha
   (otro género, otra edad, ropa completamente distinta);
-- la escena no tiene nada que ver con lo que pedía el guion, o salta de lugar sin razón.
+- la escena no tiene nada que ver con lo que pedía el guion, o salta de lugar sin razón;
+- el diálogo lo dice el personaje equivocado, no se oye, o falta la línea clave del guion.
 Detalles menores (luz un poco distinta, un gesto diferente) NO se rehacen: anótalos para continuidad.
 Responde SOLO con JSON:
 {"veredicto": "ok" | "rehacer",
@@ -40,8 +42,18 @@ Responde SOLO con JSON:
 
 
 def _cuadros(clip: str, carpeta: Path, nombre: str) -> list[str]:
+    """Hoja con un cuadro por segundo (8 cuadros en 4x2) + el primero y el último sueltos y grandes."""
     salida = []
-    for k, t in enumerate(("0.6", "4", "7.4")):
+    hoja = carpeta / f"{nombre}_hoja.jpg"
+    try:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", clip, "-vf",
+                        "fps=1,scale=300:-2,tile=4x2:padding=4", "-frames:v", "1", "-q:v", "3", str(hoja)],
+                       check=True, timeout=90)
+        if hoja.exists() and hoja.stat().st_size > 2000:
+            salida.append(str(hoja))
+    except Exception:  # noqa: BLE001
+        pass
+    for k, t in (("ini", "0.5"), ("fin", "7.6")):
         destino = carpeta / f"{nombre}_{k}.jpg"
         try:
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", t, "-i", clip, "-frames:v", "1",
@@ -51,6 +63,42 @@ def _cuadros(clip: str, carpeta: Path, nombre: str) -> list[str]:
         except Exception:  # noqa: BLE001
             continue
     return salida
+
+
+PIDE_VER = """Mira este clip completo de una telenovela vertical (video con su audio) como supervisor de estudio.
+Lo que debía pasar:
+{pedido}
+Responde SOLO con JSON:
+{{"lo_que_pasa": "en español, qué se ve y se oye segundo a segundo, corto",
+  "dialogo_oido": "lo que se dice exactamente",
+  "labios_sincronizados": true,
+  "voces_coherentes": true,
+  "personas_en_cuadro": 2,
+  "problemas": ["en español: texto/subtítulos/logos en pantalla, extras, niños, deformidades, saltos raros,
+                 audio que no corresponde, voz de otro personaje, música"]}}"""
+
+
+def ver_video(cfg: dict, clip: str, pedido: str) -> dict:
+    """Gemini mira el clip COMPLETO con audio (Claude no puede ver video, solo imágenes)."""
+    import base64
+    import os
+    from .guion import pedir_json
+    datos = Path(clip).read_bytes()
+    if len(datos) > 18_000_000:
+        return {}
+    def procesar(d):
+        if not isinstance(d, dict) or "lo_que_pasa" not in d:
+            raise ValueError("sin análisis")
+        return d
+    try:
+        d, _ = pedir_json(cfg, PIDE_VER.format(pedido=pedido[:2500]), os.environ.get("FLOWBOT_GEMINI_API"), procesar,
+                          temperatura=0.0, respaldo_claude=False,
+                          partes=[{"inline_data": {"mime_type": "video/mp4",
+                                                   "data": base64.b64encode(datos).decode()}}])
+        return d
+    except Exception as e:  # noqa: BLE001
+        log.info("Gemini no pudo ver el clip: %s", str(e)[:150])
+        return {}
 
 
 def revisar(cfg: dict, clip: str, escena: dict, prompt: str, n: int, total: int, carpeta: Path,
@@ -66,6 +114,7 @@ def revisar(cfg: dict, clip: str, escena: dict, prompt: str, n: int, total: int,
     if not cuadros:
         return {"veredicto": "ok", "problemas": [], "nota_continuidad": ""}
     previo = _cuadros(clip_anterior, tmp, f"previo_{n:02d}")[-1:] if clip_anterior else []
+    visto = ver_video(cfg, clip, prompt) if cfg.get("calidad", {}).get("ver_video", True) else {}
     g = cfg["guion"]
     fichas = "\n".join(f"- {p}: {g['personajes'][p].strip()}" for p in escena["personajes"])
     lineas = "\n".join(f"- {l['habla']}: \"{l['linea']}\"" for l in escena.get("dialogos") or [])
@@ -77,9 +126,11 @@ Diálogo:
 Lo que se le pidió a Veo:
 {prompt[:3000]}
 
-Cuadros del clip (inicio, medio, final): {', '.join(cuadros)}
+Imágenes del clip: hoja con un cuadro por segundo (0 a 7 s, de izquierda a derecha y de arriba abajo),
+y el primer y último cuadro en grande: {', '.join(cuadros)}
+{('Gemini vio el clip COMPLETO con su audio y reporta: ' + json.dumps(visto, ensure_ascii=False)[:1800]) if visto else ''}
 {('Último cuadro del clip ANTERIOR (para revisar continuidad): ' + previo[0]) if previo else ''}
-Lee esas imágenes y da tu veredicto."""
+Lee esas imágenes, cruza con lo que oyó Gemini (labios, voces, diálogo) y da tu veredicto."""
     try:
         resp = claude.preguntar(SISTEMA, pedido, tmp, cfg.get("claude", {}).get("modelo", "claude-sonnet-5-5"),
                                 espera=360)

@@ -442,6 +442,7 @@ def test_supervisor_revisa_cada_clip_y_rehace_lo_grave(cfg, sim, claude_falso, m
     gens = [g for g in sim.generaciones if "error" not in g]
     assert len(gens) == 4                                      # 3 escenas + 1 rehecha
     assert "Fix from the previous take: Only the two named actors." in gens[1]["prompt"]
-    assert "Rodrigo stays left of the bench (3 frames)" in gens[-1]["prompt"]
+    assert "Rodrigo stays left of the bench (3 frames)" in gens[-1]["prompt"]   # hoja + inicio + final
+    assert sim.gemini.get("videos_vistos", 0) >= 4                            # Gemini vio cada clip completo
     assert any("rehace la escena 1" in json.dumps(x, ensure_ascii=False, default=str) for x in sim.telegram)
     assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
