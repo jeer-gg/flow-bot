@@ -231,6 +231,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         log.error("Faltan en .env: %s", ", ".join(faltan))
         return SALIDA_ERROR
 
+    supervisor._FALLOS.update(claude=0, gemini=0)   # cada corrida empieza con el supervisor encendido
     try:
         nuevas = guardar_notas(cfg, tg)
         if nuevas:
