@@ -446,3 +446,22 @@ def test_supervisor_revisa_cada_clip_y_rehace_lo_grave(cfg, sim, claude_falso, m
     assert sim.gemini.get("videos_vistos", 0) >= 4                            # Gemini vio cada clip completo
     assert any("rehace la escena 1" in json.dumps(x, ensure_ascii=False, default=str) for x in sim.telegram)
     assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
+
+
+def test_director_aprende_y_el_guion_siguiente_lo_usa(cfg, sim, claude_falso):
+    """Después de cada capítulo el director (Claude + Gemini viendo el episodio) deja lecciones y una
+    indicación; el guion del día siguiente las recibe."""
+    from flowbot import director
+    cfg["creditos"]["maximo_escenas"] = 2
+    cfg["guion"]["revisar_guion"] = False
+    cfg["montaje"]["editor"] = "viral"
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-23") == main.SALIDA_OK
+    assert sim.gemini.get("episodios_vistos") == 1
+    d = director.leer(cfg)
+    assert d["lecciones"][0]["regla"] == "Cortar la última escena en el grito, sin pausa"
+    assert any("Director: 6/10" in str(x) for x in sim.telegram)
+    assert main.correr(cfg, "2026-12-24") == main.SALIDA_OK
+    ultimo = [p for p in sim.gemini["pedidos"] if "exactamente" in p][-1]
+    assert "LECCIONES DEL DIRECTOR" in ultimo and "Abrir con la cara de Valeria" in ultimo
+    assert director.leer(cfg)["lecciones"][0]["veces"] == 2    # se volvió a pedir: sube de peso

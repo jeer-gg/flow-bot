@@ -199,6 +199,8 @@ carpetas:
 calidad:
   supervisar: true     # Claude mira cada clip apenas sale (cuadros vs guion, continuidad, texto, extras)
   max_rehacer: 2       # clips que puede mandar a rehacer por episodio (cada uno gasta créditos)
+  ver_video: true      # Gemini ve cada clip completo con audio para el supervisor
+  director: true       # Claude-director califica cada capítulo y deja lecciones para los próximos
 
 # ---------- Fotos de referencia del elenco ----------
 elenco:

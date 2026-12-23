@@ -174,6 +174,13 @@ def _bloque_tendencias(cfg: dict) -> str:
                           + "\n".join(lecciones))
     except OSError:
         pass
+    try:   # lo que el director aprendió de los capítulos ya hechos
+        from . import director
+        b = director.bloque_guion(cfg)
+        if b:
+            partes.append(b)
+    except Exception:  # noqa: BLE001
+        pass
     try:   # tus notas por Telegram ("nota: ...") mandan por encima de todo
         notas = json.loads((Path(cfg["carpetas"]["salida"]).expanduser() / "notas.json").read_text(encoding="utf-8"))
         if notas.get("notas"):

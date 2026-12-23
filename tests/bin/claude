@@ -22,6 +22,10 @@ if "supervisor de un estudio" in sistema:   # revisión de un clip (cuadros en e
         r = {"veredicto": "ok", "problemas": [], "nota_continuidad": f"Rodrigo stays left of the bench ({len(cuadros)} frames)",
              "calidad": 8}
     print(json.dumps({"result": json.dumps(r)})); sys.exit(0)
+if "director y productor" in sistema:   # el director califica el capítulo
+    print(json.dumps({"result": json.dumps({"puntuacion": 6, "lo_mejor": "el gancho",
+          "fallas": ["el final es lento"], "lecciones": ["Cortar la última escena en el grito, sin pausa"],
+          "proximo_capitulo": "Abrir con la cara de Valeria"}, ensure_ascii=False)})); sys.exit(0)
 if "script doctor" in entrada and modo != "guion":
     print(json.dumps({"result": "no"})); sys.exit(0)
 if modo == "limite":

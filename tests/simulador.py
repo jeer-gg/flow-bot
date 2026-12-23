@@ -420,6 +420,11 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                     return self._enviar(200, {"candidates": [{"content": {"parts": [
                         {"inlineData": {"mimeType": "image/png", "data": png}}]}}]})
                 textos = " ".join(p.get("text", "") for p in partes)
+                if "capítulo COMPLETO" in textos:   # el director: Gemini ve el episodio terminado
+                    estado.gemini["episodios_vistos"] = estado.gemini.get("episodios_vistos", 0) + 1
+                    texto = json.dumps({"se_entiende": True, "que_pasa": "Rodrigo descubre la herencia",
+                                        "gancho_primeros_3s": "bueno", "problemas": ["el final es lento"]})
+                    return self._enviar(200, {"candidates": [{"content": {"parts": [{"text": texto}]}}]})
                 if "como supervisor de estudio" in textos:   # Gemini mira el clip completo (video + audio)
                     assert any(p.get("inline_data", {}).get("mime_type") == "video/mp4" for p in partes)
                     estado.gemini["videos_vistos"] = estado.gemini.get("videos_vistos", 0) + 1

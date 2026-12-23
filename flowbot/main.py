@@ -273,8 +273,8 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         estado.pop("episodio", None)
     if not estado.get("episodio"):
         plan = siguiente_parte(cfg, historial)
-        if plan["nueva"]:   # historia nueva: antes, mirar qué está funcionando en el género
-            from . import tendencias
+        from . import tendencias
+        if plan["nueva"] or tendencias.hace_falta(cfg, hoy):   # cada pocos días: qué funciona hoy en el género
             try:
                 nuevas = tendencias.actualizar(cfg, hoy, os.environ.get("FLOWBOT_GEMINI_API"))
                 if nuevas:
@@ -529,6 +529,13 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         (base / hoy).mkdir(parents=True, exist_ok=True)
         _guardar(base / hoy / "estado.json", {"enviado": True, "omitido": f"se terminó el episodio del {dia}",
                                               "clips": {}, "fallidas": []})
+    try:   # el director mira el capítulo terminado y deja lecciones para los próximos
+        from . import director
+        r = director.revisar_episodio(cfg, str(final), ep, carpeta, dia)
+        if r:
+            tg.avisar(director.informe_telegram(r))
+    except Exception as e:  # noqa: BLE001
+        log.warning("Director: %s", e)
     # resumen del día (sin datos privados) para que la revisión diaria de Claude aprenda de él
     try:
         from . import tendencias
