@@ -51,6 +51,24 @@ def test_outliers_de_canal_primero(cfg, youtube):
     assert {v["url"] for v in videos} == {"https://yt/a3", "https://yt/b1"}    # sin los de pocas vistas
 
 
+def test_canal_sin_pestana_de_shorts_usa_videos(cfg, youtube, monkeypatch):
+    # 22-dic: 4 de los mejores canales fallaron con "This channel does not have a shorts tab"
+    pedidas = []
+
+    def yt(url, cuantos):
+        pedidas.append(url)
+        if url.endswith("/channel/A/shorts"):
+            raise RuntimeError("[youtube:tab] A: This channel does not have a shorts tab")
+        if url.endswith("/channel/A/videos"):
+            return CANAL_A
+        return _yt_falso(url, cuantos)
+    monkeypatch.setattr(tendencias, "_extraer", yt)
+    videos = tendencias.buscar(cfg)
+    assert any(u.endswith("/channel/A/videos") for u in pedidas)
+    assert videos[0]["titulo"] == "Su primo le roba la novia"
+    assert not any(u.endswith("/channel/B/videos") for u in pedidas)   # otros errores no reintentan
+
+
 def test_actualizar_y_usar_en_el_guion(cfg, youtube, monkeypatch):
     import random
     monkeypatch.setattr(random, "random", lambda: 0.0)   # la mitad de las veces va la trama de moda: aquí sí

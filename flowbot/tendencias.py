@@ -172,7 +172,13 @@ def buscar(cfg: dict) -> list[dict]:
     mejores = sorted(canales.items(), key=lambda kv: (kv[1]["n"], kv[1]["vistas"]), reverse=True)
     for cid, c in mejores[: int(a.get("canales_a_revisar", 8))]:
         try:
-            lista = _extraer(f"https://www.youtube.com/channel/{cid}/shorts", int(a.get("por_canal", 30)))
+            try:
+                lista = _extraer(f"https://www.youtube.com/channel/{cid}/shorts", int(a.get("por_canal", 30)))
+            except Exception as e:  # noqa: BLE001
+                if "shorts tab" not in str(e):
+                    raise
+                # canal sin pestaña de shorts: sus novelas están en la pestaña de videos normales
+                lista = _extraer(f"https://www.youtube.com/channel/{cid}/videos", int(a.get("por_canal", 30)))
         except Exception as e:  # noqa: BLE001
             log.warning("No pude leer el canal %s: %s", c["nombre"], str(e)[:120])
             continue
