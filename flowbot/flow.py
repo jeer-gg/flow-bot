@@ -616,6 +616,7 @@ class Flow:
         copia = Path(tempfile.mkdtemp()) / f"{nombre}{Path(ruta).suffix or '.png'}"
         shutil.copy(ruta, copia)
         antes = self._miniaturas_caja()
+        agrego = False
         rx_dlg = r"select reference image|seleccionar (una )?imagen de referencia|imagen de referencia|reference image"
         rx_subir = re.compile(r"upload media|subir (contenido|archivo|multimedia|medios)|^\s*(upload\s*)?(subir|upload)\b", re.I)
         try:
@@ -666,17 +667,24 @@ class Flow:
                         time.sleep(2)
                     except PWError:
                         pass
-                elegida = dlg.locator("img").filter(has_not=dlg.locator("[aria-hidden=true]"))
-                try:
-                    if elegida.count():
-                        elegida.first.click()
-                        time.sleep(1.5)
-                        listo = dlg.get_by_role("button", name=re.compile(r"^(add|agregar|añadir|insert|insertar|use|usar|select|seleccionar|done|listo|confirm|confirmar)$", re.I))
-                        if listo.count():
-                            listo.first.click()
+                try:   # la imagen subida aparece en la lista con su nombre: se elige y "Add to prompt"
+                    fila = dlg.get_by_text(nombre[:20], exact=False)
+                    if fila.count():
+                        fila.first.click()
+                        time.sleep(1.2)
+                    agregar = self.page.get_by_role("button", name=re.compile(
+                        r"add to prompt|agregar a la (instrucci[oó]n|consigna)|añadir a la (instrucci[oó]n|consigna)|"
+                        r"usar en la instrucci[oó]n", re.I))
+                    if agregar.count() and agregar.first.is_visible():
+                        agregar.first.click()
+                        agrego = True
+                        time.sleep(2)
+                        if self._miniaturas_caja() > antes or not self._panel_ingredientes():
+                            self._cerrar_dialogos()
+                            return True
                 except PWError:
                     pass
-            ok = self._miniaturas_caja() > antes
+            ok = self._miniaturas_caja() > antes or agrego
             if not ok:
                 log.info("La imagen no quedó adjunta en la caja")
                 self._captura_silenciosa("adjuntar_no_quedo")

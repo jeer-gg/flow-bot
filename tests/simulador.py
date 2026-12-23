@@ -65,6 +65,7 @@ video{width:120px;height:200px;background:#000;margin:4px}
     <div role="tablist" aria-label="Category navigation"><span role="tab">All</span><span role="tab">Uploads</span></div>
     <input aria-label="Search assets" id="buscaRef">
     <div id="gridRef"></div>
+    <button id="agregarRef" style="display:none">Add to prompt</button>
     <button id="subirImg">upload Upload media</button></div>
   <div id="dlgDer" role="dialog" style="display:none">Rights to use this image. Make sure you have the necessary rights.
     <button id="derNo">Cancel</button><button id="derSi">I agree</button></div>
@@ -179,12 +180,13 @@ $('#archivo').onchange = () => { pendiente = $('#archivo').files[0].name; $('#ar
   $('#dlgDer').style.display = 'block'; };
 $('#derNo').onclick = () => { $('#dlgDer').style.display = 'none'; pendiente = null; };
 $('#derSi').onclick = () => { $('#dlgDer').style.display = 'none'; window.__derechos = (window.__derechos||0) + 1;
-  const im = document.createElement('img'); im.alt = pendiente; im.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
-  im.style.width = '20px'; im.style.height = '20px'; const nombre = pendiente;
-  im.onclick = () => { adjuntos.push(nombre); const t = document.createElement('img'); t.src = im.src;
-    t.style.width = '10px'; t.style.height = '10px'; $('#miniCaja').appendChild(t);
-    $('#gridRef').innerHTML = ''; };
-  $('#gridRef').appendChild(im); };
+  const nombre = pendiente; const fila = document.createElement('div'); fila.textContent = nombre + ' Image';
+  fila.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = nombre; };
+  $('#gridRef').appendChild(fila); };
+$('#agregarRef').onclick = () => { adjuntos.push($('#agregarRef').dataset.nombre);
+  const t = document.createElement('img'); t.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  t.style.width = '10px'; t.style.height = '10px'; $('#miniCaja').appendChild(t);
+  $('#agregarRef').style.display = 'none'; $('#gridRef').innerHTML = ''; panel(false); };
 let clicsIgnorados = 0;
 $('#prompt').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey && MODO.agente) { ev.preventDefault(); window.__enviarPorEnter = true; $('#generar').onclick(); }
