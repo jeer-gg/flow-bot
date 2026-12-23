@@ -20,6 +20,7 @@ if "supervisor de un estudio" in sistema:   # revisión de un clip (cuadros en e
              "nota_continuidad": "", "calidad": 4}
     else:
         r = {"veredicto": "ok", "problemas": [], "nota_continuidad": f"Rodrigo stays left of the bench ({len(cuadros)} frames)",
+             "caras": {"Rodrigo": {"segundo": 3, "lado": "left"}, "Valeria": {"segundo": 5, "lado": "right"}},
              "calidad": 8}
     print(json.dumps({"result": json.dumps(r)})); sys.exit(0)
 if "director y productor" in sistema:   # el director califica el capítulo

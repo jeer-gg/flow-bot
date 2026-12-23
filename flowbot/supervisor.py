@@ -42,7 +42,11 @@ Responde SOLO con JSON:
  "correccion": "in English: one or two sentences to add to the prompt to fix it (if rehacer)",
  "nota_continuidad": "in English: what the next clips must keep (who stands where, outfits as they
    really came out, objects in hands, mood), max 40 words",
- "calidad": 1-10}"""
+ "caras": {"Nombre": {"segundo": 0-7, "lado": "left" | "center" | "right"}},
+ "calidad": 1-10}
+En "caras" pon, para cada personaje que se ve bien y COINCIDE con su ficha, el segundo de la hoja donde
+mejor se le ve la cara de frente y de qué lado del cuadro está (se usará como foto de referencia para los
+próximos clips; si no coincide con la ficha, no lo pongas)."""
 
 
 def _cuadros(clip: str, carpeta: Path, nombre: str) -> list[str]:
@@ -158,6 +162,8 @@ Lee esas imágenes, cruza con lo que oyó Gemini (labios, voces, diálogo) y da 
              "problemas": [str(x)[:140] for x in (r.get("problemas") or [])][:5],
              "correccion": str(r.get("correccion") or "")[:300],
              "nota_continuidad": str(r.get("nota_continuidad") or "")[:300],
+             "caras": {str(k): v for k, v in (r.get("caras") or {}).items()
+                       if isinstance(v, dict)} if isinstance(r.get("caras"), dict) else {},
              "calidad": r.get("calidad")}
         if not r["nota_continuidad"] and visto.get("lo_que_pasa"):   # al menos lo que Gemini vio que pasó
             r["nota_continuidad"] = str(visto["lo_que_pasa"])[:300]

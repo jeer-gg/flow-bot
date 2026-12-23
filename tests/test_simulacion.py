@@ -478,3 +478,20 @@ def test_sin_permiso_de_derechos_cancela_y_sigue_con_texto(cfg, sim):
     gens = [g for g in sim.generaciones if "error" not in g]
     assert len(gens) == 2 and all(not g.get("adjuntos") for g in gens)
     assert all("Reference images attached" not in g["prompt"] for g in gens)
+
+
+def test_sin_fotos_de_gemini_usa_la_cara_de_un_clip_bueno(cfg, sim, claude_falso):
+    """Si Gemini no puede hacer las fotos, la cara sale del primer clip bueno (el supervisor dice dónde)
+    y las escenas siguientes la llevan como referencia."""
+    from flowbot import elenco
+    cfg["elenco"] = {"fotos": True, "referencias": True, "aceptar_derechos": True}
+    cfg["guion"]["revisar_guion"] = False
+    cfg["calidad"]["director"] = False
+    cfg["montaje"]["editor"] = "viral"
+    cfg["creditos"]["maximo_escenas"] = 3
+    sim.modo.update({"agente": True, "sin_fotos": True})
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-24") == main.SALIDA_OK
+    assert elenco.foto(cfg, "Rodrigo")
+    gens = [g for g in sim.generaciones if "error" not in g]
+    assert any(any("rodrigo" in a for a in g.get("adjuntos", [])) for g in gens[1:])

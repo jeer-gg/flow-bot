@@ -395,6 +395,13 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                                     Path(destino).unlink(missing_ok=True)
                                     continue
                                 supervisor.guardar(carpeta, i + 1, rev)
+                                if cfg.get("elenco", {}).get("referencias", True):
+                                    for quien, cara in (rev.get("caras") or {}).items():
+                                        if quien in escena["personajes"] and quien not in fotos:
+                                            f = elenco.foto_desde_clip(cfg, quien, destino, cara.get("segundo"),
+                                                                       cara.get("lado", "center"))
+                                            if f:
+                                                fotos[quien] = f
                                 estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
                                 if cfg["telegram"].get("enviar_clips_al_momento"):
                                     try:

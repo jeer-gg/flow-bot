@@ -135,6 +135,30 @@ def preparar_lugar(cfg: dict, clave_lugar: str, descripcion: str, api_base: str 
     return None
 
 
+def foto_desde_clip(cfg: dict, nombre: str, clip: str, segundo, lado: str) -> str | None:
+    """Respaldo sin costo: si Gemini no pudo hacer la foto del personaje, se toma del primer clip donde
+    salió bien (el supervisor dice en qué segundo y de qué lado). Queda guardada para todos los días."""
+    if nombre not in cfg["guion"]["personajes"] or foto(cfg, nombre):
+        return str(foto(cfg, nombre)) if foto(cfg, nombre) else None
+    try:
+        t = max(0.3, min(7.6, float(segundo) + 0.5))
+    except (TypeError, ValueError):
+        t = 3.5
+    recorte = {"left": "iw*0.62:ih:0:0", "right": "iw*0.62:ih:iw*0.38:0"}.get(str(lado).lower(),
+                                                                                "iw*0.62:ih:iw*0.19:0")
+    destino = carpeta(cfg) / f"{_slug(nombre)}.png"
+    try:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{t:.2f}", "-i", clip, "-frames:v", "1",
+                        "-vf", f"crop={recorte}", str(destino)], check=True, timeout=60)
+    except Exception:  # noqa: BLE001
+        return None
+    if destino.exists() and destino.stat().st_size > 5000:
+        log.info("Foto de %s tomada del clip (segundo %.1f, %s)", nombre, t, lado)
+        return str(destino)
+    destino.unlink(missing_ok=True)
+    return None
+
+
 def ultimo_cuadro(clip: str, destino: Path) -> str | None:
     """Último cuadro nítido de un clip (para que el siguiente empiece justo ahí)."""
     try:
