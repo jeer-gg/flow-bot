@@ -253,6 +253,7 @@ def test_vista_previa_de_cada_clip(cfg, sim):
 
 
 def test_claude_edita_el_episodio(cfg, sim, claude_falso):
+    cfg["calidad"]["director"] = False   # el registro del Claude falso guarda solo la última llamada
     iniciar_sesion(cfg)
     assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
     llamada = json.loads(claude_falso.read_text())
