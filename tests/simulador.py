@@ -186,7 +186,7 @@ $('#derSi').onclick = () => { $('#dlgDer').style.display = 'none'; window.__dere
   $('#gridRef').appendChild(fila); };
 $('#tabVoces').onclick = () => { const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';
   for (const v of ['Achernar', 'Aoede', 'Charon', 'Despina', 'Algieba', 'Alnilam', 'Fenrir']) {
-    const d = document.createElement('div'); d.textContent = v + ' Female/Male voice';
+    const d = document.createElement('div'); d.innerHTML = '<span>' + v + '</span><span>Male, firm, mid pitch</span>';
     d.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = 'voz:' + v; };
     l.appendChild(d); } };
 $('#agregarRef').onclick = () => { adjuntos.push($('#agregarRef').dataset.nombre);

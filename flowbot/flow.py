@@ -739,11 +739,16 @@ class Flow:
             if busca.count():
                 busca.first.fill(voz)
                 time.sleep(1.5)
-            fila = panel.get_by_text(re.compile(rf"^\s*{re.escape(voz)}\b", re.I))
-            for _ in range(5):   # la lista de voces tarda en cargar
+            exacto = re.compile(rf"^\s*{re.escape(voz)}\s*$", re.I)
+            fila = panel.get_by_text(exacto)
+            for _ in range(6):   # la lista de voces tarda en cargar (y puede estar fuera del contenedor)
+                if fila.count():
+                    break
+                fila = self.page.get_by_text(exacto)
                 if fila.count():
                     break
                 time.sleep(1)
+                fila = panel.get_by_text(exacto)
             if not fila.count():
                 self._captura_silenciosa("voz_no_encontrada")
                 log.info("No encontré la voz %s en Flow", voz)
