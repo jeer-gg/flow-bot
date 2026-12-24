@@ -494,6 +494,26 @@ class Flow:
             self.page.keyboard.press("Delete")
             self.page.keyboard.insert_text(texto)
 
+    def _abrir_panel(self) -> bool:
+        """Abre el panel de ingredientes con el + de la caja (reintenta: a veces el primer clic no lo abre)."""
+        for _ in range(3):
+            if self._panel_ingredientes():
+                return True
+            b = self.page.get_by_role("button", name=re.compile(r"add ingredients|agregar ingredientes|añadir ingredientes", re.I))
+            boton = b.first if b.count() and b.first.is_visible() else self._boton_adjuntar()
+            if not boton:
+                return False
+            try:
+                if (boton.inner_text(timeout=1000) or "").strip() != "close":
+                    boton.click()
+            except PWError:
+                pass
+            for _ in range(4):
+                time.sleep(1)
+                if self._panel_ingredientes():
+                    return True
+        return False
+
     def _boton_adjuntar(self):
         """El "+" de la caja del agente (adjuntar imágenes al mensaje). No el "Add reference" de la memoria."""
         caja = self.buscar("caja_prompt", espera=10)
@@ -620,13 +640,10 @@ class Flow:
         rx_dlg = r"select reference image|seleccionar (una )?imagen de referencia|imagen de referencia|reference image"
         rx_subir = re.compile(r"upload media|subir (contenido|archivo|multimedia|medios)|^\s*(upload\s*)?(subir|upload)\b", re.I)
         try:
-            if not self._panel_ingredientes():
-                boton = self._boton_adjuntar()
-                if not boton:
-                    log.info("No encontré el + de la caja del agente")
-                    return False
-                boton.click()
-                time.sleep(1.5)
+            if not self._abrir_panel() and not self._dialogo(rx_dlg):
+                log.info("No pude abrir el panel de ingredientes con el + de la caja")
+                self._captura_silenciosa("adjuntar_sin_panel")
+                return False
             dlg = self._dialogo(rx_dlg)
             zona = dlg or self._panel_ingredientes() or self.page
             subir = zona.get_by_role("button", name=rx_subir)
@@ -703,13 +720,7 @@ class Flow:
         rx_agregar = re.compile(r"add to prompt|agregar a la (instrucci[oó]n|consigna)|añadir a la (instrucci[oó]n|consigna)", re.I)
         antes = self._miniaturas_caja()
         try:
-            if not self._panel_ingredientes():
-                boton = self._boton_adjuntar()
-                if not boton:
-                    log.info("Voz %s: no encontré el + de la caja", voz)
-                    return False
-                boton.click()
-                time.sleep(1.5)
+            self._abrir_panel()
             panel = self._panel_ingredientes()
             if not panel:
                 log.info("Voz %s: el + no abrió el panel de ingredientes", voz)

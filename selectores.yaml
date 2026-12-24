@@ -49,7 +49,8 @@ boton_generar:
 # Botón que abre los ajustes de generación (suele mostrar el nombre del modelo)
 abrir_ajustes:
   # OJO: el botón "Configuración" del proyecto es de la vista (cuadrícula, sonido), NO del modelo
-  - {role: button, name: "(?i)^(?!.*(introducing|dismiss|banner)).*(veo|omni|modelo|model\\b|tune)"}
+  # (excluye las sugerencias del agente, p. ej. "Edit a video with Omni": tocarlas le manda un mensaje)
+  - {role: button, name: "(?i)^(?!.*(introducing|dismiss|banner|edit|editar|with |con |create|crea|genera|how|cómo|turn|develop|show)).*(veo|omni|modelo|model\\b|tune)"}
   - {css: "button[aria-label*='ettings']"}
 
 # Opciones dentro de los ajustes (regex del nombre visible)
@@ -62,7 +63,7 @@ opcion_formato:
 opcion_salidas: "(?i)^\\s*(x\\s*)?{n}\\s*(outputs?|salidas?)?\\s*$"
 # menú desplegable del modelo de video
 abrir_modelos:
-  - {role: button, name: "(?i)veo|omni"}
+  - {role: button, name: "(?i)^(?!.*(edit|editar|with |con |create|crea|genera|how|cómo|turn|develop|show)).*(veo|omni)"}
   - {role: combobox, name: "(?i)model|modelo"}
 
 descargar:
