@@ -485,13 +485,17 @@ class Flow:
         caja = self.buscar("caja_prompt", espera=30)
         if not caja:
             raise ErrorFlow("No encontré la caja del prompt")
+        self.quitar_capas()   # un panel o menú abierto tapa la caja (24 dic: el panel de voces)
         caja.click()
         tag = caja.evaluate("e => e.tagName.toLowerCase()")
         if tag in ("textarea", "input"):
             caja.fill(texto)
         else:
-            self.page.keyboard.press("Control+A")
-            self.page.keyboard.press("Delete")
+            # solo se borra si quedó texto: Ctrl+A también podría borrar las fotos y voces ya adjuntadas
+            if (caja.inner_text(timeout=3000) or "").strip():
+                self.page.keyboard.press("Control+A")
+                self.page.keyboard.press("Delete")
+            self.page.keyboard.press("End")
             self.page.keyboard.insert_text(texto)
 
     def _abrir_panel(self) -> bool:
@@ -549,6 +553,7 @@ class Flow:
 
     def _cerrar_dialogos(self) -> None:
         self._cerrar_panel_seguro()
+        self.quitar_capas()
         for _ in range(3):
             d = self._dialogo(".")
             if not d:
@@ -564,25 +569,45 @@ class Flow:
             time.sleep(0.8)
 
     def _panel_ingredientes(self):
-        """El panel de ingredientes que abre el + (no es un diálogo: tiene pestañas All/Images/Uploads,
-        "Search assets" y "Upload media")."""
+        """El panel de ingredientes que abre el + (no es un diálogo: pestañas Todos/Imágenes/Voces/Cargas,
+        "Buscar activos" y, en algunas pestañas, "Subir contenido multimedia")."""
         try:
             ok = self.page.evaluate("""() => {
                 document.querySelectorAll('[data-fb-panel]').forEach(e => e.removeAttribute('data-fb-panel'));
-                const b = [...document.querySelectorAll('button, [role=button]')].find(x => x.offsetParent &&
-                    /upload media|subir (contenido|archivo|multimedia|medios)/i.test(x.innerText || ''));
-                if (!b) return false;
-                let n = b;
-                for (let i = 0; i < 10 && n.parentElement; i++) {
+                const vis = el => el && el.offsetParent !== null;
+                const ancla = [...document.querySelectorAll('input')].find(i => vis(i) &&
+                        /search assets|buscar (activos|recursos|elementos)/i.test((i.getAttribute('aria-label') || '') + ' ' + (i.placeholder || '')))
+                    || [...document.querySelectorAll('[role=tablist]')].find(t => vis(t) &&
+                        /category|categor/i.test(t.getAttribute('aria-label') || ''))
+                    || [...document.querySelectorAll('button, [role=button]')].find(x => vis(x) &&
+                        /upload media|subir (contenido|archivo|multimedia|medios)/i.test(x.innerText || ''));
+                if (!ancla) return false;
+                let n = ancla;
+                for (let i = 0; i < 12 && n.parentElement; i++) {
                     n = n.parentElement;
-                    if (n.querySelector('[role=tablist], input[aria-label]')) { n.setAttribute('data-fb-panel', '1'); return true; }
+                    if (n.querySelector('[role=tablist]') && n.querySelector('input')) { n.setAttribute('data-fb-panel', '1'); return true; }
                 }
-                b.parentElement.setAttribute('data-fb-panel', '1');
+                ancla.parentElement.setAttribute('data-fb-panel', '1');
                 return true;
             }""")
         except PWError:
             return None
         return self.page.locator("[data-fb-panel]").first if ok else None
+
+    def quitar_capas(self) -> None:
+        """Cierra cualquier panel o menú flotante que tape la página (el fondo oscuro de Flow bloquea los clics)."""
+        for _ in range(3):
+            try:
+                fondo = self.page.locator(".cdk-overlay-backdrop-showing")
+                if not fondo.count():
+                    return
+                self.page.keyboard.press("Escape")
+                time.sleep(0.6)
+                if fondo.count():
+                    fondo.last.click(position={"x": 5, "y": 5}, timeout=3000)
+                    time.sleep(0.6)
+            except PWError:
+                pass
 
     def _cerrar_panel(self) -> None:
         """Cierra el panel de ingredientes (el + se vuelve una X mientras está abierto)."""

@@ -68,7 +68,7 @@ video{width:120px;height:200px;background:#000;margin:4px}
     <div id="gridRef"></div>
     <button id="agregarRef" style="display:none">Add to prompt</button>
     <button id="subirImg">upload Upload media</button></div>
-  <div id="dlgDer" role="dialog" style="display:none">Rights to use this image. Make sure you have the necessary rights.
+  <div id="dlgDer" role="dialog" style="display:none;position:relative;z-index:70">Rights to use this image. Make sure you have the necessary rights.
     <button id="derNo">Cancel</button><button id="derSi">I agree</button></div>
   <button id="ajustes"><span id="nombreModelo">Veo 3.1 - Fast</span></button>
   <button id="generar" aria-label="Generate">arrow_forward</button>
@@ -174,7 +174,15 @@ window.addEventListener('popstate', cierraEditor);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') cierraEditor(); });
 let adjuntos = [];
 let pendiente = null;
-const panel = (abrir) => { $('#dlgRef').style.display = abrir ? 'block' : 'none'; $('#adjuntar').textContent = abrir ? 'close' : 'add'; };
+const fondo = document.createElement('div'); fondo.className = 'cdk-overlay-backdrop';
+fondo.style.cssText = 'position:fixed;inset:0;z-index:50;display:none;background:rgba(0,0,0,.3)';
+document.body.appendChild(fondo);
+const panel = (abrir) => { $('#dlgRef').style.display = abrir ? 'block' : 'none'; $('#adjuntar').textContent = abrir ? 'close' : 'add';
+  $('#dlgRef').style.position = 'relative'; $('#dlgRef').style.zIndex = 60;
+  fondo.style.display = abrir ? 'block' : 'none'; fondo.classList.toggle('cdk-overlay-backdrop-showing', abrir);
+  if (abrir) $('#subirImg').style.display = 'inline'; };
+fondo.onclick = () => panel(false);
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('#dlgRef').style.display !== 'none') panel(false); });
 $('#adjuntar').onclick = () => panel($('#dlgRef').style.display === 'none');
 $('#subirImg').onclick = () => { $('#archivo').click(); };
 $('#archivo').onchange = () => { pendiente = $('#archivo').files[0].name; $('#archivo').value = '';
@@ -185,6 +193,7 @@ $('#derSi').onclick = () => { $('#dlgDer').style.display = 'none'; window.__dere
   fila.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = nombre; };
   $('#gridRef').appendChild(fila); };
 $('#tabVoces').onclick = () => { const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';
+  $('#subirImg').style.display = 'none';   // en Voces no aparece "Upload media" (como en Flow real)
   for (const v of ['Achernar', 'Aoede', 'Charon', 'Despina', 'Algieba', 'Alnilam', 'Fenrir']) {
     const d = document.createElement('div'); d.innerHTML = '<span>' + v + '</span><span>Male, firm, mid pitch</span>';
     d.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = 'voz:' + v; };
