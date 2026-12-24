@@ -706,11 +706,14 @@ class Flow:
             if not self._panel_ingredientes():
                 boton = self._boton_adjuntar()
                 if not boton:
+                    log.info("Voz %s: no encontré el + de la caja", voz)
                     return False
                 boton.click()
                 time.sleep(1.5)
             panel = self._panel_ingredientes()
             if not panel:
+                log.info("Voz %s: el + no abrió el panel de ingredientes", voz)
+                self._captura_silenciosa("voz_sin_panel")
                 return False
             tab = panel.get_by_role("tab", name=rx_tab)
             if not tab.count():
@@ -726,7 +729,12 @@ class Flow:
                 busca.first.fill(voz)
                 time.sleep(1.5)
             fila = panel.get_by_text(re.compile(rf"^\s*{re.escape(voz)}\b", re.I))
+            for _ in range(5):   # la lista de voces tarda en cargar
+                if fila.count():
+                    break
+                time.sleep(1)
             if not fila.count():
+                self._captura_silenciosa("voz_no_encontrada")
                 log.info("No encontré la voz %s en Flow", voz)
                 self._cerrar_dialogos()
                 return False
@@ -740,6 +748,9 @@ class Flow:
                 log.info("Voz %s agregada a la escena", voz)
                 return True
             ok = self._miniaturas_caja() > antes
+            if not ok:
+                log.info("Voz %s: no apareció 'Add to prompt'", voz)
+                self._captura_silenciosa("voz_sin_agregar")
             self._cerrar_dialogos()
             return ok
         except PWError as e:

@@ -785,12 +785,12 @@ def _explorar_ingredientes(flow, tg, foto) -> None:
     """Pestañas Personajes, Voces, Avatares y Estilo del panel de ingredientes, y el formulario para crear
     un personaje (solo se abre y se fotografía: nunca se guarda ni se genera nada)."""
     from .flow import _rx
-    crear = _rx(r"(?i)(crear|nuevo|agregar|añadir|create|new|add)\b.*(personaje|character|avatar|voz|voice)"
-                r"|^\s*(add|crear|create)\s*$")
     abrir = flow.page.get_by_role("button", name=_rx("(?i)agregar ingredientes|add ingredients"))
+    nombres = {"Personajes": "personajes|characters", "Voces": "voces|voices", "Avatares": "avatares|avatars",
+               "Estilo": "estilo|style"}
     for pestana in ("Personajes", "Voces", "Avatares", "Estilo"):
         try:
-            tab = flow.page.get_by_role("tab", name=_rx(f"(?i){pestana}"))
+            tab = flow.page.get_by_role("tab", name=_rx(f"(?i){nombres[pestana]}"))
             if not tab.count() and abrir.count():   # un Escape pudo cerrar el panel: se vuelve a abrir
                 abrir.first.click()
                 time.sleep(2)
@@ -801,14 +801,8 @@ def _explorar_ingredientes(flow, tg, foto) -> None:
             time.sleep(2)
             nombre = "ingred_" + pestana.lower()
             foto(nombre, f"ingredientes → {pestana}")
-            if pestana in ("Personajes", "Voces", "Avatares"):
-                boton = flow.page.get_by_role("button", name=crear)
-                if boton.count() and boton.first.is_visible():
-                    boton.first.click()
-                    time.sleep(2.5)
-                    foto(nombre + "_crear", f"formulario para crear en {pestana} (no se guardó nada)")
-                    flow.page.keyboard.press("Escape")
-                    time.sleep(1)
+            # (ya no se toca ningún botón "crear": en Flow en inglés uno coincidía con una sugerencia del agente
+            # y le mandaba un mensaje; explorar solo mira)
         except Exception as e:  # noqa: BLE001
             log.warning("explorar ingredientes %s: %s", pestana, e)
 
