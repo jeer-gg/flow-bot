@@ -384,6 +384,8 @@ def test_escenas_llevan_fotos_del_elenco_y_ultimo_cuadro(cfg, sim):
     gens = [g for g in sim.generaciones if "error" not in g]
     assert gens and all(g.get("adjuntos") for g in gens), [g.get("adjuntos") for g in gens]
     assert all("Reference images attached" in g["prompt"] for g in gens)
+    assert any(any(a.startswith("voz:") for a in g["adjuntos"]) for g in gens)    # voz fija de quien habla
+    assert any("Voices attached" in g["prompt"] for g in gens)
     assert any(any("cuadro_" in a for a in g["adjuntos"]) for g in gens[1:])
     fotos = len(sim.gemini.get("fotos", []))
     assert fotos >= 1

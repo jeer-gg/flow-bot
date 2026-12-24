@@ -62,7 +62,8 @@ video{width:120px;height:200px;background:#000;margin:4px}
   <button id="adjuntar" aria-label="Add ingredients to the prompt box">add</button>
   <input type="file" id="archivo" accept="image/*" style="display:none">
   <div id="dlgRef" style="display:none">
-    <div role="tablist" aria-label="Category navigation"><span role="tab">All</span><span role="tab">Uploads</span></div>
+    <div role="tablist" aria-label="Category navigation"><span role="tab">All</span><span role="tab" id="tabVoces">voice_selection Voices</span><span role="tab">Uploads</span></div>
+    <div id="listaVoces" style="display:none"></div>
     <input aria-label="Search assets" id="buscaRef">
     <div id="gridRef"></div>
     <button id="agregarRef" style="display:none">Add to prompt</button>
@@ -183,10 +184,15 @@ $('#derSi').onclick = () => { $('#dlgDer').style.display = 'none'; window.__dere
   const nombre = pendiente; const fila = document.createElement('div'); fila.textContent = nombre + ' Image';
   fila.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = nombre; };
   $('#gridRef').appendChild(fila); };
+$('#tabVoces').onclick = () => { const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';
+  for (const v of ['Achernar', 'Aoede', 'Charon', 'Despina', 'Algieba', 'Alnilam', 'Fenrir']) {
+    const d = document.createElement('div'); d.textContent = v + ' Female/Male voice';
+    d.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = 'voz:' + v; };
+    l.appendChild(d); } };
 $('#agregarRef').onclick = () => { adjuntos.push($('#agregarRef').dataset.nombre);
   const t = document.createElement('img'); t.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   t.style.width = '10px'; t.style.height = '10px'; $('#miniCaja').appendChild(t);
-  $('#agregarRef').style.display = 'none'; $('#gridRef').innerHTML = ''; panel(false); };
+  $('#agregarRef').style.display = 'none'; $('#gridRef').innerHTML = ''; $('#listaVoces').style.display = 'none'; panel(false); };
 let clicsIgnorados = 0;
 $('#prompt').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey && MODO.agente) { ev.preventDefault(); window.__enviarPorEnter = true; $('#generar').onclick(); }

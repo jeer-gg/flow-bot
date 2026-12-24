@@ -127,6 +127,22 @@ guion:
     Chuy: "cheerful, clueless young man's voice"
     Don Chema: "grumpy, impatient old man's voice"
     Luna: "bubbly influencer woman's voice, talks to her phone"
+  # Voz fija de Flow para cada personaje (panel de ingredientes → Voices). Se adjunta en cada escena
+  # para quienes hablan: así la voz no cambia de un clip a otro. Vacío = solo la descripción de arriba.
+  voces_flow:
+    Rodrigo: Charon
+    Valeria: Aoede
+    Leonardo: Algieba
+    Fernanda: Despina
+    Don Aurelio: Alnilam
+    Toño: Fenrir
+    Doña Remedios: Gacrux
+    Paloma: Autonoe
+    Bruno: Achird
+    Dr. Ramírez: Algenib
+    Chuy: Enceladus
+    Don Chema: Iapetus
+    Luna: Erinome
   # Personalidad y frase típica (para el guionista; no se manda a Veo).
   perfiles:
     Rodrigo: "El galán humilde y trabajador (taller mecánico), generoso aunque no tenga nada; nadie sabe que podría ser heredero. Enamorado de Valeria; ingenuo, pierde al principio y gana al final. Frase: 'Por ti lo dejo todo, Vale.'"

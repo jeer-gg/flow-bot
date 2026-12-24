@@ -742,6 +742,9 @@ def _explorar_adjuntar(flow, tg, foto) -> None:
         foto("adjuntar_prueba", f"foto de prueba adjuntada: {'SÍ' if puestas else 'NO'} (no se envía)")
         if not puestas:   # captura de lo que quedó en pantalla para ver en qué paso se trabó
             flow.page.locator("body").press("Escape")
+        voz = flow.adjuntar_voz("Charon")   # voz fija de Flow (tampoco se envía)
+        time.sleep(2)
+        foto("adjuntar_voz", f"voz Charon agregada: {'SÍ' if voz else 'NO'} (no se envía)")
         flow.page.reload(wait_until="domcontentloaded")   # descarta la foto sin enviar nada
         time.sleep(5)
     except Exception as e:  # noqa: BLE001

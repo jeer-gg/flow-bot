@@ -183,14 +183,26 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
     for n in escena["personajes"]:
         if n in fotos and len(refs) < 3:
             refs.append({"ruta": fotos[n], "es": f"{n}: keep exactly this face, hair and outfit"})
+    voces = cfg["guion"].get("voces_flow") or {}
+    hablan = list(dict.fromkeys(l["habla"] for l in escena.get("dialogos") or [] if l.get("habla")))
+    for n in hablan[:2]:   # voz fija de quien habla en la escena
+        if voces.get(n):
+            refs.append({"voz": voces[n], "es": f"the voice '{voces[n]}' is {n}'s voice: every line by {n} uses it"})
     return refs
 
 
 def nota_prompt(refs: list[dict]) -> str:
     if not refs:
         return ""
-    return "Reference images attached, in order: " + "; ".join(
-        f"image {i} = {r['es']}" for i, r in enumerate(refs, 1)) + "."
+    imagenes = [r for r in refs if not r.get("voz")]
+    voces = [r for r in refs if r.get("voz")]
+    partes = []
+    if imagenes:
+        partes.append("Reference images attached, in order: " + "; ".join(
+            f"image {i} = {r['es']}" for i, r in enumerate(imagenes, 1)) + ".")
+    if voces:
+        partes.append("Voices attached: " + "; ".join(r["es"] for r in voces) + ".")
+    return " ".join(partes)
 
 
 if __name__ == "__main__":   # prueba manual: python -m flowbot.elenco

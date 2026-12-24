@@ -697,10 +697,64 @@ class Flow:
         finally:
             shutil.rmtree(copia.parent, ignore_errors=True)
 
+    def adjuntar_voz(self, voz: str) -> bool:
+        """Panel de ingredientes → pestaña Voices → la voz por su nombre → "Add to prompt"."""
+        rx_tab = re.compile(r"voices|voces", re.I)
+        rx_agregar = re.compile(r"add to prompt|agregar a la (instrucci[oó]n|consigna)|añadir a la (instrucci[oó]n|consigna)", re.I)
+        antes = self._miniaturas_caja()
+        try:
+            if not self._panel_ingredientes():
+                boton = self._boton_adjuntar()
+                if not boton:
+                    return False
+                boton.click()
+                time.sleep(1.5)
+            panel = self._panel_ingredientes()
+            if not panel:
+                return False
+            tab = panel.get_by_role("tab", name=rx_tab)
+            if not tab.count():
+                tab = panel.locator("[role=tab], mat-list-item").filter(has_text=rx_tab)
+            if not tab.count():
+                log.info("No vi la pestaña de voces")
+                self._cerrar_dialogos()
+                return False
+            tab.first.click()
+            time.sleep(1.5)
+            busca = panel.locator("input[aria-label], input[type=search], input[placeholder]")
+            if busca.count():
+                busca.first.fill(voz)
+                time.sleep(1.5)
+            fila = panel.get_by_text(re.compile(rf"^\s*{re.escape(voz)}\b", re.I))
+            if not fila.count():
+                log.info("No encontré la voz %s en Flow", voz)
+                self._cerrar_dialogos()
+                return False
+            fila.first.click()
+            time.sleep(1.2)
+            agregar = self.page.get_by_role("button", name=rx_agregar)
+            if agregar.count() and agregar.first.is_visible():
+                agregar.first.click()
+                time.sleep(1.5)
+                self._cerrar_dialogos()
+                log.info("Voz %s agregada a la escena", voz)
+                return True
+            ok = self._miniaturas_caja() > antes
+            self._cerrar_dialogos()
+            return ok
+        except PWError as e:
+            log.info("No pude agregar la voz %s: %s", voz, str(e)[:120])
+            self._cerrar_dialogos()
+            return False
+
     def adjuntar(self, refs: list[dict]) -> list[dict]:
         """Adjunta las imágenes de referencia al mensaje del agente. Devuelve las que entraron."""
         puestas = []
         for r in refs:
+            if r.get("voz"):
+                if self.adjuntar_voz(r["voz"]):
+                    puestas.append(r)
+                continue
             if self._adjuntar_una(r["ruta"]):
                 puestas.append(r)
                 time.sleep(4)   # que termine de subir antes de la siguiente
