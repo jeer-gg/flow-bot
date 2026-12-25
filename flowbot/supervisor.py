@@ -124,7 +124,7 @@ def ver_video(cfg: dict, clip: str, pedido: str) -> dict:
 
 
 def revisar(cfg: dict, clip: str, escena: dict, prompt: str, n: int, total: int, carpeta: Path,
-            clip_anterior: str | None = None) -> dict:
+            clip_anterior: str | None = None, toma: int = 1) -> dict:
     """Revisión de un clip. Nunca lanza: si algo falla devuelve ok."""
     from . import claude
     from .guion import _claude_listo
@@ -133,7 +133,7 @@ def revisar(cfg: dict, clip: str, escena: dict, prompt: str, n: int, total: int,
         return {"veredicto": "ok", "problemas": [], "nota_continuidad": ""}
     tmp = carpeta / "revision"
     tmp.mkdir(parents=True, exist_ok=True)
-    cuadros = _cuadros(clip, tmp, f"escena_{n:02d}")
+    cuadros = _cuadros(clip, tmp, f"escena_{n:02d}" + (f"_t{toma}" if toma > 1 else ""))
     if not cuadros:
         return {"veredicto": "ok", "problemas": [], "nota_continuidad": ""}
     previo = _cuadros(clip_anterior, tmp, f"previo_{n:02d}")[-1:] if clip_anterior else []
@@ -195,3 +195,64 @@ def notas(carpeta: Path) -> list[str]:
     except (OSError, ValueError):
         return []
     return [datos[k]["nota_continuidad"] for k in sorted(datos, key=int) if datos[k].get("nota_continuidad")]
+
+
+ELEGIR = """Eres el director de un estudio de telenovelas verticales hechas con IA. De la misma escena hay
+varias tomas de 8 s. Elige la que mejor queda en la novela: personajes iguales a su ficha y a como salieron
+en las escenas anteriores (caras, ropa, lugar), sin extras ni texto, actuación y diálogo correctos, y que
+empate bien con el final del clip anterior. Lee las imágenes que te indican.
+Responde SOLO con JSON: {"elegida": número de toma, "por_que": "en español, corto"}"""
+
+
+def _puntaje(rev: dict) -> float:
+    try:
+        cal = float(rev.get("calidad") or 5)
+    except (TypeError, ValueError):
+        cal = 5.0
+    return (100 if rev.get("veredicto") == "ok" else 0) + cal - 3 * len(rev.get("problemas") or [])
+
+
+def elegir(cfg: dict, tomas: list[tuple[str, dict]], escena: dict, n: int, carpeta: Path,
+           clip_anterior: str | None = None) -> tuple[int, str]:
+    """De varias tomas de la misma escena devuelve (índice de la mejor, motivo).
+    Claude compara las hojas de cuadros con el clip anterior y las notas de continuidad; si no puede,
+    gana la de mejor revisión. Nunca lanza."""
+    if len(tomas) <= 1:
+        return 0, ""
+    por_revision = max(range(len(tomas)), key=lambda j: (_puntaje(tomas[j][1]), j))
+    from . import claude
+    from .guion import _claude_listo
+    if _FALLOS["claude"] >= MAX_FALLOS or not _claude_listo():
+        return por_revision, "la de mejor revisión"
+    tmp = carpeta / "revision"
+    tmp.mkdir(parents=True, exist_ok=True)
+    partes = []
+    for j, (ruta, rev) in enumerate(tomas, 1):
+        cuadros = _cuadros(ruta, tmp, f"elegir_{n:02d}_{j}")
+        if not cuadros:
+            continue
+        partes.append(f"TOMA {j}: hoja de cuadros {cuadros[0]}. Revisión: "
+                      f"{rev.get('veredicto')}, calidad {rev.get('calidad')}, problemas: "
+                      f"{'; '.join(rev.get('problemas') or []) or 'ninguno'}")
+    if len(partes) < 2:
+        return por_revision, "la de mejor revisión"
+    previo = _cuadros(clip_anterior, tmp, f"previo_{n:02d}")[-1:] if clip_anterior else []
+    g = cfg["guion"]
+    fichas = "\n".join(f"- {p}: {g['personajes'][p].strip()}" for p in escena["personajes"])
+    seguir = notas(carpeta)[-3:]
+    pedido = (f"Escena {n}. Fichas:\n{fichas}\n"
+              + (f"Así salieron las escenas anteriores (mantener): {' '.join(seguir)}\n" if seguir else "")
+              + (f"Último cuadro del clip anterior: {previo[0]}\n" if previo else "")
+              + "\n".join(partes) + "\nLee esas imágenes y elige la mejor toma.")
+    try:
+        resp = claude.preguntar(ELEGIR, pedido, tmp, cfg.get("claude", {}).get("modelo", "claude-sonnet-5-5"),
+                                espera=300)
+        r = claude.extraer_json(resp) if isinstance(resp, str) else resp
+        j = int(r.get("elegida")) - 1
+        if 0 <= j < len(tomas):
+            motivo = str(r.get("por_que") or "")[:200]
+            log.info("Escena %d: elegí la toma %d de %d (%s)", n, j + 1, len(tomas), motivo)
+            return j, motivo
+    except Exception as e:  # noqa: BLE001
+        log.warning("No pude comparar las tomas de la escena %d: %s", n, str(e)[:150])
+    return por_revision, "la de mejor revisión"

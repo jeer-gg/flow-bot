@@ -23,6 +23,10 @@ if "supervisor de un estudio" in sistema:   # revisión de un clip (cuadros en e
              "caras": {"Rodrigo": {"segundo": 3, "lado": "left"}, "Valeria": {"segundo": 5, "lado": "right"}},
              "calidad": 8}
     print(json.dumps({"result": json.dumps(r)})); sys.exit(0)
+if "varias tomas de 8 s" in sistema:   # el director elige la mejor toma de una escena
+    tomas = re.findall(r"TOMA (\d+)", entrada)
+    Path(os.environ.get("FAKE_CLAUDE_LOG", "/tmp/fake_claude.log")).with_suffix(".elegir").write_text(entrada)
+    print(json.dumps({"result": json.dumps({"elegida": int(tomas[-1]), "por_que": "sin extras"})})); sys.exit(0)
 if "director y productor" in sistema:   # el director califica el capítulo
     print(json.dumps({"result": json.dumps({"puntuacion": 6, "lo_mejor": "el gancho",
           "fallas": ["el final es lento"], "lecciones": ["Cortar la última escena en el grito, sin pausa"],

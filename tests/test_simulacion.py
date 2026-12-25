@@ -449,6 +449,10 @@ def test_supervisor_revisa_cada_clip_y_rehace_lo_grave(cfg, sim, claude_falso, m
     assert sim.gemini.get("videos_vistos", 0) >= 4                            # Gemini vio cada clip completo
     assert any("rehace la escena 1" in json.dumps(x, ensure_ascii=False, default=str) for x in sim.telegram)
     assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 1
+    # la toma mala no se botó: Claude comparó las 2 tomas (con el clip anterior y la continuidad) y eligió
+    import os
+    elegir = Path(os.environ.get("FAKE_CLAUDE_LOG", "/tmp/fake_claude.log")).with_suffix(".elegir")
+    assert elegir.exists() and "TOMA 1" in elegir.read_text() and "TOMA 2" in elegir.read_text()
 
 
 def test_director_aprende_y_el_guion_siguiente_lo_usa(cfg, sim, claude_falso):

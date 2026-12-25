@@ -371,6 +371,42 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                         escena = ep["escenas"][i]
                         destino = str(carpeta / "clips" / f"escena_{i + 1:02d}.mp4")
                         correccion = ""
+                        # tomas que el supervisor mandó a rehacer: no se botan, al final se elige la mejor
+                        tomas = [t for t in (estado.get("tomas") or {}).get(str(i), []) if (carpeta / t[0]).exists()]
+
+                        def _aceptar(rev: dict) -> None:
+                            if tomas:   # varias tomas de la escena: Claude elige la mejor según lo ya filmado
+                                candidatas = [(str(carpeta / t[0]), t[1]) for t in tomas]
+                                if Path(destino).exists():
+                                    candidatas.append((destino, rev))
+                                j, motivo = supervisor.elegir(cfg, candidatas, escena, i + 1, carpeta,
+                                                              str(previo) if previo.exists() else None)
+                                if candidatas[j][0] != destino:
+                                    shutil.copyfile(candidatas[j][0], destino)
+                                    rev = candidatas[j][1]
+                                if len(candidatas) > 1:
+                                    log.info("Escena %d: uso la toma %d de %d", i + 1, j + 1, len(candidatas))
+                                (estado.get("tomas") or {}).pop(str(i), None)
+                            supervisor.guardar(carpeta, i + 1, rev)
+                            if cfg.get("elenco", {}).get("referencias", True):
+                                for quien, cara in (rev.get("caras") or {}).items():
+                                    if quien in escena["personajes"] and quien not in fotos:
+                                        f = elenco.foto_desde_clip(cfg, quien, destino, cara.get("segundo"),
+                                                                   cara.get("lado", "center"))
+                                        if f:
+                                            fotos[quien] = f
+                            estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
+                            if cfg["telegram"].get("enviar_clips_al_momento"):
+                                try:
+                                    tg.video(destino, f"Vista previa: escena {i + 1} de {len(ep['escenas'])}"
+                                                      f" — {escena.get('dialogo', '')}")
+                                except Exception as e:  # noqa: BLE001  (una vista previa no frena nada)
+                                    log.warning("No pude mandar la vista previa: %s", e)
+                            if i in estado["fallidas"]:
+                                estado["fallidas"].remove(i)
+                            _guardar(ruta_estado, estado)
+
+                        previo = carpeta / "clips" / f"escena_{i:02d}.mp4"
                         for intento in range(cfg["flow"]["reintentos_por_escena"] + 1):
                             try:
                                 log.info("Generando escena %d (intento %d)%s", i + 1, intento + 1, nombre)
@@ -388,7 +424,8 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                                     prompt += f" Fix from the previous take: {correccion}"
                                 flow.generar(prompt, destino, refs=refs)
                                 rev = supervisor.revisar(cfg, destino, escena, prompt, i + 1, len(ep["escenas"]),
-                                                         carpeta, str(previo) if previo.exists() else None)
+                                                         carpeta, str(previo) if previo.exists() else None,
+                                                         toma=len(tomas) + 1)
                                 max_rehacer = int(cfg.get("calidad", {}).get("max_rehacer", 2))
                                 if (rev["veredicto"] == "rehacer" and estado.get("rehechos", 0) < max_rehacer
                                         and intento < cfg["flow"]["reintentos_por_escena"] and not _sin_tiempo(inicio_corrida)):
@@ -397,26 +434,13 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                                     correccion = rev.get("correccion") or "; ".join(rev["problemas"])
                                     tg.avisar(f"flow-bot: el supervisor rehace la escena {i + 1}: "
                                               + "; ".join(rev["problemas"])[:300])
-                                    Path(destino).unlink(missing_ok=True)
+                                    toma = carpeta / "clips" / f"escena_{i + 1:02d}_toma{len(tomas) + 1}.mp4"
+                                    Path(destino).replace(toma)   # se guarda por si la nueva sale peor
+                                    tomas.append([str(toma.relative_to(carpeta)), rev])
+                                    estado.setdefault("tomas", {})[str(i)] = tomas
+                                    _guardar(ruta_estado, estado)
                                     continue
-                                supervisor.guardar(carpeta, i + 1, rev)
-                                if cfg.get("elenco", {}).get("referencias", True):
-                                    for quien, cara in (rev.get("caras") or {}).items():
-                                        if quien in escena["personajes"] and quien not in fotos:
-                                            f = elenco.foto_desde_clip(cfg, quien, destino, cara.get("segundo"),
-                                                                       cara.get("lado", "center"))
-                                            if f:
-                                                fotos[quien] = f
-                                estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
-                                if cfg["telegram"].get("enviar_clips_al_momento"):
-                                    try:
-                                        tg.video(destino, f"Vista previa: escena {i + 1} de {len(ep['escenas'])}"
-                                                          f" — {escena.get('dialogo', '')}")
-                                    except Exception as e:  # noqa: BLE001  (una vista previa no frena nada)
-                                        log.warning("No pude mandar la vista previa: %s", e)
-                                if i in estado["fallidas"]:
-                                    estado["fallidas"].remove(i)
-                                _guardar(ruta_estado, estado)
+                                _aceptar(rev)
                                 break
                             except FalloGeneracion as e:
                                 log.warning("Escena %d falló: %s", i + 1, e)
@@ -440,6 +464,8 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                                         fotos = {}
                                         tg.avisar("flow-bot: Flow rechazó 2 veces las fotos del elenco; sigo solo "
                                                   "con texto (las caras pueden variar).")
+                        if str(i) not in estado["clips"] and tomas:   # la toma nueva no salió: la mejor anterior
+                            _aceptar({})
                         sin_clip = str(i) not in estado["clips"]
                         if sin_clip and i not in estado["fallidas"]:
                             estado["fallidas"].append(i)

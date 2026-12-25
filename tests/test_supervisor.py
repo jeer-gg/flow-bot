@@ -70,3 +70,14 @@ def test_veredicto_y_hoja(cfg, clip, tmp_path, monkeypatch):
     assert "Gemini vio el clip COMPLETO" in vistos["pedido"]
     supervisor.guardar(tmp_path, 1, r)
     assert supervisor.notas(tmp_path) == ["Rodrigo left"]
+
+
+def test_elegir_sin_claude_gana_la_mejor_revision(tmp_path, monkeypatch):
+    from flowbot import supervisor
+    monkeypatch.setattr(supervisor, "_FALLOS", {"claude": 99})
+    tomas = [("a.mp4", {"veredicto": "rehacer", "calidad": 9, "problemas": ["extra"]}),
+             ("b.mp4", {"veredicto": "ok", "calidad": 6, "problemas": []}),
+             ("c.mp4", {"veredicto": "ok", "calidad": 5, "problemas": ["luz"]})]
+    j, _ = supervisor.elegir({"guion": {"personajes": {}}}, tomas, {"personajes": []}, 1, tmp_path)
+    assert j == 1
+    assert supervisor.elegir({}, tomas[:1], {}, 1, tmp_path)[0] == 0
