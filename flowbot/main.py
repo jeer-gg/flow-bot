@@ -119,6 +119,10 @@ def _guion_viejo(cfg: dict, ep: dict) -> bool:
 MARCA_SIN_CREDITOS = ".sin_creditos"
 
 
+class DetenerBloqueos(Exception):
+    """Flow bloqueó varias escenas seguidas: se para el día para no gastar créditos."""
+
+
 HORAS_PAUSA_GOOGLE = 48
 
 
@@ -308,6 +312,7 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     pendientes = [i for i in range(len(ep["escenas"]))
                   if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
     sin_creditos = False
+    bloqueos_total, escenas_bloqueadas = 0, set()
     detenido = False   # Flow paró por un problema: las escenas que faltan se hacen en la próxima corrida
     if pendientes:
         huellas = {hashlib.sha256(_clip(carpeta, r).read_bytes()).hexdigest()   # nunca aceptar como nuevo
@@ -415,7 +420,20 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                                 break
                             except FalloGeneracion as e:
                                 log.warning("Escena %d falló: %s", i + 1, e)
-                                flow.captura(f"fallo_escena_{i + 1}")
+                                foto_fallo = flow.captura(f"fallo_escena_{i + 1}")
+                                if "bloque" in str(e).lower():
+                                    bloqueos_total += 1
+                                    escenas_bloqueadas.add(i)
+                                    if bloqueos_total == 1:
+                                        tg.avisar(f"flow-bot: Flow bloqueó la escena {i + 1}{nombre}. {e}", foto_fallo)
+                                    # 25 dic: 13 "bloqueos" seguidos en las cuentas 2 y 3 y se acabaron sus
+                                    # créditos. Si se repite en 2 escenas distintas, paro el día para no gastar.
+                                    if len(escenas_bloqueadas) >= 2 and bloqueos_total >= 3:
+                                        raise DetenerBloqueos(
+                                            f"Flow bloqueó {bloqueos_total} intentos en las escenas "
+                                            f"{', '.join(str(x + 1) for x in sorted(escenas_bloqueadas))}{nombre}. "
+                                            f"Paro por hoy para no gastar créditos. Último aviso de Flow: "
+                                            f"{getattr(flow, 'ultimo_bloqueo', '')[:200]}")
                                 if refs and "bloque" in str(e).lower():
                                     bloqueos_refs += 1
                                     if bloqueos_refs >= 2 and fotos:   # Flow no acepta las fotos: sigo sin ellas
@@ -435,6 +453,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                     tg.avisar(f"flow-bot: {e} (cuenta {k}). Paré todo y no uso esa cuenta por "
                               f"{HORAS_PAUSA_GOOGLE} h. No la uses tú tampoco en Flow mientras tanto. "
                               "Si se repite, conviene dejar solo 1 o 2 cuentas.", flow.captura("actividad_inusual"))
+                    detenido = True
+                    break
+                except DetenerBloqueos as e:
+                    tg.avisar(f"flow-bot: {e}", flow.captura("bloqueos"))
                     detenido = True
                     break
                 except SinCreditos:

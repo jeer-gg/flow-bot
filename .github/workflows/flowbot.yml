@@ -121,7 +121,7 @@ jobs:
         run: python -m flowbot.acciones ciclo "$ACCION"
 
       - name: Reporte cifrado para Claude (solo Claude puede abrirlo)
-        if: always() && (startsWith(env.ACCION, 'explorar') || failure())
+        if: always() && env.ACCION != 'token_claude'
         run: |
           mkdir -p reporte_tmp reporte
           find "$HOME/.flowbot" -type f \( -name 'inventario_*.json' -o -name '*.png' \) -mmin -360 \
@@ -136,7 +136,7 @@ jobs:
           rm -rf reporte_tmp reporte.tgz clave.bin
 
       - name: Subir reporte cifrado a la rama "reportes" (Claude lo lee con git)
-        if: always() && (startsWith(env.ACCION, 'explorar') || failure())
+        if: always() && env.ACCION != 'token_claude'
         run: |
           [ -f reporte/reporte.tgz.enc ] || { echo "Sin reporte"; exit 0; }
           sudo tailscale set --exit-node= 2>/dev/null || true

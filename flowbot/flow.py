@@ -821,6 +821,7 @@ class Flow:
         # primero las imágenes; las voces solo si entró alguna imagen (24 dic: Flow no acepta audio sin una
         # referencia visual y el agente se quedaba preguntando en vez de generar)
         refs = [r for r in refs if not r.get("voz")] + [r for r in refs if r.get("voz")]
+        refs = [r for r in refs if not r.get("voz")] + [r for r in refs if r.get("voz")][:1]   # Veo Lite: 1 audio
         for r in refs:
             if r.get("voz"):
                 if any(not p.get("voz") for p in puestas) and self.adjuntar_voz(r["voz"]):
@@ -899,8 +900,8 @@ class Flow:
             if agente and self._miniatura_con(sel_tile, rx_raro):
                 raise ActividadInusual("Google avisa de actividad inusual en esta cuenta")
             if agente and self._miniatura_bloqueada(sel_tile):
-                raise FalloGeneracion("Google bloqueó la escena por sus filtros de seguridad "
-                                      "(devuelve el crédito); la reintento más suave")
+                raise FalloGeneracion("Google bloqueó la escena por sus filtros de seguridad; la reintento "
+                                      "más suave. Flow dice: " + getattr(self, "ultimo_bloqueo", "")[:200])
             nuevos = [x for x in self._srcs() if _sin_query(x) not in antes]
             for src in nuevos:
                 time.sleep(2)  # que termine de asentarse el elemento
@@ -948,6 +949,8 @@ class Flow:
             return False
         for t in textos:
             if rx.search(t):
+                self.ultimo_bloqueo = " ".join(t.split())[:300]
+                log.info("Miniatura marcada como bloqueada: %s", self.ultimo_bloqueo)
                 try:  # que no se cuente de nuevo
                     self.page.evaluate("s => document.querySelectorAll(s).forEach(t => t.dataset.fbViejo = '1')",
                                        sel_tile)

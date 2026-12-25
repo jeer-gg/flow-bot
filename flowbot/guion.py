@@ -499,6 +499,19 @@ def _linea_veo(l: dict, voces: dict, g: dict, s) -> str:
             f'"{l["linea"]}"{corte}')
 
 
+_PRENDAS = (r"dress|gown|suit|tuxedo|blazer|shirt|blouse|jacket|coat|vest|skirt|jeans|trousers|pants|hat|cap|"
+            r"tie|necklace|earrings|hoodie|sweater|cardigan|apron|uniform|outfit|vestido|traje|camisa|blusa|sombrero")
+
+
+def sin_ropa(texto: str) -> str:
+    """Quita la ropa que el guion describe en las acciones: la única ropa es la de la ficha
+    (25 dic: el guion pedía vestido verde y Valeria salió de verde, no con su vestido rojo)."""
+    t = re.sub(rf"(?i),?\s*\b(wearing|dressed in|vestid[oa] (de|con)|con (su|un|una))\b[^,.;]*?\b({_PRENDAS})\b[^,.;]*,?",
+               "", texto)
+    t = re.sub(rf"(?i)\s+\bin (her|his|a|an|the|their)\s+(\w+\s+){{0,4}}?({_PRENDAS})\b", "", t)
+    return re.sub(r"\s{2,}", " ", t).strip()
+
+
 def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     """Prompt final para Veo, con la fórmula de la guía de Google: [cámara] + [sujeto] + [acción] +
     [contexto] + [estilo], y los planos con tiempos ([00:00-00:02] ...) para que cada diálogo caiga en el
@@ -506,11 +519,12 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     suave=True: versión más tranquila para reintentar si Flow rechazó la escena."""
     g = cfg["guion"]
     voces = g.get("voces") or {}
-    s = suavizar if suave else (lambda t: t)
+    s = (lambda t: sin_ropa(suavizar(t))) if suave else sin_ropa
     fichas = "; ".join(f"{n} is {g['personajes'][n].strip()}" for n in escena["personajes"])
     quienes = " and ".join(escena["personajes"])
     partes = [f"Cast (same face, hair and outfit in every shot): {fichas}. {quienes} "
-              f"{'is' if len(escena['personajes']) == 1 else 'are'} the only people in the room."]
+              f"{'is' if len(escena['personajes']) == 1 else 'are'} the only people in the room. Outfits are exactly "
+              f"the ones listed here in every shot; never change their colors or garments."]
     if escena.get("lugar"):
         lugar = re.sub(r"(?i)\b(busy|crowded|bustling|packed|lively)\s+", "", escena["lugar"])
         lugar = re.sub(r"(?i)[^,.;]*\b(customers?|diners?|patrons?|passers?-by|crowds?|people|murmur|chatter)\b[^,.;]*",

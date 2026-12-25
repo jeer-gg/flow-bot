@@ -185,7 +185,8 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
             refs.append({"ruta": fotos[n], "es": f"{n}: keep exactly this face, hair and outfit"})
     voces = cfg["guion"].get("voces_flow") or {}
     hablan = list(dict.fromkeys(l["habla"] for l in escena.get("dialogos") or [] if l.get("habla")))
-    for n in (hablan[:2] if refs else []):   # voz fija de quien habla (Flow no acepta voz sin una imagen)
+    # 25 dic: Veo 3.1 - Lite admite como máximo 1 referencia de audio (con 2 el agente pregunta)
+    for n in (hablan[:int(cfg.get('elenco', {}).get('max_voces', 1))] if refs else []):   # voz fija de quien habla (Flow no acepta voz sin una imagen)
         if voces.get(n):
             refs.append({"voz": voces[n], "es": f"the voice '{voces[n]}' is {n}'s voice: every line by {n} uses it"})
     return refs

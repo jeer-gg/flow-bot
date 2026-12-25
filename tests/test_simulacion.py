@@ -497,3 +497,16 @@ def test_sin_fotos_de_gemini_usa_la_cara_de_un_clip_bueno(cfg, sim, claude_falso
     assert elenco.foto(cfg, "Rodrigo")
     gens = [g for g in sim.generaciones if "error" not in g]
     assert any(any("rodrigo" in a for a in g.get("adjuntos", [])) for g in gens[1:])
+
+
+def test_bloqueos_seguidos_paran_el_dia(cfg, sim):
+    """25 dic: Flow 'bloqueó' 13 intentos seguidos en las cuentas 2 y 3. Ahora, con bloqueos en 2 escenas
+    distintas, el bot para el día y avisa con el texto de Flow, en vez de seguir gastando."""
+    sim.modo.update({"agente": True, "bloquear_si": "Cast"})   # todas las escenas
+    cfg["creditos"]["maximo_escenas"] = 4
+    cfg["flow"]["espera_maxima_segundos"] = 120
+    iniciar_sesion(cfg)
+    main.correr(cfg, "2026-12-22")
+    avisos = " ".join(str(x) for x in sim.telegram)
+    assert "Paro por hoy" in avisos and "unsafe context" in avisos
+    assert len(sim.generaciones) <= 4
