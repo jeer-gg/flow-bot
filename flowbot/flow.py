@@ -416,58 +416,8 @@ class Flow:
                     and re.search(rf"(?<!\d){n}\s*(resultados?|results?|outputs?)", texto, re.I))
         if not base:
             return False
-        res = str(f.get("resolucion") or "").strip()
-        if res:   # Omni: 360p cuesta poco pero se ve mal; solo se genera si se confirmó la resolución
-            num = re.sub(r"\D", "", res)
-            if not (re.search(rf"(?<!\d){num}\s*p\b", texto, re.I) or getattr(self, "extra_ok", False)):
-                return False
-        return True
-
-    def _opciones_extra(self) -> list[tuple[str, str]]:
-        f = self.cfg["flow"]
-        ops = []
-        if f.get("resolucion"):
-            num = re.sub(r"\D", "", str(f["resolucion"]))
-            ops.append(("resolucion", rf"(?i)^\s*{num}\s*p\b"))
-        if f.get("duracion_segundos"):
-            d = int(f["duracion_segundos"])
-            ops.append(("duracion", rf"(?i)^\s*{d}\s*(s|seg|segundos|sec|seconds)?\s*$"))
-        return ops
-
-    def _menus_ajuste(self):
-        return self.page.locator("mat-select, [role=combobox], button[aria-haspopup]")
-
-    def _menu_ajuste(self, clave: str):
-        """El desplegable de los ajustes que muestra una resolución (720p) o una duración (8s)."""
-        rx = re.compile(r"\b\d{3,4}\s*p\b" if clave == "resolucion" else r"(?<![\d:])\d{1,2}\s*(s|seg|sec)\b", re.I)
-        menus = self._menus_ajuste()
-        try:
-            for i in range(min(menus.count(), 8)):
-                el = menus.nth(i)
-                if el.is_visible() and rx.search(el.inner_text(timeout=1500) or ""):
-                    return el
-        except PWError:
-            pass
-        return None
-
-    def _extras_puestos(self) -> bool:
-        """¿Los desplegables (o las opciones marcadas) muestran la resolución y duración pedidas?"""
-        ops = self._opciones_extra()
-        if not ops:
-            return True
-        try:
-            textos = self.page.evaluate("""() => [...document.querySelectorAll(
-                'mat-select, [role=combobox], button[aria-haspopup], [aria-checked=true], [aria-selected=true], ' +
-                '[aria-pressed=true], .mat-mdc-option-active, .mdc-list-item--selected')]
-                .filter(e => e.offsetParent !== null).map(e => (e.innerText || '').trim())""")
-        except PWError:
-            return False
-        for clave, rx_op in ops:
-            if clave != "resolucion":   # la duración es lo de menos; la resolución decide calidad y costo
-                continue
-            rx = re.compile(rx_op.replace("^\\s*", "(?<![\\d:])").replace("\\s*$", ""), re.I)
-            if not any(rx.search(t) for t in textos):
-                return False
+        # (25 dic: el panel de Flow solo tiene modelo, formato y cantidad; la resolución y duración de Omni
+        # se le piden al agente en el texto y se comprueban en el clip que baja)
         return True
 
     def _ajustar_agente(self) -> bool:
@@ -505,16 +455,7 @@ class Flow:
                         menu.click()
                         time.sleep(0.8)
                         self.elegir_ajuste(self._patron_modelo(), espera=3)
-                # Omni: resolución y duración (Veo Lite no las tiene en este panel)
-                for clave, rx_op in self._opciones_extra():
-                    if not self.elegir_ajuste(rx_op, espera=2):
-                        menu = self._menu_ajuste(clave)
-                        if menu:
-                            menu.click()
-                            time.sleep(0.8)
-                            self.elegir_ajuste(rx_op, espera=3)
-                time.sleep(0.5)
-                self.extra_ok = self._extras_puestos()
+
                 time.sleep(1)
                 for _ in range(2):   # volver al resumen
                     if self.resumen_video():
@@ -932,6 +873,9 @@ class Flow:
         texto = prompt
         if getattr(self, "modo_agente", False) and self.cfg["flow"].get("prefijo_agente"):
             texto = self.cfg["flow"]["prefijo_agente"].strip() + "\n\n" + prompt
+            calidad = self._pedido_calidad()
+            if calidad:
+                texto = calidad + " " + texto
         self._escribir_prompt(texto)
         sel_tile = self.sel.get("tile_video", "flow-grid-tile-container")
         try:  # marca las miniaturas que ya había: la nueva será la que no tenga marca
@@ -1195,6 +1139,16 @@ class Flow:
                 time.sleep(4)
         except PWError as e:
             log.warning("No pude volver al proyecto: %s", e)
+
+    def _pedido_calidad(self) -> str:
+        """Omni: la resolución y la duración no están en los ajustes; se le piden al agente."""
+        f = self.cfg["flow"]
+        partes = [p for p in (f.get("resolucion") or "",
+                              f"{int(f['duracion_segundos'])} segundos" if f.get("duracion_segundos") else "") if p]
+        if not partes:
+            return ""
+        return (f"Usa {f['modelo']} en {', '.join(partes)} (nunca 360p ni otra duración). "
+                "Si no alcanzan los créditos para eso, no generes nada y dímelo.")
 
     def _respuesta_del_agente(self, texto: str, sel_tile: str) -> str:
         """Lo que el agente escribió después de nuestro mensaje (vacío si ya hay miniatura nueva)."""

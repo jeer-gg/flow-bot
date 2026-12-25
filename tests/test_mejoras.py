@@ -631,7 +631,7 @@ def _cfg_omni(cfg):
 
 
 def test_omni_720p_se_pone_y_se_verifica(cfg, sim, tmp_path):
-    """25 dic: Jeremi pasó a Omni 1.2 Flash. Flow lo trae en 360p (6 créditos, se ve mal): el bot pone 720p."""
+    """25 dic: Jeremi pasó a Omni 1.2 Flash. El panel no tiene resolución: el bot le pide 720p y 8 s al agente."""
     _cfg_omni(cfg)
     sim.modo.update({"agente": True, "chip_omni": True})   # con la sugerencia "Generar con Omni…" a la vista
     iniciar_sesion(cfg)
@@ -643,16 +643,4 @@ def test_omni_720p_se_pone_y_se_verifica(cfg, sim, tmp_path):
     assert not any(g.get("prompt") == "CHIP" for g in sim.generaciones)   # nunca tocó la sugerencia
     g = sim.generaciones[0]
     assert g["modelo"] == "Omni 1.2 Flash" and g["res"] == "720p" and g["asp"] == "9:16" and g["n"] == 1
-
-
-def test_omni_sin_720p_no_genera(cfg, sim, tmp_path):
-    """Si no se puede confirmar 720p, no se gasta nada (modo estricto)."""
-    _cfg_omni(cfg)
-    sim.modo.update({"agente": True, "sin_720": True})
-    iniciar_sesion(cfg)
-    with Flow(cfg, str(tmp_path / "cap")) as f:
-        assert f.estado_sesion() == "abierta"
-        f.nuevo_proyecto()
-        with pytest.raises(ErrorFlow):
-            f.ajustar()
-    assert len(sim.generaciones) == 0
+    assert "8 segundos" in g["prompt"] and "nunca 360p" in g["prompt"]

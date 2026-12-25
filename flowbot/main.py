@@ -11,6 +11,7 @@ import random
 import shlex
 import shutil
 import subprocess
+import re
 import sys
 import hashlib
 import time
@@ -117,6 +118,18 @@ def _guion_viejo(cfg: dict, ep: dict) -> bool:
 
 
 MARCA_SIN_CREDITOS = ".sin_creditos"
+
+
+
+def _lado_corto(clip: str) -> int:
+    """Lado corto del video en píxeles (720 en un 720x1280), o 0 si no se pudo leer."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height", "-of", "csv=p=0", clip], capture_output=True, text=True, timeout=30)
+        w, h = (int(x) for x in r.stdout.strip().split(",")[:2])
+        return min(w, h)
+    except Exception:  # noqa: BLE001
+        return 0
 
 
 class DetenerBloqueos(Exception):
@@ -423,6 +436,12 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                                 if correccion:
                                     prompt += f" Fix from the previous take: {correccion}"
                                 flow.generar(prompt, destino, refs=refs)
+                                lado = _lado_corto(destino)
+                                pedida = int(re.sub(r"\D", "", str(cfg["flow"].get("resolucion") or "0")) or 0)
+                                if pedida and lado and lado < pedida * 0.9 and not estado.get("aviso_resolucion"):
+                                    estado["aviso_resolucion"] = True
+                                    tg.avisar(f"flow-bot: la escena {i + 1} salió en {lado}p y no en {pedida}p{nombre}. "
+                                              "El agente de Flow no respetó la calidad; te aviso por si se repite.")
                                 rev = supervisor.revisar(cfg, destino, escena, prompt, i + 1, len(ep["escenas"]),
                                                          carpeta, str(previo) if previo.exists() else None,
                                                          toma=len(tomas) + 1)
