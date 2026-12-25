@@ -953,18 +953,18 @@ def explorar(cfg: dict) -> int:
 
 
 def explorar_personajes(cfg: dict) -> int:
-    """Recorre la sección Personajes de Flow paso a paso (sin enviar nada al agente) para aprender a crear
-    un personaje con foto, nombre y voz, y cómo se pone en el prompt con @Nombre. Captura + inventario en
-    cada paso. Con 0 créditos no se puede gastar nada; si crear un personaje fuera gratis, queda uno de
-    prueba en un proyecto aparte."""
-    import tempfile
+    """Recorre la sección Personajes de Flow (sin enviar nada al agente): crea un personaje subiendo la foto
+    guardada del elenco (Subir → nombre → voz → Listo), mira cómo se menciona con @ en la caja y prueba si
+    generar la imagen de un personaje con Nano Banana pide créditos. Captura + inventario en cada paso."""
     from .flow import Flow, PWError, _rx
+    from . import elenco as elenco_mod
 
     tg = _telegram(cfg)
     carpeta = Path(cfg["carpetas"]["salida"]) / "diagnostico"
-    nombre_p = "Valeria"
-    ficha = cfg["guion"]["personajes"].get(nombre_p, "").strip()
-    voz = (cfg["guion"].get("voces_flow") or {}).get(nombre_p, "Aoede")
+    voces = cfg["guion"].get("voces_flow") or {}
+    con_foto = [n for n in cfg["guion"]["personajes"] if elenco_mod.foto(cfg, n)]
+    nombre_p = con_foto[0] if con_foto else "Valeria"
+    foto_p = elenco_mod.foto(cfg, nombre_p)
 
     with Flow(cfg, str(carpeta)) as flow:
         def paso(n: str, texto: str) -> None:
@@ -974,27 +974,27 @@ def explorar_personajes(cfg: dict) -> int:
             except Exception:  # noqa: BLE001
                 pass
 
-        def clic(rx: str, roles=("button", "tab", "menuitem", "link")) -> bool:
-            for rol in roles:
-                loc = flow.page.get_by_role(rol, name=_rx(rx))
-                for k in range(min(loc.count(), 4)):
-                    try:
-                        if loc.nth(k).is_visible():
-                            loc.nth(k).click()
-                            time.sleep(2.5)
-                            return True
-                    except PWError:
-                        continue
-            loc = flow.page.get_by_text(_rx(rx))
-            for k in range(min(loc.count(), 4)):
+        def boton(rx: str):
+            loc = flow.page.get_by_role("button", name=_rx(rx))
+            for k in range(min(loc.count(), 6)):
                 try:
                     if loc.nth(k).is_visible():
-                        loc.nth(k).click()
-                        time.sleep(2.5)
-                        return True
+                        return loc.nth(k)
                 except PWError:
                     continue
-            return False
+            return None
+
+        def clic(rx: str, espera: float = 2.5) -> bool:
+            b = boton(rx)
+            if not b:
+                return False
+            b.click()
+            time.sleep(espera)
+            return True
+
+        def abrir_formulario() -> bool:
+            clic(r"(?i)^\W*(accessibility_new)?\s*(personajes|characters)$")
+            return clic(r"(?i)personaje nuevo|new character")
 
         if not flow.sesion_activa():
             tg.avisar("personajes: no hay sesión iniciada", flow.captura("sin_sesion"))
@@ -1002,105 +1002,76 @@ def explorar_personajes(cfg: dict) -> int:
         flow.cerrar_bienvenida()
         flow.nuevo_proyecto()
         time.sleep(3)
-        # 1) la sección Personajes del proyecto (filtro de la izquierda / arriba)
-        if not clic(r"(?i)^(personajes|characters)$"):
-            clic(r"(?i)personajes|characters")
-        paso("1_seccion", "sección Personajes")
-        # 2) nuevo personaje (o el formulario vacío que ya muestra)
-        clic(r"(?i)personaje nuevo|nuevo personaje|new character|crear (un )?personaje|create (a )?character")
-        paso("2_nuevo", "formulario de personaje nuevo")
-        # 3) descripción en la caja que tenga el formulario
-        try:   # la caja del formulario del personaje, NUNCA la del agente ("¿Qué quieres crear?")
-            cajas = flow.page.locator("textarea, [role=textbox], [contenteditable=true], input[type=text]")
-            escrita = False
-            for k in range(cajas.count()):
-                c = cajas.nth(k)
-                etiqueta = (c.get_attribute("aria-label") or "") + (c.get_attribute("placeholder") or "")
-                if not c.is_visible() or re.search(r"(?i)qu[eé] quieres crear|what do you want to create|texto editable|buscar|search", etiqueta):
-                    continue
-                if c.evaluate("e => !!e.closest('[class*=agent], [class*=chat]')"):
-                    continue
-                c.click()
-                flow.page.keyboard.insert_text(ficha or "a beautiful Latina woman about 27 years old")
-                escrita = True
-                time.sleep(1.5)
-                break
-            if not escrita:
-                tg.avisar("personajes: no encontré la caja de descripción del formulario (no escribí nada)")
-        except PWError as e:
-            log.warning("personajes descripción: %s", e)
-        paso("3_descripcion", "descripción escrita")
-        # 4) subir foto (la del elenco si existe; si no, ninguna)
-        from . import elenco as elenco_mod
-        f = elenco_mod.foto(cfg, nombre_p)
-        if f:
+        # A) personaje con la foto del elenco
+        if not abrir_formulario():
+            paso("a0_sin_formulario", "no pude abrir 'Personaje nuevo'")
+            return SALIDA_OK
+        if foto_p:
             try:
-                for rx in (r"(?i)subir|upload|cargar", r"(?i)add image|agregar imagen|imagen"):
-                    try:
-                        with flow.page.expect_file_chooser(timeout=6000) as fc:
-                            if not clic(rx):
-                                raise PWError("sin botón")
-                        fc.value.set_files(str(f))
-                        time.sleep(5)
-                        break
-                    except Exception:  # noqa: BLE001
-                        continue
-                time.sleep(2)
+                with flow.page.expect_file_chooser(timeout=10000) as fc:
+                    clic(r"(?i)^\W*(upload)?\s*(subir|upload)$", espera=0.5)
+                fc.value.set_files(str(foto_p))
+                time.sleep(4)
                 derechos = flow._dialogo(r"rights to use|derechos (de uso|para usar)|derechos")
                 if derechos and cfg.get("elenco", {}).get("aceptar_derechos"):
                     derechos.get_by_role("button", name=_rx(r"(?i)^(i agree|acepto|aceptar|de acuerdo|estoy de acuerdo)$")).first.click()
-                    time.sleep(3)
+                time.sleep(10)
             except Exception as e:  # noqa: BLE001
-                log.warning("personajes foto: %s", e)
-        paso("4_foto", f"foto del elenco subida: {'sí' if f else 'no había foto guardada'}")
-        # 5) generar el personaje (si cuesta créditos y no hay, Flow lo dirá en la captura)
-        clic(r"(?i)^(generar|generate|crear|create)$")
-        time.sleep(40)
-        paso("5_generado", "después de Generar (40 s)")
-        # 6) nombre y voz
+                log.warning("personajes subir: %s", e)
+        paso("a1_subida", f"subí la foto de {nombre_p}: {'sí' if foto_p else 'no había foto'}")
+        # nombre: el primer campo de texto que no sea la descripción
         try:
-            campo = flow.page.get_by_role("textbox", name=_rx(r"(?i)nombre|name"))
-            if campo.count():
-                campo.first.fill(nombre_p)
-                time.sleep(1)
+            campos = flow.page.locator("input[type=text], input:not([type]), textarea, [role=textbox]")
+            for k in range(campos.count()):
+                c = campos.nth(k)
+                etiqueta = (c.get_attribute("aria-label") or "") + (c.get_attribute("placeholder") or "")
+                if c.is_visible() and re.search(r"(?i)nombre|name", etiqueta):
+                    c.fill(nombre_p)
+                    time.sleep(1)
+                    break
         except PWError as e:
             log.warning("personajes nombre: %s", e)
-        if clic(r"(?i)seleccionar (una )?voz|select a voice|elegir voz|choose voice"):
-            paso("6_voces", "lista de voces")
-            clic(rf"(?i)\b{voz}\b")
+        paso("a2_nombre", f"nombre {nombre_p}")
+        if clic(r"(?i)seleccionar (una )?voz|select a voice|elegir voz|choose voice|^\W*(voice_selection)?\s*voz$"):
+            paso("a3_voces", "lista de voces")
+            v = voces.get(nombre_p, "Alnilam")
+            clic(rf"(?i)\b{v}\b")
+            paso("a4_voz", f"voz {v} elegida")
             clic(r"(?i)agregar al personaje|add to character")
-        paso("7_nombre_voz", f"nombre {nombre_p} y voz {voz}")
-        clic(r"(?i)^(listo|done|guardar|save)$")
-        paso("8_listo", "después de Listo")
-        # 9) cómo se menciona en el prompt (se escribe y se borra: nunca se envía)
+        paso("a5_antes_listo", "antes de Listo")
+        clic(r"(?i)^\s*(listo|done)\s*$", espera=4)
+        paso("a6_lista", "sección Personajes después de Listo")
+        # B) @ en la caja del agente (se escribe y se borra: nunca se envía)
         try:
-            flow.page.keyboard.press("Escape")
             box = flow.buscar("caja_prompt", espera=15)
             if box:
                 box.click()
-                flow.page.keyboard.type("@Val", delay=120)
+                flow.page.keyboard.type("@" + nombre_p[:3], delay=150)
                 time.sleep(3)
-                paso("9_arroba", "escribí @Val en la caja (NO se envió)")
+                paso("b1_arroba", f"escribí @{nombre_p[:3]} en la caja (NO se envió)")
                 flow.page.keyboard.press("Escape")
                 box.click()
                 flow.page.keyboard.press("Control+A")
                 flow.page.keyboard.press("Delete")
         except Exception as e:  # noqa: BLE001
             log.warning("personajes @: %s", e)
-        # 10) pestaña Personajes del panel de ingredientes
+        # C) ¿generar la imagen del personaje cuesta créditos? (la cuenta de prueba está en 0)
         try:
-            b = flow._boton_adjuntar()
-            if b:
-                b.click()
-                time.sleep(2)
-                clic(r"(?i)^(personajes|characters)$", roles=("tab",))
-                paso("10_ingredientes", "ingredientes → Personajes")
-                flow._cerrar_dialogos()
+            if abrir_formulario():
+                caja = flow.page.get_by_role("textbox", name=_rx(r"(?i)describe tu personaje|describe your character"))
+                if caja.count():
+                    caja.first.click()
+                    flow.page.keyboard.insert_text("a distinguished man about 62 years old, grey hair and grey mustache, "
+                                                   "a grey three-piece suit")
+                    time.sleep(1)
+                    clic(r"(?i)iniciar generaci[oó]n|start generation|^\W*arrow_forward\W*$", espera=1)
+                    time.sleep(35)
+                    paso("c1_generar", "pedí generar la imagen del personaje con Nano Banana (cuenta en 0 créditos)")
+                clic(r"(?i)^\W*(arrow_back)?\W*$|atr[aá]s|back", espera=2)
         except Exception as e:  # noqa: BLE001
-            log.warning("personajes ingredientes: %s", e)
+            log.warning("personajes generar: %s", e)
     print(f"Reporte enviado a Telegram. Archivos en {carpeta}")
     return SALIDA_OK
-
 
 def explorar_omni(cfg: dict) -> int:
     """Ajustes de video con Omni 1.2 Flash: qué opciones trae (resolución, duración, formato) y cómo se
