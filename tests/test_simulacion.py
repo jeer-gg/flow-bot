@@ -514,3 +514,12 @@ def test_bloqueos_seguidos_paran_el_dia(cfg, sim):
     avisos = " ".join(str(x) for x in sim.telegram)
     assert "Paro por hoy" in avisos and "unsafe context" in avisos
     assert len(sim.generaciones) <= 4
+
+
+def test_explorar_personajes_no_envia_nada(cfg, sim):
+    """Recorre la sección Personajes con capturas, sin mandar nada al agente ni gastar créditos."""
+    sim.modo.update({"agente": True})
+    iniciar_sesion(cfg)
+    assert main.explorar_personajes(cfg) == main.SALIDA_OK
+    assert len(sim.generaciones) == 0
+    assert any("personajes:" in str(x) for x in sim.telegram)

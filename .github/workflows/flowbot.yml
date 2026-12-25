@@ -11,7 +11,7 @@ on:
       accion:
         description: "Qué hacer"
         type: choice
-        options: [correr, login, explorar, sesion, token_claude, login_facebook, explorar_facebook]
+        options: [correr, login, explorar, explorar_personajes, sesion, token_claude, login_facebook, explorar_facebook]
         default: correr
       cuenta:
         description: "Cuenta de Google para login / sesion / explorar; en correr, con cuál empieza"
