@@ -904,10 +904,12 @@ class Flow:
             if voz:
                 ficha.first.click()
                 time.sleep(2)
+                self._captura_silenciosa("personaje_voces")   # para revisar en el reporte cómo es la lista real
                 fila = self.page.get_by_text(re.compile(rf"^\s*{re.escape(voz)}\s*$", re.I))
                 if fila.count():
                     fila.first.click()
                     time.sleep(1.2)
+                    self.voz_en_personaje = getattr(self, "voz_en_personaje", set()) | {nombre}
                     for t in (r"agregar al personaje|add to character", r"^(listo|done|seleccionar|select)$"):
                         b = self.page.get_by_role("button", name=rx(t))
                         if b.count() and b.first.is_visible():
@@ -976,8 +978,9 @@ class Flow:
                 puestas.append(r)
             else:
                 refs.insert(0, {"ruta": r["ruta"], "es": r["es_foto"]})
-        if any(p.get("personaje") for p in puestas):
-            refs = [r for r in refs if not r.get("voz")]   # la voz ya va dentro del personaje
+        con_voz = getattr(self, "voz_en_personaje", set())
+        refs = [r for r in refs if not (r.get("voz") and r.get("quien") in con_voz
+                                        and any(p.get("personaje") == r["quien"] for p in puestas))]   # ya va en el personaje
         for r in refs:
             if r.get("voz"):
                 if any(not p.get("voz") for p in puestas) and self.adjuntar_voz(r["voz"]):
