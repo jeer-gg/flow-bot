@@ -1064,10 +1064,10 @@ def explorar_personajes(cfg: dict) -> int:
                     flow.page.keyboard.insert_text("a distinguished man about 62 years old, grey hair and grey mustache, "
                                                    "a grey three-piece suit")
                     time.sleep(1)
-                    clic(r"(?i)iniciar generaci[oó]n|start generation|^\W*arrow_forward\W*$", espera=1)
+                    flow.page.keyboard.press("Enter")   # Enter dentro de la caja del formulario (no la del agente)
                     time.sleep(35)
                     paso("c1_generar", "pedí generar la imagen del personaje con Nano Banana (cuenta en 0 créditos)")
-                clic(r"(?i)^\W*(arrow_back)?\W*$|atr[aá]s|back", espera=2)
+                clic(r"(?i)^(atr[aá]s|back)$", espera=2)
         except Exception as e:  # noqa: BLE001
             log.warning("personajes generar: %s", e)
     print(f"Reporte enviado a Telegram. Archivos en {carpeta}")
