@@ -185,7 +185,7 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
             refs.append({"ruta": fotos[n], "es": f"{n}: keep exactly this face, hair and outfit"})
     voces = cfg["guion"].get("voces_flow") or {}
     hablan = list(dict.fromkeys(l["habla"] for l in escena.get("dialogos") or [] if l.get("habla")))
-    for n in hablan[:2]:   # voz fija de quien habla en la escena
+    for n in (hablan[:2] if refs else []):   # voz fija de quien habla (Flow no acepta voz sin una imagen)
         if voces.get(n):
             refs.append({"voz": voces[n], "es": f"the voice '{voces[n]}' is {n}'s voice: every line by {n} uses it"})
     return refs

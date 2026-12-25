@@ -639,6 +639,20 @@ class Flow:
         except Exception:  # noqa: BLE001
             pass
 
+    def _huella_caja(self) -> int:
+        """Tamaño del HTML de la caja del agente (sube cuando se adjunta algo, aunque sea un ícono de voz)."""
+        caja = self.buscar("caja_prompt", espera=2)
+        if not caja:
+            return 0
+        try:
+            return caja.evaluate("""(caja) => { let n = caja;
+                for (let i = 0; i < 4 && n.parentElement; i++) n = n.parentElement;
+                const c = n.cloneNode(true);
+                c.querySelectorAll('[data-fb-panel], [role=dialog], [role=tablist]').forEach(e => e.remove());
+                return c.innerHTML.length; }""")
+        except PWError:
+            return 0
+
     def _miniaturas_caja(self) -> int:
         caja = self.buscar("caja_prompt", espera=2)
         if not caja:
@@ -743,7 +757,7 @@ class Flow:
         """Panel de ingredientes → pestaña Voices → la voz por su nombre → "Add to prompt"."""
         rx_tab = re.compile(r"voices|voces", re.I)
         rx_agregar = re.compile(r"add to prompt|agregar a la (instrucci[oó]n|consigna)|añadir a la (instrucci[oó]n|consigna)", re.I)
-        antes = self._miniaturas_caja()
+        antes = self._huella_caja()
         try:
             self._abrir_panel()
             panel = self._panel_ingredientes()
@@ -788,8 +802,10 @@ class Flow:
                 self._cerrar_dialogos()
                 log.info("Voz %s agregada a la escena", voz)
                 return True
-            ok = self._miniaturas_caja() > antes
-            if not ok:
+            ok = self._huella_caja() > antes + 40   # al tocar la voz, Flow a veces la agrega sin "Add to prompt"
+            if ok:
+                log.info("Voz %s agregada a la escena", voz)
+            else:
                 log.info("Voz %s: no apareció 'Add to prompt'", voz)
                 self._captura_silenciosa("voz_sin_agregar")
             self._cerrar_dialogos()
@@ -802,9 +818,12 @@ class Flow:
     def adjuntar(self, refs: list[dict]) -> list[dict]:
         """Adjunta las imágenes de referencia al mensaje del agente. Devuelve las que entraron."""
         puestas = []
+        # primero las imágenes; las voces solo si entró alguna imagen (24 dic: Flow no acepta audio sin una
+        # referencia visual y el agente se quedaba preguntando en vez de generar)
+        refs = [r for r in refs if not r.get("voz")] + [r for r in refs if r.get("voz")]
         for r in refs:
             if r.get("voz"):
-                if self.adjuntar_voz(r["voz"]):
+                if any(not p.get("voz") for p in puestas) and self.adjuntar_voz(r["voz"]):
                     puestas.append(r)
                 continue
             if self._adjuntar_una(r["ruta"]):
@@ -848,10 +867,30 @@ class Flow:
                 self.page.keyboard.press("Enter")
 
         fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
+        inicio_espera, respondido = time.time(), False
+        umbral = min(45, max(4, self.cfg["flow"]["espera_maxima_segundos"] * 0.2))   # cuándo mirar si preguntó
+        ultima_mirada = 0.0
         while time.time() < fin:
             time.sleep(1)
             if agente and self._clip_de_miniatura(sel_tile, antes, destino):
                 return destino
+            if agente and time.time() - inicio_espera > umbral and time.time() - ultima_mirada > min(15, umbral):
+                ultima_mirada = time.time()
+                pregunta = self._pregunta_del_agente(texto, sel_tile)
+                if pregunta and not respondido:
+                    # 24 dic: el agente preguntó qué hacer con las voces y el bot esperó 10 min por cuenta
+                    log.info("El agente preguntó algo en vez de generar: %s", pregunta[:200])
+                    respondido = True
+                    respuesta = ("Sí: genera ahora 1 solo video con el prompt anterior. Si alguna referencia "
+                                 "adjunta no es compatible, ignórala. No hagas más preguntas.")
+                    self._escribir_prompt(respuesta)
+                    time.sleep(1.5)
+                    self._enviar_agente(respuesta, sel_tile)
+                    texto = respuesta
+                    inicio_espera = time.time()
+                    fin = max(fin, time.time() + self.cfg["flow"]["espera_maxima_segundos"])
+                elif pregunta and respondido and time.time() - inicio_espera > umbral:
+                    raise ErrorFlow("El agente de Flow sigue preguntando en vez de generar: " + pregunta[:250])
             if agente and self._miniatura_con(sel_tile, rx_raro):
                 raise ActividadInusual("Google avisa de actividad inusual en esta cuenta")
             if agente and self._miniatura_bloqueada(sel_tile):
@@ -1040,6 +1079,23 @@ class Flow:
                 time.sleep(4)
         except PWError as e:
             log.warning("No pude volver al proyecto: %s", e)
+
+    def _pregunta_del_agente(self, texto: str, sel_tile: str) -> str:
+        """Si el agente respondió con una pregunta (y no hay miniatura nueva), devuelve su respuesta."""
+        muestra = texto.strip()[-60:].strip()
+        try:
+            r = self.page.evaluate("""([m, s]) => {
+                if ([...document.querySelectorAll(s)].some(t => !t.dataset.fbViejo)) return '';
+                const partes = document.body.innerText.split(m);
+                return partes.length > 1 ? partes[partes.length - 1].slice(0, 1200) : '';
+            }""", [muestra, sel_tile])
+        except PWError:
+            return ""
+        r = " ".join((r or "").split())
+        if "?" in r and re.search(r"prefieres|quieres|deseas|continuar|confirma|would you|do you want|prefer|"
+                                  r"should i|shall i|let me know|indícame|dime", r, re.I):
+            return r
+        return ""
 
     def _ya_enviado(self, texto: str, sel_tile: str) -> bool:
         """¿El agente ya lo recibió? (el texto aparece como mensaje en el chat o ya hay una miniatura nueva)."""

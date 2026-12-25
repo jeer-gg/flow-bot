@@ -583,3 +583,16 @@ def test_agente_que_tarda_en_vaciar_la_caja_no_se_reenvia(cfg, sim, tmp_path):
         f.ajustar()
         f.generar("Rodrigo mira a Valeria", str(tmp_path / "c.mp4"))
     assert len(sim.generaciones) == 1
+
+
+def test_agente_que_pregunta_recibe_respuesta_y_genera(cfg, sim, tmp_path):
+    """24 dic: el agente preguntó qué hacer con las voces y el bot esperó 10 min. Ahora le contesta una vez."""
+    sim.modo.update({"agente": True, "agente_pregunta": True})
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        f.generar("Rodrigo mira a Valeria", str(tmp_path / "c.mp4"))
+    assert len(sim.generaciones) == 1
+    assert "genera ahora 1 solo video" in sim.generaciones[0]["prompt"]

@@ -212,6 +212,12 @@ $('#generar').onclick = async () => {
   if (MODO.ignora_clics && !porEnter && clicsIgnorados < MODO.ignora_clics) { clicsIgnorados++; return; }  // 23 dic
   if (MODO.agente && window.__confirmar() === 'Siempre') { toast('¿Quieres que genere el video?'); return; }
   if (MODO.agente_sordo) return;              // el agente no recibe nada
+  if (MODO.agente_pregunta && !window.__preguntado) {   // 24 dic: el agente contesta con una pregunta
+    window.__preguntado = true; $('#prompt').value = '';
+    const b = document.createElement('div'); b.className = 'chat';
+    b.innerText = prompt + '\n\nTienes referencias de audio sin imagen. ¿Cómo prefieres continuar? Puedes indicarme si quieres generar el video sin ellas.';
+    document.body.appendChild(b); return;
+  }
   if (MODO.agente && MODO.borra_tarde) setTimeout(() => { $('#prompt').value = ''; }, 40000);   // lo recibe, pero tarda en vaciar la caja
   else if (MODO.agente) $('#prompt').value = '';   // "Borrar la instrucción al enviar"
   const r = await fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, prompt, adjuntos})});
