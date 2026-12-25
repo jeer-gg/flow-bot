@@ -242,6 +242,10 @@ $('#generar').onclick = async () => {
       t.setAttribute('role', 'group'); t.setAttribute('aria-label', 'Toddlers acting in telenovela drama');
       t.innerHTML = `<div>play_circle</div><div class="pct">18%</div><button class="abrir" aria-label="Toddlers acting in telenovela drama">▣</button>
         <button class="mas" aria-label="Más opciones">⋮</button>`;
+      if (MODO.aviso_falso) {   // 25 dic: un aviso que parece bloqueo y a los segundos es un video normal
+        const ic = t.firstElementChild; ic.textContent = "warning Couldn't complete";
+        setTimeout(() => { ic.textContent = 'play_circle'; }, 3000);
+      }
       $('#galeria').prepend(t);
       let listo = false;
       setTimeout(() => { t.querySelector('.pct').textContent = ''; listo = true; }, MODO.retraso || 0);

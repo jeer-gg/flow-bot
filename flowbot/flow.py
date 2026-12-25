@@ -900,6 +900,14 @@ class Flow:
             if agente and self._miniatura_con(sel_tile, rx_raro):
                 raise ActividadInusual("Google avisa de actividad inusual en esta cuenta")
             if agente and self._miniatura_bloqueada(sel_tile):
+                if not self._sigue_bloqueada(sel_tile):   # era un video: devolverlo a "nuevo" y bajarlo
+                    log.info("Falsa alarma de bloqueo: la miniatura terminó siendo video")
+                    try:
+                        self.page.evaluate("s => document.querySelectorAll(s + '[data-fb-bloq]').forEach(t => "
+                                           "{ delete t.dataset.fbViejo; delete t.dataset.fbBloq; })", sel_tile)
+                    except PWError:
+                        pass
+                    continue
                 raise FalloGeneracion("Google bloqueó la escena por sus filtros de seguridad; la reintento "
                                       "más suave. Flow dice: " + getattr(self, "ultimo_bloqueo", "")[:200])
             nuevos = [x for x in self._srcs() if _sin_query(x) not in antes]
@@ -940,20 +948,35 @@ class Flow:
         except PWError:
             return False
 
+    def _sigue_bloqueada(self, sel_tile: str) -> bool:
+        """Confirma el bloqueo 8 s después: si en ese tiempo la miniatura se volvió video, no era bloqueo."""
+        time.sleep(8)
+        try:
+            return not self.page.evaluate("""s => [...document.querySelectorAll(s + '[data-fb-bloq]')].some(t =>
+                t.querySelector('video') || /play_circle|play_arrow/.test(t.innerText || ''))""", sel_tile)
+        except PWError:
+            return True
+
     def _miniatura_bloqueada(self, sel_tile: str) -> bool:
-        """La miniatura nueva dice 'No se pudo completar la acción / This result was blocked…'."""
+        """La miniatura nueva dice 'No se pudo completar la acción / This result was blocked…'.
+        25 dic: en las cuentas en inglés se marcaron como "bloqueados" videos que sí se hicieron (y gastaron
+        créditos). Solo cuenta si la miniatura NO tiene video ni ícono de reproducir."""
         rx = _rx(self.sel.get("tile_bloqueado", "no se pudo completar|was blocked"))
         try:
-            textos = self.page.locator(f"{sel_tile}:not([data-fb-viejo])").all_inner_texts()
+            textos = self.page.evaluate("""s => [...document.querySelectorAll(s)].map((t, i) => [i,
+                (!t.dataset.fbViejo && !t.querySelector('video')
+                 && !/play_circle|play_arrow|\\d{1,3}\\s?%|generating|generando|in progress|en curso/i.test(t.innerText || ''))
+                ? (t.innerText || '') : ''])""", sel_tile)
         except PWError:
             return False
-        for t in textos:
-            if rx.search(t):
+        for i, t in textos:
+            if t and rx.search(t):
                 self.ultimo_bloqueo = " ".join(t.split())[:300]
                 log.info("Miniatura marcada como bloqueada: %s", self.ultimo_bloqueo)
-                try:  # que no se cuente de nuevo
-                    self.page.evaluate("s => document.querySelectorAll(s).forEach(t => t.dataset.fbViejo = '1')",
-                                       sel_tile)
+                try:  # que no se cuente de nuevo; la bloqueada queda marcada para confirmarla
+                    self.page.evaluate("""([s, i]) => document.querySelectorAll(s).forEach((t, j) => {
+                        t.dataset.fbViejo = '1'; if (j === i) t.dataset.fbBloq = '1'; else delete t.dataset.fbBloq; })""",
+                        [sel_tile, i])
                 except PWError:
                     pass
                 return True

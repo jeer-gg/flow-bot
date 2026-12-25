@@ -610,3 +610,16 @@ def test_agente_sin_creditos_suficientes_no_acepta_otro_modelo(cfg, sim, tmp_pat
         with pytest.raises(SinCreditos):
             f.generar("Rodrigo mira a Valeria", str(tmp_path / "c.mp4"))
     assert len(sim.generaciones) == 0
+
+
+def test_aviso_que_parece_bloqueo_pero_termina_en_video_se_baja(cfg, sim, tmp_path):
+    """25 dic: en las cuentas 2 y 3 el bot tomó por "bloqueados" videos que sí se hicieron y gastó todo."""
+    sim.modo.update({"agente": True, "aviso_falso": True})
+    cfg["flow"]["espera_maxima_segundos"] = 120
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        assert f.generar("Valeria confronts him", str(tmp_path / "a.mp4"))
+    assert len(sim.generaciones) == 1

@@ -108,7 +108,7 @@ confirmar_nunca: "(?i)^\\s*(nunca|never)\\b"
 atras: "(?i)^\\s*(atr[aá]s|back)\\s*$"
 # Flow con agente: los videos salen como miniaturas en la cuadrícula del proyecto
 tile_video: "flow-grid-tile-container"
-tile_bloqueado: "(?i)no se pudo completar|was blocked|unsafe context|couldn.t complete|no se pudo generar|infringe|policy"
+tile_bloqueado: "(?i)no se pudo completar|was blocked|unsafe context|couldn.t complete|no se pudo generar|infringe|violat|pol[ií]tica de uso"
 tile_listo: "play_circle"          # el ícono de play aparece cuando el video ya está listo
 tile_mas_opciones: "(?i)m[aá]s opciones|more options"
 generando_visor: "(?i)no se puede dividir el clip mientras se genera|while (it'?s )?generating"
