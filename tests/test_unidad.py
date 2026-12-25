@@ -263,3 +263,19 @@ def test_episodio_en_full_hd(cfg, clips, tmp_path):
     final = montaje.montar([(clips[0], "hola"), (clips[1], "adiós")], str(tmp_path / "fhd.mp4"), cfg)
     i = montaje.info(final)
     assert (i["ancho"], i["alto"]) == (1080, 1920)
+
+
+def test_marca_sin_creditos_dura_hasta_la_renovacion(tmp_path):
+    """25 dic: la cuenta 1 renovaba a las 22:24 UTC pero la marca por fecha la daba por gastada todo el día."""
+    import datetime as dt
+    from flowbot import main
+    assert main._renovacion("solo te quedan 6 créditos (se renuevan el 2026-12-25 a las 22:24 UTC)") == \
+        "2026-12-25T22:24:00+00:00"
+    futuro = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=2)).isoformat()
+    pasado = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=5)).isoformat()
+    main._marca(tmp_path, 1).write_text(f"2026-12-25\n{futuro}")
+    assert main._sin_creditos_cuenta(tmp_path, "2026-12-26", 1)        # aunque cambió la fecha, aún no renueva
+    main._marca(tmp_path, 1).write_text(f"2026-12-25\n{pasado}")
+    assert not main._sin_creditos_cuenta(tmp_path, "2026-12-25", 1)    # ya renovó: hay créditos el mismo día
+    main._marca(tmp_path, 1).write_text("2026-12-25")
+    assert main._sin_creditos_cuenta(tmp_path, "2026-12-25", 1) and not main._sin_creditos_cuenta(tmp_path, "2026-12-26", 1)

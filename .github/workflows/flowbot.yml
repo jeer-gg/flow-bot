@@ -78,7 +78,7 @@ jobs:
         id: hoy
         run: |
           if [ "$ACCION" = "correr" ] && python -m flowbot.acciones ya_hecho; then
-            echo "El episodio de hoy ya se envió. Nada que hacer."
+            echo "Nada que hacer ahora (motivo arriba)."
             echo "hecho=true" >> "$GITHUB_OUTPUT"
           else
             echo "hecho=false" >> "$GITHUB_OUTPUT"

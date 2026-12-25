@@ -542,3 +542,6 @@ def test_personajes_de_flow_se_crean_una_vez_y_van_en_cada_escena(cfg, sim):
     assert all(not any(a.startswith("voz:") for a in g["adjuntos"]) for g in gens if
                any(a.startswith("pj:") for a in g["adjuntos"]))
     assert any("Characters attached" in g["prompt"] for g in gens)
+    # tras un personaje, el último cuadro igual se sube (el panel quedaba en la pestaña Personajes)
+    assert any(any("cuadro_" in a for a in g["adjuntos"]) and any(a.startswith("pj:") for a in g["adjuntos"])
+               for g in gens[1:])

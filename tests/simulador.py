@@ -62,7 +62,7 @@ video{width:120px;height:200px;background:#000;margin:4px}
   <button id="adjuntar" aria-label="Add ingredients to the prompt box">add</button>
   <input type="file" id="archivo" accept="image/*" style="display:none">
   <div id="dlgRef" style="display:none">
-    <div role="tablist" aria-label="Category navigation"><span role="tab">All</span><span role="tab" id="tabVoces">voice_selection Voices</span><span role="tab" id="tabPj">accessibility_new Personajes</span><span role="tab">Uploads</span></div>
+    <div role="tablist" aria-label="Category navigation"><span role="tab" id="tabAll">dashboard All</span><span role="tab" id="tabVoces">voice_selection Voices</span><span role="tab" id="tabPj">accessibility_new Personajes</span><span role="tab">Uploads</span></div>
     <div id="listaVoces" style="display:none"></div>
     <input aria-label="Search assets" id="buscaRef">
     <div id="gridRef"></div>
@@ -196,7 +196,9 @@ document.body.appendChild(fondo);
 const panel = (abrir) => { $('#dlgRef').style.display = abrir ? 'block' : 'none'; $('#adjuntar').textContent = abrir ? 'close' : 'add';
   $('#dlgRef').style.position = 'relative'; $('#dlgRef').style.zIndex = 60;
   fondo.style.display = abrir ? 'block' : 'none'; fondo.classList.toggle('cdk-overlay-backdrop-showing', abrir);
-  if (abrir) $('#subirImg').style.display = 'inline'; };
+  // como Flow real: el panel se vuelve a abrir en la última pestaña (en Voces/Personajes no hay "Upload media")
+  if (abrir) $('#subirImg').style.display = (window.__tabPanel === 'pj' || window.__tabPanel === 'voz') ? 'none' : 'inline';
+  if (abrir && window.__tabPanel === 'pj') $('#tabPj').onclick(); };
 fondo.onclick = () => panel(false);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('#dlgRef').style.display !== 'none') panel(false); });
 $('#adjuntar').onclick = () => panel($('#dlgRef').style.display === 'none');
@@ -208,7 +210,7 @@ $('#derSi').onclick = () => { $('#dlgDer').style.display = 'none'; window.__dere
   const nombre = pendiente; const fila = document.createElement('div'); fila.textContent = nombre + ' Image';
   fila.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = nombre; };
   $('#gridRef').appendChild(fila); };
-$('#tabVoces').onclick = () => { const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';
+$('#tabVoces').onclick = () => { window.__tabPanel = 'voz'; const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';
   $('#subirImg').style.display = 'none';   // en Voces no aparece "Upload media" (como en Flow real)
   for (const v of ['Achernar', 'Aoede', 'Charon', 'Despina', 'Algieba', 'Alnilam', 'Fenrir']) {
     const d = document.createElement('div'); d.innerHTML = '<span>' + v + '</span><span>Male, firm, mid pitch</span>';
@@ -237,12 +239,14 @@ $('#pjListo').onclick = () => { $('#pjForm').style.display = 'none';
   const p = {nombre: $('#pjNombre').value, voz: $('#pjForm').dataset.voz || '', info: $('#pjInfo').value};
   window.__personajes.push(p); fetch('/api/personaje', {method: 'POST', body: JSON.stringify(p)});
   const t = document.createElement('div'); t.textContent = 'accessibility_new ' + p.nombre; $('#pjLista').appendChild(t); };
-$('#tabPj').onclick = () => { const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';
+$('#tabPj').onclick = () => { window.__tabPanel = 'pj'; const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';
   $('#subirImg').style.display = 'none';
   for (const p of window.__personajes) {
     const d = document.createElement('div'); d.innerHTML = '<span>' + p.nombre + '</span><span>Carácter</span>';
     d.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = 'pj:' + p.nombre; };
     l.appendChild(d); } };
+$('#tabAll').onclick = () => { window.__tabPanel = 'all'; $('#listaVoces').style.display = 'none';
+  $('#subirImg').style.display = 'inline'; };
 let clicsIgnorados = 0;
 $('#prompt').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey && MODO.agente) { ev.preventDefault(); window.__enviarPorEnter = true; $('#generar').onclick(); }

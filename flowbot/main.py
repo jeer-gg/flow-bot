@@ -155,11 +155,30 @@ def _marca(base: Path, k: int) -> Path:
     return base / (MARCA_SIN_CREDITOS if k <= 1 else f"{MARCA_SIN_CREDITOS}-{k}")
 
 
-def _sin_creditos_cuenta(base: Path, hoy: str, k: int) -> bool:
+def _renovacion(texto: str) -> str:
+    """Cuándo renueva Flow los créditos, si su mensaje lo dice ('se renuevan el 2026-12-25 a las 22:24 UTC')."""
+    m = re.search(r"(\d{4}-\d{2}-\d{2})\D{1,12}?(\d{1,2}:\d{2})\s*UTC", texto or "")
+    if not m:
+        return ""
     try:
-        return _marca(base, k).read_text().strip() == hoy
+        return dt.datetime.fromisoformat(f"{m.group(1)}T{int(m.group(2).split(':')[0]):02d}:{m.group(2).split(':')[1]}:00+00:00").isoformat()
+    except ValueError:
+        return ""
+
+
+def _sin_creditos_cuenta(base: Path, hoy: str, k: int) -> bool:
+    """La marca dura hasta la hora de renovación que dio Flow (25 dic: la cuenta 1 renovaba a las 22:24 UTC
+    y la marca por fecha la daba por gastada todo el día); sin esa hora, hasta que cambie la fecha."""
+    try:
+        lineas = _marca(base, k).read_text().split()
     except OSError:
         return False
+    if len(lineas) > 1:
+        try:
+            return dt.datetime.now(dt.timezone.utc) < dt.datetime.fromisoformat(lineas[1])
+        except ValueError:
+            pass
+    return bool(lineas) and lineas[0] == hoy
 
 
 def _sin_creditos_hoy(base: Path, hoy: str, n: int | list = 1) -> bool:
@@ -191,6 +210,27 @@ def ya_enviado_hoy(cfg: dict, hoy: str | None = None) -> bool:
     hoy = hoy or dt.date.today().isoformat()
     base = Path(cfg["carpetas"]["salida"])
     return _enviado(_json(base / hoy / "estado.json", {})) or _sin_creditos_hoy(base, hoy, cfgmod.cuentas_activas(cfg))
+
+
+def motivo_nada_hoy(cfg: dict, hoy: str | None = None) -> str:
+    """Por qué no hay nada que hacer ahora (para el registro de GitHub), o '' si hay trabajo."""
+    hoy = hoy or dt.date.today().isoformat()
+    base = Path(cfg["carpetas"]["salida"])
+    if _enviado(_json(base / hoy / "estado.json", {})):
+        return "El episodio de hoy ya se envió."
+    cuentas = cfgmod.cuentas_activas(cfg)
+    if _sin_creditos_hoy(base, hoy, cuentas):
+        horas = []
+        for k in cuentas:
+            try:
+                partes = _marca(base, k).read_text().split()
+                if len(partes) > 1:
+                    horas.append(f"cuenta {k}: {partes[1][11:16]} UTC")
+            except OSError:
+                pass
+        return ("Ninguna cuenta tiene créditos de Flow ahora."
+                + (f" Se renuevan: {', '.join(horas)}." if horas else " Se renuevan mañana."))
+    return ""
 
 
 def _al_salir_de_flow() -> None:
@@ -504,9 +544,9 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                     tg.avisar(f"flow-bot: {e}", flow.captura("bloqueos"))
                     detenido = True
                     break
-                except SinCreditos:
+                except SinCreditos as e:
                     sin_creditos = True
-                    _marca(base, k).write_text(hoy)
+                    _marca(base, k).write_text(f"{hoy}\n{_renovacion(str(e))}".strip())
                     log.warning("Se acabaron los créditos de hoy%s", nombre)
                     if siguiente:
                         tg.avisar(f"flow-bot: se acabaron los créditos de la cuenta {k}; sigo con la cuenta {siguiente}.")

@@ -711,9 +711,28 @@ class Flow:
                 return False
             dlg = self._dialogo(rx_dlg)
             zona = dlg or self._panel_ingredientes() or self.page
-            subir = zona.get_by_role("button", name=rx_subir)
+            def visibles(loc):
+                try:
+                    return loc.filter(visible=True)
+                except Exception:  # noqa: BLE001  (Playwright viejo sin filter(visible=))
+                    return loc
+            subir = visibles(zona.get_by_role("button", name=rx_subir))
             if not subir.count():
-                subir = zona.locator("[role=menuitem], button, [role=button]").filter(has_text=rx_subir)
+                subir = visibles(zona.locator("[role=menuitem], button, [role=button]").filter(has_text=rx_subir))
+            if not subir.count():
+                # 25 dic: tras adjuntar un personaje el panel se abre en la pestaña Personajes, que no tiene
+                # "Subir contenido": volver a Todos/All
+                tab = self.page.get_by_role("tab", name=re.compile(r"^\W*(dashboard)?\s*(todos|all)\s*$", re.I))
+                if tab.count():
+                    try:
+                        tab.first.click()
+                        time.sleep(1.2)
+                        zona = self._panel_ingredientes() or self.page
+                        subir = visibles(zona.get_by_role("button", name=rx_subir))
+                        if not subir.count():
+                            subir = visibles(zona.locator("[role=menuitem], button, [role=button]").filter(has_text=rx_subir))
+                    except PWError:
+                        pass
             if not subir.count():
                 log.info("No encontré 'Upload media' después del +")
                 self._captura_silenciosa("adjuntar_sin_subir")

@@ -156,7 +156,11 @@ def principal(argv: list[str] | None = None) -> int:
     if argv[0] == "avisar":
         return avisar(cfg, " ".join(argv[1:]))
     if argv[0] == "ya_hecho":
-        return 0 if ya_enviado_hoy(cfg) else 1
+        from .main import motivo_nada_hoy
+        motivo = motivo_nada_hoy(cfg)
+        if motivo:
+            print(motivo)
+        return 0 if motivo else 1
     if argv[0] == "ciclo":
         codigo = ciclo(cfg, argv[1] if len(argv) > 1 else "correr")
         # para GitHub: solo "1" es una falla de verdad (2 = sesión cerrada ya avisada, 3 = ocupado)
