@@ -877,12 +877,17 @@ class Flow:
             if agente and time.time() - inicio_espera > umbral and time.time() - ultima_mirada > min(15, umbral):
                 ultima_mirada = time.time()
                 pregunta = self._pregunta_del_agente(texto, sel_tile)
+                cola = self._respuesta_del_agente(texto, sel_tile)
+                if cola and rx_cred.search(cola):
+                    # 25 dic: "Necesitas 10 créditos… solo te quedan 6" y ofrece Omni 360p: nunca aceptar otro modelo
+                    raise SinCreditos("Flow dice que no quedan créditos suficientes: " + cola[:200])
                 if pregunta and not respondido:
                     # 24 dic: el agente preguntó qué hacer con las voces y el bot esperó 10 min por cuenta
                     log.info("El agente preguntó algo en vez de generar: %s", pregunta[:200])
                     respondido = True
-                    respuesta = ("Sí: genera ahora 1 solo video con el prompt anterior. Si alguna referencia "
-                                 "adjunta no es compatible, ignórala. No hagas más preguntas.")
+                    respuesta = ("Sí: genera ahora 1 solo video con el prompt anterior, solo con Veo 3.1 - Lite "
+                                 "(no cambies de modelo ni de calidad). Si alguna referencia adjunta no es "
+                                 "compatible, ignórala. No hagas más preguntas.")
                     self._escribir_prompt(respuesta)
                     time.sleep(1.5)
                     self._enviar_agente(respuesta, sel_tile)
@@ -1079,6 +1084,19 @@ class Flow:
                 time.sleep(4)
         except PWError as e:
             log.warning("No pude volver al proyecto: %s", e)
+
+    def _respuesta_del_agente(self, texto: str, sel_tile: str) -> str:
+        """Lo que el agente escribió después de nuestro mensaje (vacío si ya hay miniatura nueva)."""
+        muestra = texto.strip()[-60:].strip()
+        try:
+            r = self.page.evaluate("""([m, s]) => {
+                if ([...document.querySelectorAll(s)].some(t => !t.dataset.fbViejo)) return '';
+                const partes = document.body.innerText.split(m);
+                return partes.length > 1 ? partes[partes.length - 1].slice(0, 1200) : '';
+            }""", [muestra, sel_tile])
+        except PWError:
+            return ""
+        return " ".join((r or "").split())
 
     def _pregunta_del_agente(self, texto: str, sel_tile: str) -> str:
         """Si el agente respondió con una pregunta (y no hay miniatura nueva), devuelve su respuesta."""

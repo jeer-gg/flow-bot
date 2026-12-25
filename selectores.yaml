@@ -72,7 +72,7 @@ descargar:
 calidad_descarga: "(?i)original|720p"
 
 # Textos que indican problemas
-texto_sin_creditos: "(?i)enough credits|out of credits|insufficient credits|no credits left|cr[eé]ditos (insuficientes|suficientes)|sin cr[eé]ditos|te quedaste sin cr[eé]ditos"
+texto_sin_creditos: "(?i)enough credits|out of credits|insufficient credits|no credits left|cr[eé]ditos (insuficientes|suficientes)|sin cr[eé]ditos|te quedaste sin cr[eé]ditos|necesitas \\d+ cr[eé]ditos|(solo )?te quedan \\d+ cr[eé]ditos|you need \\d+ credits|only (have )?\\d+ credits (left|remaining)|not enough credits"
 texto_actividad_inusual: "(?i)unusual activity|actividad (inusual|sospechosa)|unusual traffic|tr[aá]fico inusual|automated queries|consultas automatizadas"
 texto_fallo: "(?i)generation failed|failed to generate|couldn.t generate|no se pudo generar|fall[oó] la generaci[oó]n|might violate|policy|pol[ií]ticas|something went wrong|algo sali[oó] mal"
 

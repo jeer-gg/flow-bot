@@ -596,3 +596,17 @@ def test_agente_que_pregunta_recibe_respuesta_y_genera(cfg, sim, tmp_path):
         f.generar("Rodrigo mira a Valeria", str(tmp_path / "c.mp4"))
     assert len(sim.generaciones) == 1
     assert "genera ahora 1 solo video" in sim.generaciones[0]["prompt"]
+
+
+def test_agente_sin_creditos_suficientes_no_acepta_otro_modelo(cfg, sim, tmp_path):
+    """25 dic: el agente dijo que solo quedaban 6 créditos y ofreció Omni 360p. No se contesta: se pasa de cuenta."""
+    from flowbot.flow import SinCreditos
+    sim.modo.update({"agente": True, "agente_pocos_creditos": True})
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        with pytest.raises(SinCreditos):
+            f.generar("Rodrigo mira a Valeria", str(tmp_path / "c.mp4"))
+    assert len(sim.generaciones) == 0

@@ -212,6 +212,12 @@ $('#generar').onclick = async () => {
   if (MODO.ignora_clics && !porEnter && clicsIgnorados < MODO.ignora_clics) { clicsIgnorados++; return; }  // 23 dic
   if (MODO.agente && window.__confirmar() === 'Siempre') { toast('¿Quieres que genere el video?'); return; }
   if (MODO.agente_sordo) return;              // el agente no recibe nada
+  if (MODO.agente_pocos_creditos) {   // 25 dic: no alcanza y ofrece otro modelo más barato
+    $('#prompt').value = '';
+    const b = document.createElement('div'); b.className = 'chat';
+    b.innerText = prompt + '\n\nNecesitas 10 créditos para generar este video con Veo 3.1 - Lite, pero solo te quedan 6 créditos. ¿Prefieres generar con Omni 1.2 Flash (6s, 360p — 6 créditos)?';
+    document.body.appendChild(b); return;
+  }
   if (MODO.agente_pregunta && !window.__preguntado) {   // 24 dic: el agente contesta con una pregunta
     window.__preguntado = true; $('#prompt').value = '';
     const b = document.createElement('div'); b.className = 'chat';
