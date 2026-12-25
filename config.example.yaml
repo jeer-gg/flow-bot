@@ -228,6 +228,7 @@ elenco:
   referencias: true
   # Jeremi lo autorizó el 23 dic 2026: las fotos son nuestras (Gemini), de adultos ficticios.
   aceptar_derechos: true
+  personajes_flow: true   # 25 dic: crea cada personaje en la sección Personajes de Flow (foto + voz) y lo usa en cada escena
 
 # ---------- Claude (editor) ----------
 claude:

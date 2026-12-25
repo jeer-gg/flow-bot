@@ -62,7 +62,7 @@ video{width:120px;height:200px;background:#000;margin:4px}
   <button id="adjuntar" aria-label="Add ingredients to the prompt box">add</button>
   <input type="file" id="archivo" accept="image/*" style="display:none">
   <div id="dlgRef" style="display:none">
-    <div role="tablist" aria-label="Category navigation"><span role="tab">All</span><span role="tab" id="tabVoces">voice_selection Voices</span><span role="tab">Uploads</span></div>
+    <div role="tablist" aria-label="Category navigation"><span role="tab">All</span><span role="tab" id="tabVoces">voice_selection Voices</span><span role="tab" id="tabPj">accessibility_new Personajes</span><span role="tab">Uploads</span></div>
     <div id="listaVoces" style="display:none"></div>
     <input aria-label="Search assets" id="buscaRef">
     <div id="gridRef"></div>
@@ -70,6 +70,16 @@ video{width:120px;height:200px;background:#000;margin:4px}
     <button id="subirImg">upload Upload media</button></div>
   <div id="dlgDer" role="dialog" style="display:none;position:relative;z-index:70">Rights to use this image. Make sure you have the necessary rights.
     <button id="derNo">Cancel</button><button id="derSi">I agree</button></div>
+  <button aria-label="Todos los elementos multimedia" id="secTodo">dashboard</button>
+  <button aria-label="Personajes" id="secPjBtn">accessibility_new</button>
+  <div id="secPj" style="display:none"><button id="pjNuevo">add Personaje nuevo</button><div id="pjLista"></div></div>
+  <div id="pjForm" style="display:none">
+    <button id="pjSubir">upload Subir</button><input type="file" id="pjArchivo" style="display:none">
+    <input aria-label="Nombre del personaje" id="pjNombre" value="Personaje sin título" style="display:none">
+    <button id="pjVoz" style="display:none">voice_selection Selecciona una voz</button>
+    <div id="pjVoces" style="display:none"></div><button id="pjAgregarVoz" style="display:none">Agregar al personaje</button>
+    <textarea aria-label="Describe cómo actúa tu personaje…" id="pjInfo"></textarea>
+    <button id="pjListo">Listo</button></div>
   <button id="ajustes"><span id="nombreModelo">Veo 3.1 - Fast</span></button>
   <button id="generar" aria-label="Generate">arrow_forward</button>
 </section>
@@ -208,6 +218,31 @@ $('#agregarRef').onclick = () => { adjuntos.push($('#agregarRef').dataset.nombre
   const t = document.createElement('img'); t.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   t.style.width = '10px'; t.style.height = '10px'; $('#miniCaja').appendChild(t);
   $('#agregarRef').style.display = 'none'; $('#gridRef').innerHTML = ''; $('#listaVoces').style.display = 'none'; panel(false); };
+// 25 dic: sección Personajes de Flow (subir foto → nombre → voz → Listo) y pestaña Personajes del panel
+window.__personajes = [];
+$('#secPjBtn').onclick = () => { $('#secPj').style.display = 'block'; };
+$('#secTodo').onclick = () => { $('#secPj').style.display = 'none'; };
+$('#pjNuevo').onclick = () => { $('#pjForm').style.display = 'block'; $('#pjVoz').style.display = 'none';
+  $('#pjNombre').style.display = 'none'; $('#pjNombre').value = 'Personaje sin título'; delete $('#pjForm').dataset.voz; };
+$('#pjSubir').onclick = () => $('#pjArchivo').click();
+$('#pjArchivo').onchange = () => { $('#pjArchivo').value = '';
+  setTimeout(() => { $('#pjVoz').style.display = 'inline'; $('#pjNombre').style.display = 'inline'; }, 800); };
+$('#pjVoz').onclick = () => { const l = $('#pjVoces'); l.innerHTML = ''; l.style.display = 'block';
+  for (const v of ['Aoede', 'Alnilam', 'Charon', 'Algieba']) { const d = document.createElement('div');
+    d.innerHTML = '<span>' + v + '</span>'; d.firstChild.onclick = () => { $('#pjForm').dataset.voz = v;
+      $('#pjAgregarVoz').style.display = 'inline'; }; l.appendChild(d); } };
+$('#pjAgregarVoz').onclick = () => { $('#pjVoces').style.display = 'none'; $('#pjAgregarVoz').style.display = 'none'; };
+$('#pjListo').onclick = () => { $('#pjForm').style.display = 'none';
+  if ($('#pjNombre').style.display === 'none') return;   // sin foto no hay personaje
+  const p = {nombre: $('#pjNombre').value, voz: $('#pjForm').dataset.voz || '', info: $('#pjInfo').value};
+  window.__personajes.push(p); fetch('/api/personaje', {method: 'POST', body: JSON.stringify(p)});
+  const t = document.createElement('div'); t.textContent = 'accessibility_new ' + p.nombre; $('#pjLista').appendChild(t); };
+$('#tabPj').onclick = () => { const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';
+  $('#subirImg').style.display = 'none';
+  for (const p of window.__personajes) {
+    const d = document.createElement('div'); d.innerHTML = '<span>' + p.nombre + '</span><span>Carácter</span>';
+    d.onclick = () => { $('#agregarRef').style.display = 'inline'; $('#agregarRef').dataset.nombre = 'pj:' + p.nombre; };
+    l.appendChild(d); } };
 let clicsIgnorados = 0;
 $('#prompt').addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && !ev.shiftKey && MODO.agente) { ev.preventDefault(); window.__enviarPorEnter = true; $('#generar').onclick(); }
@@ -304,6 +339,7 @@ class Estado:
         self.clips = clips          # rutas mp4 que "genera" Flow
         self.creditos = creditos
         self.creditos_cuenta: dict[str, int] = {}
+        self.personajes: list[dict] = []
         self.generaciones = []      # lo que pidió el bot (para revisar en los tests)
         self.siguiente = 0
         self.modo = {"blob": False, "retraso": 1500, "toast": 2500, "duplicar_viejo": False, "bienvenida": False}
@@ -441,6 +477,9 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
             largo = int(self.headers.get("Content-Length") or 0)
             if self.path == "/api/bienvenida":
                 estado.bienvenida = json.loads(self.rfile.read(largo))
+                return self._enviar(200, {})
+            if self.path == "/api/personaje":
+                estado.personajes.append(json.loads(self.rfile.read(largo)))
                 return self._enviar(200, {})
             if self.path == "/api/salir":
                 self.rfile.read(largo)

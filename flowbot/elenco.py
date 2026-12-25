@@ -180,10 +180,17 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
         if cuadro:
             refs.append({"ruta": cuadro, "es": "the last frame of the previous clip: start exactly from this "
                          "moment, same room, same positions, same lighting"})
+    voces = cfg["guion"].get("voces_flow") or {}
+    usar_pj = cfg.get("elenco", {}).get("personajes_flow", False)
     for n in escena["personajes"]:
         if n in fotos and len(refs) < 3:
-            refs.append({"ruta": fotos[n], "es": f"{n}: keep exactly this face, hair and outfit"})
-    voces = cfg["guion"].get("voces_flow") or {}
+            es_foto = f"{n}: keep exactly this face, hair and outfit"
+            if usar_pj:   # 25 dic: personaje de Flow (cara, ropa y voz guardados juntos en el proyecto)
+                refs.append({"personaje": n, "ruta": fotos[n], "voz_pj": voces.get(n, ""),
+                             "info": cfg["guion"]["personajes"].get(n, "").strip(), "es_foto": es_foto,
+                             "es": f"the Flow character '{n}' is {n}: same face, hair, outfit and voice"})
+            else:
+                refs.append({"ruta": fotos[n], "es": es_foto})
     hablan = list(dict.fromkeys(l["habla"] for l in escena.get("dialogos") or [] if l.get("habla")))
     # 25 dic: Veo 3.1 - Lite admite como máximo 1 referencia de audio (con 2 el agente pregunta)
     for n in (hablan[:int(cfg.get('elenco', {}).get('max_voces', 1))] if refs else []):   # voz fija de quien habla (Flow no acepta voz sin una imagen)
@@ -195,9 +202,12 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
 def nota_prompt(refs: list[dict]) -> str:
     if not refs:
         return ""
-    imagenes = [r for r in refs if not r.get("voz")]
+    personajes = [r for r in refs if r.get("personaje")]
+    imagenes = [r for r in refs if not r.get("voz") and not r.get("personaje")]
     voces = [r for r in refs if r.get("voz")]
     partes = []
+    if personajes:
+        partes.append("Characters attached: " + "; ".join(r["es"] for r in personajes) + ".")
     if imagenes:
         partes.append("Reference images attached, in order: " + "; ".join(
             f"image {i} = {r['es']}" for i, r in enumerate(imagenes, 1)) + ".")

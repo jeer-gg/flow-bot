@@ -523,3 +523,22 @@ def test_explorar_personajes_no_envia_nada(cfg, sim):
     assert main.explorar_personajes(cfg) == main.SALIDA_OK
     assert len(sim.generaciones) == 0
     assert any("personajes:" in str(x) for x in sim.telegram)
+
+
+def test_personajes_de_flow_se_crean_una_vez_y_van_en_cada_escena(cfg, sim):
+    """25 dic: cada personaje se crea en la sección Personajes de Flow (foto + nombre + voz) y las escenas
+    lo adjuntan por nombre; la voz va dentro del personaje (no suelta)."""
+    cfg["elenco"] = {"fotos": True, "referencias": True, "aceptar_derechos": True, "personajes_flow": True}
+    sim.modo.update({"agente": True})
+    cfg["creditos"]["maximo_escenas"] = 3
+    iniciar_sesion(cfg)
+    assert main.correr(cfg, "2026-12-22") == main.SALIDA_OK
+    gens = [g for g in sim.generaciones if "error" not in g]
+    creados = [p["nombre"] for p in sim.personajes]
+    assert creados and len(creados) == len(set(creados))                 # cada uno una sola vez
+    voces = cfg["guion"]["voces_flow"]
+    assert all(p["voz"] == voces.get(p["nombre"], "") for p in sim.personajes)
+    assert any(any(a.startswith("pj:") for a in g["adjuntos"]) for g in gens)
+    assert all(not any(a.startswith("voz:") for a in g["adjuntos"]) for g in gens if
+               any(a.startswith("pj:") for a in g["adjuntos"]))
+    assert any("Characters attached" in g["prompt"] for g in gens)

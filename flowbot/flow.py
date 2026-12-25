@@ -6,6 +6,8 @@ import hashlib
 import json
 import logging
 import re
+import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -779,21 +781,28 @@ class Flow:
 
     def adjuntar_voz(self, voz: str) -> bool:
         """Panel de ingredientes → pestaña Voices → la voz por su nombre → "Add to prompt"."""
-        rx_tab = re.compile(r"voices|voces", re.I)
+        return self._adjuntar_por_nombre(voz, r"voices|voces", "Voz")
+
+    def adjuntar_personaje(self, nombre: str) -> bool:
+        """Panel de ingredientes → pestaña Personajes → el personaje (cara, ropa y voz) → "Agregar a la instrucción"."""
+        return self._adjuntar_por_nombre(nombre, r"personajes|characters", "Personaje")
+
+    def _adjuntar_por_nombre(self, voz: str, tab_rx: str, que: str) -> bool:
+        rx_tab = re.compile(tab_rx, re.I)
         rx_agregar = re.compile(r"add to prompt|agregar a la (instrucci[oó]n|consigna)|añadir a la (instrucci[oó]n|consigna)", re.I)
         antes = self._huella_caja()
         try:
             self._abrir_panel()
             panel = self._panel_ingredientes()
             if not panel:
-                log.info("Voz %s: el + no abrió el panel de ingredientes", voz)
+                log.info("%s %s: el + no abrió el panel de ingredientes", que, voz)
                 self._captura_silenciosa("voz_sin_panel")
                 return False
             tab = panel.get_by_role("tab", name=rx_tab)
             if not tab.count():
                 tab = panel.locator("[role=tab], mat-list-item").filter(has_text=rx_tab)
             if not tab.count():
-                log.info("No vi la pestaña de voces")
+                log.info("No vi la pestaña %s", tab_rx)
                 self._cerrar_dialogos()
                 return False
             tab.first.click()
@@ -813,8 +822,8 @@ class Flow:
                 time.sleep(1)
                 fila = panel.get_by_text(exacto)
             if not fila.count():
-                self._captura_silenciosa("voz_no_encontrada")
-                log.info("No encontré la voz %s en Flow", voz)
+                self._captura_silenciosa(f"{que.lower()}_no_encontrado")
+                log.info("No encontré %s %s en Flow", que.lower(), voz)
                 self._cerrar_dialogos()
                 return False
             fila.first.click()
@@ -824,20 +833,132 @@ class Flow:
                 agregar.first.click()
                 time.sleep(1.5)
                 self._cerrar_dialogos()
-                log.info("Voz %s agregada a la escena", voz)
+                log.info("%s %s agregado a la escena", que, voz)
                 return True
             ok = self._huella_caja() > antes + 40   # al tocar la voz, Flow a veces la agrega sin "Add to prompt"
             if ok:
-                log.info("Voz %s agregada a la escena", voz)
+                log.info("%s %s agregado a la escena", que, voz)
             else:
-                log.info("Voz %s: no apareció 'Add to prompt'", voz)
-                self._captura_silenciosa("voz_sin_agregar")
+                log.info("%s %s: no apareció 'Add to prompt'", que, voz)
+                self._captura_silenciosa(f"{que.lower()}_sin_agregar")
             self._cerrar_dialogos()
             return ok
         except PWError as e:
-            log.info("No pude agregar la voz %s: %s", voz, str(e)[:120])
+            log.info("No pude agregar %s %s: %s", que.lower(), voz, str(e)[:120])
             self._cerrar_dialogos()
             return False
+
+    def crear_personaje(self, nombre: str, foto: str, voz: str = "", info: str = "") -> bool:
+        """Sección Personajes → Personaje nuevo → Subir la foto → nombre → voz → información → Listo.
+        Subir una foto no gasta créditos (25 dic, probado con la cuenta en 0). Queda en este proyecto."""
+        if nombre in getattr(self, "personajes_creados", set()):
+            return True
+        rx = lambda t: re.compile(t, re.I)   # noqa: E731
+        try:
+            self._cerrar_dialogos()
+            sec = self.page.get_by_role("button", name=rx(r"^\W*(accessibility_new)?\s*(personajes|characters)$"))
+            if not sec.count():
+                log.info("No vi la sección Personajes")
+                return False
+            sec.first.click()
+            time.sleep(2)
+            nuevo = self.page.get_by_role("button", name=rx(r"personaje nuevo|new character"))
+            if not nuevo.count():
+                log.info("No vi 'Personaje nuevo'")
+                return False
+            nuevo.first.click()
+            time.sleep(2.5)
+            copia = Path(tempfile.mkdtemp()) / f"pj_{re.sub(r'\W+', '_', nombre.lower())}{Path(foto).suffix or '.png'}"
+            shutil.copyfile(foto, copia)
+            subir = self.page.get_by_role("button", name=rx(r"^\W*(upload)?\s*(subir|upload)$"))
+            with self.page.expect_file_chooser(timeout=12_000) as fc:
+                subir.first.click()
+            fc.value.set_files(str(copia))
+            time.sleep(3)
+            derechos = self._dialogo(r"rights to use|derechos (de uso|para usar)|derechos")
+            if derechos:
+                if not self.cfg.get("elenco", {}).get("aceptar_derechos"):
+                    derechos.get_by_role("button", name=rx(r"cancel|cancelar")).first.click()
+                    self._salir_personaje()
+                    return False
+                derechos.get_by_role("button", name=rx(r"^(i agree|acepto|aceptar|de acuerdo|estoy de acuerdo)$")).first.click()
+            # la ficha del personaje aparece con "Selecciona una voz" cuando la foto terminó de subir
+            ficha = self.page.get_by_role("button", name=rx(r"selecciona(r)? una voz|select a voice"))
+            fin = time.time() + 60
+            while time.time() < fin and not ficha.count():
+                time.sleep(1.5)
+            if not ficha.count():
+                log.info("La foto de %s no terminó de subir", nombre)
+                self._captura_silenciosa("personaje_sin_ficha")
+                self._salir_personaje()
+                return False
+            campos = self.page.locator("input[type=text], input:not([type])")
+            for k in range(campos.count()):
+                c = campos.nth(k)
+                etiqueta = (c.get_attribute("aria-label") or "") + (c.get_attribute("placeholder") or "")
+                if c.is_visible() and re.search(r"(?i)nombre|name", etiqueta):   # nunca el título del proyecto
+                    c.fill(nombre)
+                    c.press("Enter")
+                    time.sleep(1)
+                    break
+            if voz:
+                ficha.first.click()
+                time.sleep(2)
+                fila = self.page.get_by_text(re.compile(rf"^\s*{re.escape(voz)}\s*$", re.I))
+                if fila.count():
+                    fila.first.click()
+                    time.sleep(1.2)
+                    for t in (r"agregar al personaje|add to character", r"^(listo|done|seleccionar|select)$"):
+                        b = self.page.get_by_role("button", name=rx(t))
+                        if b.count() and b.first.is_visible():
+                            b.first.click()
+                            time.sleep(1.5)
+                            break
+                else:
+                    log.info("No encontré la voz %s para %s", voz, nombre)
+                    self.page.keyboard.press("Escape")
+            if info:
+                caja = self.page.get_by_role("textbox", name=rx(r"c[oó]mo act[uú]a|how .* acts|informaci[oó]n|info"))
+                if not caja.count():
+                    caja = self.page.locator("textarea")
+                if caja.count():
+                    caja.first.fill(info[:900])
+            listo = self.page.get_by_role("button", name=rx(r"^\s*(listo|done)\s*$"))
+            listo.first.click()
+            time.sleep(3)
+            hecho = self.page.get_by_text(re.compile(rf"\b{re.escape(nombre)}\b")).count() > 0
+            if hecho:
+                self.personajes_creados = getattr(self, "personajes_creados", set()) | {nombre}
+                log.info("Personaje %s creado en Flow (foto%s)", nombre, f" + voz {voz}" if voz else "")
+            self._volver_a_todo()
+            return hecho
+        except PWError as e:
+            log.info("No pude crear el personaje %s: %s", nombre, str(e)[:150])
+            self._captura_silenciosa("personaje_error")
+            self._salir_personaje()
+            return False
+
+    def _salir_personaje(self) -> None:
+        for t in (r"^(atr[aá]s|back)$", r"^\s*(listo|done)\s*$"):
+            try:
+                b = self.page.get_by_role("button", name=re.compile(t, re.I))
+                if b.count() and b.first.is_visible():
+                    b.first.click()
+                    time.sleep(1.5)
+                    break
+            except PWError:
+                pass
+        self._volver_a_todo()
+
+    def _volver_a_todo(self) -> None:
+        """De la sección Personajes a 'Todos los elementos' (ahí aparecen las miniaturas de los videos)."""
+        try:
+            b = self.page.get_by_role("button", name=re.compile(r"todos los elementos|all media", re.I))
+            if b.count() and b.first.is_visible():
+                b.first.click()
+                time.sleep(1.5)
+        except PWError:
+            pass
 
     def adjuntar(self, refs: list[dict]) -> list[dict]:
         """Adjunta las imágenes de referencia al mensaje del agente. Devuelve las que entraron."""
@@ -846,6 +967,17 @@ class Flow:
         # referencia visual y el agente se quedaba preguntando en vez de generar)
         refs = [r for r in refs if not r.get("voz")] + [r for r in refs if r.get("voz")]
         refs = [r for r in refs if not r.get("voz")] + [r for r in refs if r.get("voz")][:1]   # Veo Lite: 1 audio
+        # personajes de Flow primero (cara + ropa + voz juntos); si no se pueden crear, va su foto suelta
+        personajes = [r for r in refs if r.get("personaje")]
+        refs = [r for r in refs if not r.get("personaje")]
+        for r in personajes:
+            if (self.crear_personaje(r["personaje"], r["ruta"], r.get("voz_pj", ""), r.get("info", ""))
+                    and self.adjuntar_personaje(r["personaje"])):
+                puestas.append(r)
+            else:
+                refs.insert(0, {"ruta": r["ruta"], "es": r["es_foto"]})
+        if any(p.get("personaje") for p in puestas):
+            refs = [r for r in refs if not r.get("voz")]   # la voz ya va dentro del personaje
         for r in refs:
             if r.get("voz"):
                 if any(not p.get("voz") for p in puestas) and self.adjuntar_voz(r["voz"]):
