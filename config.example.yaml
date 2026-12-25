@@ -4,13 +4,15 @@
 # ---------- Créditos de Flow ----------
 creditos:
   diarios: 50            # créditos gratis que da Flow cada día A CADA cuenta (con 2 cuentas: 100)
-  costo_por_clip: 10     # Veo 3.1 Lite = 10, Veo 3.1 Fast = 20
+  costo_por_clip: 24     # Omni 1.2 Flash 720p 8 s = 24 (Veo 3.1 Lite era 10). 50/24 = 2 escenas por cuenta
   maximo_escenas: 9      # 9 escenas de 8 s = episodio de más de 1 minuto (necesita las 2 cuentas)
 
 # ---------- Flow ----------
 flow:
   url: "https://flow.google.com"
-  modelo: "Veo 3.1 - Lite"        # texto tal como aparece en el menú de modelos de Flow
+  modelo: "Omni 1.2 Flash"        # texto tal como aparece en el menú de modelos de Flow (25 dic: Jeremi pidió Omni)
+  resolucion: "720p"              # Omni: 360p cuesta 6 pero se ve mal. Sin confirmar 720p, no genera
+  duracion_segundos: 8            # mismo largo de escena que antes (8 s = 24 créditos)
   formato: "9:16"                 # vertical para Reels
   salidas_por_prompt: 1           # MUY importante: Flow trae 2 por defecto y gasta el doble
   espera_maxima_segundos: 600     # cuánto esperar cada clip antes de darlo por fallido

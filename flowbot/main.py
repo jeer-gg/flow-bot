@@ -1071,9 +1071,82 @@ def explorar_personajes(cfg: dict) -> int:
     return SALIDA_OK
 
 
+def explorar_omni(cfg: dict) -> int:
+    """Ajustes de video con Omni 1.2 Flash: qué opciones trae (resolución, duración, formato) y cómo se
+    resume. Solo abre menús y elige opciones dentro de los ajustes: nunca escribe ni envía al agente."""
+    from .flow import Flow, PWError, _rx
+
+    tg = _telegram(cfg)
+    carpeta = Path(cfg["carpetas"]["salida"]) / "diagnostico"
+    with Flow(cfg, str(carpeta)) as flow:
+        def paso(n: str, texto: str) -> None:
+            tg.avisar(f"omni: {texto}", flow.captura(f"om_{n}"))
+            try:
+                tg.documento(flow.inventario(str(carpeta / f"inventario_om_{n}.json")))
+            except Exception:  # noqa: BLE001
+                pass
+
+        if not flow.sesion_activa():
+            tg.avisar("omni: no hay sesión iniciada", flow.captura("sin_sesion"))
+            return SALIDA_SESION
+        flow.cerrar_bienvenida()
+        flow.nuevo_proyecto()
+        time.sleep(4)
+        try:
+            b = flow.page.get_by_role("button", name=_rx(flow.sel["config_agentes"]))
+            b.first.click()
+            time.sleep(2)
+            tg.avisar(f"omni: resumen antes -> {flow.resumen_video() or '(no lo vi)'}")
+            v = flow.page.get_by_role("button", name=_rx(flow.sel["video_predeterminado"]))
+            v.first.click()
+            time.sleep(2)
+            paso("1_ajustes", "ajustes de video (como estaban)")
+            menus = flow.page.locator("mat-select, [role=combobox], button[aria-haspopup]")
+            for i in range(min(menus.count(), 6)):
+                el = menus.nth(i)
+                try:
+                    if not el.is_visible():
+                        continue
+                    txt = (el.inner_text(timeout=2000) or "").strip().replace("\n", " ")
+                    el.click()
+                    time.sleep(1.5)
+                    paso(f"2_menu{i + 1}", f"desplegable {i + 1} ({txt[:60]})")
+                    if re.search(r"(?i)veo|omni|modelo|model", txt):
+                        flow.elegir_ajuste(r"(?i)omni\s*1\.2\s*flash")
+                        time.sleep(2)
+                        paso(f"3_omni{i + 1}", "elegí Omni 1.2 Flash")
+                    else:
+                        flow.page.keyboard.press("Escape")
+                    time.sleep(1)
+                except PWError as e:
+                    log.warning("omni menú %d: %s", i, e)
+            paso("4_con_omni", "ajustes con Omni elegido")
+            menus = flow.page.locator("mat-select, [role=combobox], button[aria-haspopup]")
+            for i in range(min(menus.count(), 6)):
+                el = menus.nth(i)
+                try:
+                    if not el.is_visible():
+                        continue
+                    txt = (el.inner_text(timeout=2000) or "").strip().replace("\n", " ")
+                    el.click()
+                    time.sleep(1.5)
+                    paso(f"5_omnimenu{i + 1}", f"con Omni, desplegable {i + 1} ({txt[:60]})")
+                    flow.page.keyboard.press("Escape")
+                    time.sleep(1)
+                except PWError as e:
+                    log.warning("omni menú2 %d: %s", i, e)
+            flow.elegir(flow.sel["atras"], espera=2)
+            time.sleep(1)
+            tg.avisar(f"omni: resumen después -> {flow.resumen_video() or '(no lo vi)'}")
+            paso("6_resumen", "resumen de ajustes")
+        except Exception as e:  # noqa: BLE001
+            tg.avisar(f"omni: {e}", flow.captura("om_error"))
+    return SALIDA_OK
+
+
 def principal(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="flowbot", description="Telenovelas cortas con créditos gratis de Flow")
-    ap.add_argument("comando", choices=["correr", "probar", "sesion", "explorar", "explorar_personajes"])
+    ap.add_argument("comando", choices=["correr", "probar", "sesion", "explorar", "explorar_personajes", "explorar_omni"])
     ap.add_argument("--config")
     ap.add_argument("--env")
     ap.add_argument("--fecha", help="AAAA-MM-DD (solo para pruebas)")
@@ -1092,6 +1165,8 @@ def principal(argv=None) -> int:
         return explorar(cfg)
     if a.comando == "explorar_personajes":
         return explorar_personajes(cfg)
+    if a.comando == "explorar_omni":
+        return explorar_omni(cfg)
     with Candado(Path(cfg["carpetas"]["salida"]) / ".candado"):
         try:
             return correr(cfg, a.fecha)

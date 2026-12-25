@@ -16,7 +16,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-COSTOS = {"Omni 1.2 Flash": 10, "Veo 3.1 - Lite": 10, "Veo 3.1 - Fast": 20, "Veo 3.1 - Quality": 100}
+COSTOS = {"Omni 1.2 Flash": 6, "Veo 3.1 - Lite": 10, "Veo 3.1 - Fast": 20, "Veo 3.1 - Quality": 100}
 
 PAGINA_INICIO_SIN_SESION = """<!doctype html><html><body>
 <h1>Flow</h1><p>Create with Flow</p>
@@ -144,6 +144,9 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
        <div role="radiogroup" aria-label="Modelo">
          <label><input type="radio" name="mod" class="m" value="Omni 1.2 Flash" checked> Omni 1.2 Flash</label>
          <label><input type="radio" name="mod" class="m" value="Veo 3.1 - Lite"> Veo 3.1 - Lite</label></div>
+       <button aria-haspopup="listbox" id="resBtn">high_quality 360p arrow_drop_down</button>
+       <div id="menuRes" role="listbox" style="display:none"><div role="option" class="rr">360p</div><div role="option" class="rr">720p</div></div>
+       <button aria-haspopup="listbox" id="durBtn">8s arrow_drop_down</button>
        <div role="radiogroup"><button role="radio" class="a" data-v="16:9">crop_16_9 16:9</button>
          <button role="radio" class="a" data-v="9:16">crop_9_16 9:16</button></div>
        <div role="radiogroup"><button role="radio" class="c" data-v="1">x1</button><button role="radio" class="c" data-v="2">x2</button>
@@ -166,6 +169,16 @@ if (MODO.agente) {  // Flow con agente (dic 2026): ajustes en "Configuración de
   document.querySelectorAll('#subVid .m').forEach(b => b.onchange = () => st.modelo=b.value);
   document.querySelectorAll('#subVid .a').forEach(b => b.onclick = () => st.asp=b.dataset.v);
   document.querySelectorAll('#subVid .c').forEach(b => b.onclick = () => st.n=+b.dataset.v);
+  st.res = '360p';   // 25 dic: Omni trae 360p por defecto (barato y feo)
+  $('#resBtn').onclick = () => $('#menuRes').style.display='block';
+  document.querySelectorAll('#subVid .rr').forEach(o => o.onclick = () => { st.res=o.textContent;
+    $('#resBtn').textContent = 'high_quality ' + st.res + ' arrow_drop_down'; $('#menuRes').style.display='none'; });
+  if (MODO.sin_720) document.querySelectorAll('#subVid .rr')[1].remove();
+  if (MODO.chip_omni) {   // sugerencia del agente que, si se toca, genera un video barato
+    const c = document.createElement('button'); c.textContent = 'Generar con Omni 1.2 Flash (6s, 360p — 6 créditos) prompt_suggestion';
+    c.onclick = () => fetch('/api/generar', {method:'POST', body: JSON.stringify({...st, n:1, res:'360p', prompt:'CHIP'})});
+    document.body.prepend(c);
+  }
   window.__confirmar = () => confirmar;
   if (MODO.sin_ajustes) $('#cfgAg').remove();
 }
@@ -444,6 +457,8 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                 j = json.loads(self.rfile.read(largo))
                 estado.generaciones.append(j)
                 costo = COSTOS[j["modelo"]] * j["n"]
+                if j["modelo"] == "Omni 1.2 Flash" and j.get("res") == "720p":
+                    costo = 24 * j["n"]
                 if estado.fallar_prompts_con in j["prompt"]:
                     return self._enviar(200, {"error": "failed"})
                 if estado.rechazar_si_contiene and re.search(estado.rechazar_si_contiene, j["prompt"]):

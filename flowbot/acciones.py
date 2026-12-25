@@ -72,7 +72,7 @@ def correr_con_login(cfg: dict) -> int:
 def ciclo(cfg: dict, accion: str) -> int:
     if accion == "correr":
         return correr_con_login(cfg)
-    if accion in ("explorar", "sesion", "explorar_personajes"):
+    if accion in ("explorar", "sesion", "explorar_personajes", "explorar_omni"):
         return flowbot(accion)
     if accion == "login":
         return login(cfg)

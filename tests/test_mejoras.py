@@ -623,3 +623,36 @@ def test_aviso_que_parece_bloqueo_pero_termina_en_video_se_baja(cfg, sim, tmp_pa
         f.ajustar()
         assert f.generar("Valeria confronts him", str(tmp_path / "a.mp4"))
     assert len(sim.generaciones) == 1
+
+
+def _cfg_omni(cfg):
+    cfg["flow"].update({"modelo": "Omni 1.2 Flash", "resolucion": "720p", "duracion_segundos": 8})
+    cfg["creditos"]["costo_por_clip"] = 24
+
+
+def test_omni_720p_se_pone_y_se_verifica(cfg, sim, tmp_path):
+    """25 dic: Jeremi pasó a Omni 1.2 Flash. Flow lo trae en 360p (6 créditos, se ve mal): el bot pone 720p."""
+    _cfg_omni(cfg)
+    sim.modo.update({"agente": True, "chip_omni": True})   # con la sugerencia "Generar con Omni…" a la vista
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        f.generar("Valeria confronts him", str(tmp_path / "a.mp4"))
+    assert not any(g.get("prompt") == "CHIP" for g in sim.generaciones)   # nunca tocó la sugerencia
+    g = sim.generaciones[0]
+    assert g["modelo"] == "Omni 1.2 Flash" and g["res"] == "720p" and g["asp"] == "9:16" and g["n"] == 1
+
+
+def test_omni_sin_720p_no_genera(cfg, sim, tmp_path):
+    """Si no se puede confirmar 720p, no se gasta nada (modo estricto)."""
+    _cfg_omni(cfg)
+    sim.modo.update({"agente": True, "sin_720": True})
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        with pytest.raises(ErrorFlow):
+            f.ajustar()
+    assert len(sim.generaciones) == 0

@@ -187,17 +187,35 @@ class Flow:
                 return None
             time.sleep(0.5)
 
-    def elegir(self, patron: str, espera: float = 6) -> bool:
+    def elegir_ajuste(self, patron: str, espera: float = 6) -> bool:
+        """Como elegir, pero solo opciones de menús/ajustes: nunca una sugerencia del agente como
+        'Generar con Omni 1.2 Flash (6s, 360p — 6 créditos)', que manda un mensaje y gasta créditos."""
+        return self.elegir(patron, espera, evitar=r"(?i)generar con|generate with|prompt_suggestion|edit(ar)? (a |un )?video|"
+                                                  r"cr[eé]ditos\)|credits\)")
+
+    def elegir(self, patron: str, espera: float = 6, evitar: str = "") -> bool:
         """Hace clic en la opción visible cuyo nombre coincide (en menús, pestañas, radios...)."""
         rx = _rx(patron)
         fin = time.time() + espera
         while True:
+            rx_evitar = _rx(evitar) if evitar else None
+
+            def sirve(el) -> bool:
+                if not el.is_visible():
+                    return False
+                if rx_evitar is None:
+                    return True
+                try:   # el texto del elemento y el de su botón contenedor
+                    t = el.evaluate("e => (e.closest('button,[role=button]') || e).innerText || ''")
+                except PWError:
+                    t = ""
+                return not rx_evitar.search(t or "")
             for rol in ("option", "menuitemradio", "menuitem", "radio", "tab", "button"):
                 loc = self.page.get_by_role(rol, name=rx)
                 try:
                     for i in range(min(loc.count(), 10)):
                         el = loc.nth(i)
-                        if el.is_visible():
+                        if sirve(el):
                             el.click()
                             return True
                 except PWError:
@@ -205,7 +223,7 @@ class Flow:
             loc = self.page.get_by_text(rx)
             try:
                 for i in range(min(loc.count(), 10)):
-                    if loc.nth(i).is_visible():
+                    if sirve(loc.nth(i)):
                         loc.nth(i).click()
                         return True
             except PWError:
@@ -394,8 +412,63 @@ class Flow:
         f = self.cfg["flow"]
         n = int(f["salidas_por_prompt"])
         formato = r"\s*:\s*".join(re.escape(x) for x in f["formato"].split(":"))
-        return bool(re.search(self._patron_modelo(), texto) and re.search(formato, texto)
+        base = bool(re.search(self._patron_modelo(), texto) and re.search(formato, texto)
                     and re.search(rf"(?<!\d){n}\s*(resultados?|results?|outputs?)", texto, re.I))
+        if not base:
+            return False
+        res = str(f.get("resolucion") or "").strip()
+        if res:   # Omni: 360p cuesta poco pero se ve mal; solo se genera si se confirmó la resolución
+            num = re.sub(r"\D", "", res)
+            if not (re.search(rf"(?<!\d){num}\s*p\b", texto, re.I) or getattr(self, "extra_ok", False)):
+                return False
+        return True
+
+    def _opciones_extra(self) -> list[tuple[str, str]]:
+        f = self.cfg["flow"]
+        ops = []
+        if f.get("resolucion"):
+            num = re.sub(r"\D", "", str(f["resolucion"]))
+            ops.append(("resolucion", rf"(?i)^\s*{num}\s*p\b"))
+        if f.get("duracion_segundos"):
+            d = int(f["duracion_segundos"])
+            ops.append(("duracion", rf"(?i)^\s*{d}\s*(s|seg|segundos|sec|seconds)?\s*$"))
+        return ops
+
+    def _menus_ajuste(self):
+        return self.page.locator("mat-select, [role=combobox], button[aria-haspopup]")
+
+    def _menu_ajuste(self, clave: str):
+        """El desplegable de los ajustes que muestra una resolución (720p) o una duración (8s)."""
+        rx = re.compile(r"\b\d{3,4}\s*p\b" if clave == "resolucion" else r"(?<![\d:])\d{1,2}\s*(s|seg|sec)\b", re.I)
+        menus = self._menus_ajuste()
+        try:
+            for i in range(min(menus.count(), 8)):
+                el = menus.nth(i)
+                if el.is_visible() and rx.search(el.inner_text(timeout=1500) or ""):
+                    return el
+        except PWError:
+            pass
+        return None
+
+    def _extras_puestos(self) -> bool:
+        """¿Los desplegables (o las opciones marcadas) muestran la resolución y duración pedidas?"""
+        ops = self._opciones_extra()
+        if not ops:
+            return True
+        try:
+            textos = self.page.evaluate("""() => [...document.querySelectorAll(
+                'mat-select, [role=combobox], button[aria-haspopup], [aria-checked=true], [aria-selected=true], ' +
+                '[aria-pressed=true], .mat-mdc-option-active, .mdc-list-item--selected')]
+                .filter(e => e.offsetParent !== null).map(e => (e.innerText || '').trim())""")
+        except PWError:
+            return False
+        for clave, rx_op in ops:
+            if clave != "resolucion":   # la duración es lo de menos; la resolución decide calidad y costo
+                continue
+            rx = re.compile(rx_op.replace("^\\s*", "(?<![\\d:])").replace("\\s*$", ""), re.I)
+            if not any(rx.search(t) for t in textos):
+                return False
+        return True
 
     def _ajustar_agente(self) -> bool:
         """Flow con agente: Configuración de agentes → Configuración predeterminada del video →
@@ -426,12 +499,22 @@ class Flow:
                 self.captura("ajustes_video")
                 self.elegir(self.sel["opcion_formato"][f["formato"]], espera=3)
                 self.elegir(self.sel["opcion_salidas"].replace("{n}", str(f["salidas_por_prompt"])), espera=3)
-                if not self.elegir(self._patron_modelo(), espera=3):
+                if not self.elegir_ajuste(self._patron_modelo(), espera=3):
                     menu = self.buscar("abrir_modelos", espera=3, ultimo=True)
                     if menu:
                         menu.click()
                         time.sleep(0.8)
-                        self.elegir(self._patron_modelo(), espera=3)
+                        self.elegir_ajuste(self._patron_modelo(), espera=3)
+                # Omni: resolución y duración (Veo Lite no las tiene en este panel)
+                for clave, rx_op in self._opciones_extra():
+                    if not self.elegir_ajuste(rx_op, espera=2):
+                        menu = self._menu_ajuste(clave)
+                        if menu:
+                            menu.click()
+                            time.sleep(0.8)
+                            self.elegir_ajuste(rx_op, espera=3)
+                time.sleep(0.5)
+                self.extra_ok = self._extras_puestos()
                 time.sleep(1)
                 for _ in range(2):   # volver al resumen
                     if self.resumen_video():
@@ -886,7 +969,9 @@ class Flow:
                     # 24 dic: el agente preguntó qué hacer con las voces y el bot esperó 10 min por cuenta
                     log.info("El agente preguntó algo en vez de generar: %s", pregunta[:200])
                     respondido = True
-                    respuesta = ("Sí: genera ahora 1 solo video con el prompt anterior, solo con Veo 3.1 - Lite "
+                    f_ = self.cfg["flow"]
+                    calidad = f" en {f_['resolucion']}" if f_.get("resolucion") else ""
+                    respuesta = (f"Sí: genera ahora 1 solo video con el prompt anterior, solo con {f_['modelo']}{calidad} "
                                  "(no cambies de modelo ni de calidad). Si alguna referencia adjunta no es "
                                  "compatible, ignórala. No hagas más preguntas.")
                     self._escribir_prompt(respuesta)
