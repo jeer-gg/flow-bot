@@ -1002,6 +1002,25 @@ def explorar_personajes(cfg: dict) -> int:
         flow.cerrar_bienvenida()
         flow.nuevo_proyecto()
         time.sleep(3)
+        # 0) prueba del método real del bot: crear el personaje y adjuntarlo a la caja (sin enviar)
+        if foto_p:
+            ok = flow.crear_personaje(nombre_p, str(foto_p), voces.get(nombre_p, "Alnilam"),
+                                      cfg["guion"]["personajes"].get(nombre_p, "").strip())
+            paso("0a_creado", f"crear_personaje({nombre_p}) -> {ok}")
+            puesto = flow.adjuntar_personaje(nombre_p) if ok else False
+            paso("0b_adjuntado", f"adjuntar_personaje({nombre_p}) -> {puesto} (NO se envía)")
+            try:
+                clic(r"(?i)^\W*(accessibility_new)?\s*(personajes|characters)$")
+                b = flow.page.get_by_text(re.compile(rf"\b{re.escape(nombre_p)}\b"))
+                if b.count():
+                    b.last.click()
+                    time.sleep(3)
+                    paso("0c_ficha", f"ficha guardada de {nombre_p} (voz, info)")
+                    clic(r"(?i)^(atr[aá]s|back)$")
+            except Exception as e:  # noqa: BLE001
+                log.warning("personajes ficha: %s", e)
+            flow.page.reload(wait_until="domcontentloaded")   # descarta lo adjuntado sin enviar
+            time.sleep(5)
         # A) personaje con la foto del elenco
         if not abrir_formulario():
             paso("a0_sin_formulario", "no pude abrir 'Personaje nuevo'")
