@@ -988,14 +988,26 @@ def explorar_personajes(cfg: dict) -> int:
             clic(r"(?i)personajes|characters")
         paso("1_seccion", "sección Personajes")
         # 2) nuevo personaje (o el formulario vacío que ya muestra)
-        clic(r"(?i)nuevo personaje|new character|crear (un )?personaje|create (a )?character")
+        clic(r"(?i)personaje nuevo|nuevo personaje|new character|crear (un )?personaje|create (a )?character")
         paso("2_nuevo", "formulario de personaje nuevo")
         # 3) descripción en la caja que tenga el formulario
-        try:
-            caja = flow.page.get_by_role("textbox").last
-            caja.click()
-            flow.page.keyboard.insert_text(ficha or "a beautiful Latina woman about 27 years old")
-            time.sleep(1.5)
+        try:   # la caja del formulario del personaje, NUNCA la del agente ("¿Qué quieres crear?")
+            cajas = flow.page.locator("textarea, [role=textbox], [contenteditable=true], input[type=text]")
+            escrita = False
+            for k in range(cajas.count()):
+                c = cajas.nth(k)
+                etiqueta = (c.get_attribute("aria-label") or "") + (c.get_attribute("placeholder") or "")
+                if not c.is_visible() or re.search(r"(?i)qu[eé] quieres crear|what do you want to create|texto editable|buscar|search", etiqueta):
+                    continue
+                if c.evaluate("e => !!e.closest('[class*=agent], [class*=chat]')"):
+                    continue
+                c.click()
+                flow.page.keyboard.insert_text(ficha or "a beautiful Latina woman about 27 years old")
+                escrita = True
+                time.sleep(1.5)
+                break
+            if not escrita:
+                tg.avisar("personajes: no encontré la caja de descripción del formulario (no escribí nada)")
         except PWError as e:
             log.warning("personajes descripción: %s", e)
         paso("3_descripcion", "descripción escrita")
