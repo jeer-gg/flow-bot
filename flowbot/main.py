@@ -598,7 +598,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                 for quien, cara in (rev.get("caras") or {}).items():
                                     if quien in escena["personajes"] and quien not in fotos:
                                         f = elenco.foto_desde_clip(cfg, quien, destino, cara.get("segundo"),
-                                                                   cara.get("lado", "center"))
+                                                                   cara.get("lado", "center"), cara.get("altura"))
                                         if f:
                                             fotos[quien] = f
                             estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))

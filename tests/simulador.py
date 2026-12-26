@@ -263,6 +263,14 @@ $('#generar').onclick = async () => {
     b.innerText = prompt + '\n\nNecesitas 10 créditos para generar este video con Veo 3.1 - Lite, pero solo te quedan 6 créditos. ¿Prefieres generar con Omni 1.2 Flash (6s, 360p — 6 créditos)?';
     document.body.appendChild(b); return;
   }
+  if (MODO.agente_error && !window.__errorDado) {   // 26 dic: "Se produjo un error. Vuelve a intentarlo" + Reintentar
+    window.__errorDado = true; $('#prompt').value = '';
+    const b = document.createElement('div'); b.className = 'chat';
+    b.innerText = prompt + '\n\nSe produjo un error. Vuelve a intentarlo.';
+    const r = document.createElement('button'); r.textContent = 'Reintentar';
+    r.onclick = () => { r.remove(); $('#prompt').value = prompt; window.__enviarPorEnter = true; $('#generar').onclick(); };
+    b.appendChild(r); document.body.appendChild(b); return;
+  }
   if (MODO.agente_pregunta && !window.__preguntado) {   // 24 dic: el agente contesta con una pregunta
     window.__preguntado = true; $('#prompt').value = '';
     const b = document.createElement('div'); b.className = 'chat';

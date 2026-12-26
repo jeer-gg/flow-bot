@@ -42,11 +42,13 @@ Responde SOLO con JSON:
  "correccion": "in English: one or two sentences to add to the prompt to fix it (if rehacer)",
  "nota_continuidad": "in English: what the next clips must keep (who stands where, outfits as they
    really came out, objects in hands, mood), max 40 words",
- "caras": {"Nombre": {"segundo": 0-7, "lado": "left" | "center" | "right"}},
+ "caras": {"Nombre": {"segundo": 0-7, "lado": "left" | "center" | "right", "altura": 0.0-1.0}},
  "calidad": 1-10}
 En "caras" pon, para cada personaje que se ve bien y COINCIDE con su ficha, el segundo de la hoja donde
-mejor se le ve la cara de frente y de qué lado del cuadro está (se usará como foto de referencia para los
-próximos clips; si no coincide con la ficha, no lo pongas)."""
+mejor se le ve la cara de frente, con gesto neutro y SIN manos en la cara o el pecho, de qué lado del cuadro
+está y a qué altura está el centro de su cara (0 = arriba del cuadro, 1 = abajo). Se usará como foto de
+referencia para los próximos clips; si no coincide con la ficha o solo se ve de cerca la boca o el cuello,
+no lo pongas."""
 
 
 def _cuadros(clip: str, carpeta: Path, nombre: str) -> list[str]:

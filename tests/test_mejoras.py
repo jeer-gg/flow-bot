@@ -644,3 +644,17 @@ def test_omni_720p_se_pone_y_se_verifica(cfg, sim, tmp_path):
     g = sim.generaciones[0]
     assert g["modelo"] == "Omni 1.2 Flash" and g["res"] == "720p" and g["asp"] == "9:16" and g["n"] == 1
     assert "8 segundos" in g["prompt"] and "nunca 360p" in g["prompt"]
+
+
+def test_error_del_agente_usa_reintentar(cfg, sim, tmp_path):
+    """26 dic: el agente dijo "Se produjo un error. Vuelve a intentarlo": se toca Reintentar (no se le contesta
+    "genera con el prompt anterior", porque pierde el prompt) y sale 1 solo video."""
+    sim.modo.update({"agente": True, "agente_error": True})
+    cfg["flow"]["espera_maxima_segundos"] = 120
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        assert f.generar("Valeria mira a Don Aurelio", str(tmp_path / "a.mp4"))
+    assert len(sim.generaciones) == 1

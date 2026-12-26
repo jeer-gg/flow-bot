@@ -34,7 +34,27 @@ def carpeta(cfg: dict) -> Path:
 
 def foto(cfg: dict, nombre: str) -> Path | None:
     p = carpeta(cfg) / f"{_slug(nombre)}.png"
-    return p if p.exists() and p.stat().st_size > 5000 else None
+    if not (p.exists() and p.stat().st_size > 5000):
+        return None
+    alto, ancho = _medidas(p)
+    if ancho and alto / ancho > 1.6:
+        # 26 dic: las fotos sacadas de un clip eran una tira alta (boca, cuello y una mano en el pecho): Flow
+        # mostraba al personaje sin cara y Omni copiaba el gesto. Se descarta y se vuelve a sacar bien.
+        log.info("Descarto la foto de %s (recorte viejo de clip, demasiado alto)", nombre)
+        p.unlink(missing_ok=True)
+        return None
+    return p
+
+
+def _medidas(p: Path) -> tuple[int, int]:
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height", "-of", "csv=p=0", str(p)], capture_output=True, text=True,
+                           timeout=20)
+        w, h = (int(x) for x in r.stdout.strip().split(",")[:2])
+        return h, w
+    except Exception:  # noqa: BLE001
+        return 0, 0
 
 
 def _slug(n: str) -> str:
@@ -135,7 +155,7 @@ def preparar_lugar(cfg: dict, clave_lugar: str, descripcion: str, api_base: str 
     return None
 
 
-def foto_desde_clip(cfg: dict, nombre: str, clip: str, segundo, lado: str) -> str | None:
+def foto_desde_clip(cfg: dict, nombre: str, clip: str, segundo, lado: str, altura=None) -> str | None:
     """Respaldo sin costo: si Gemini no pudo hacer la foto del personaje, se toma del primer clip donde
     salió bien (el supervisor dice en qué segundo y de qué lado). Queda guardada para todos los días."""
     if nombre not in cfg["guion"]["personajes"] or foto(cfg, nombre):
@@ -144,8 +164,13 @@ def foto_desde_clip(cfg: dict, nombre: str, clip: str, segundo, lado: str) -> st
         t = max(0.3, min(7.6, float(segundo) + 0.5))
     except (TypeError, ValueError):
         t = 3.5
-    recorte = {"left": "iw*0.62:ih:0:0", "right": "iw*0.62:ih:iw*0.38:0"}.get(str(lado).lower(),
-                                                                                "iw*0.62:ih:iw*0.19:0")
+    # retrato 3:4 (cabeza, hombros y pecho) con la cara en el tercio de arriba, no una tira de todo el alto
+    x = {"left": "0", "right": "iw*0.38"}.get(str(lado).lower(), "iw*0.19")
+    try:
+        cy = max(0.12, min(0.7, float(altura)))
+    except (TypeError, ValueError):
+        cy = 0.3
+    recorte = rf"iw*0.62:iw*0.8267:{x}:max(0\,min(ih-iw*0.8267\,ih*{cy:.3f}-iw*0.8267*0.38))"
     destino = carpeta(cfg) / f"{_slug(nombre)}.png"
     try:
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{t:.2f}", "-i", clip, "-frames:v", "1",

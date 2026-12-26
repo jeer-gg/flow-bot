@@ -936,8 +936,16 @@ class Flow:
                 derechos.get_by_role("button", name=rx(r"^(i agree|acepto|aceptar|de acuerdo|estoy de acuerdo)$")).first.click()
             # la ficha del personaje aparece con "Selecciona una voz" cuando la foto terminó de subir
             ficha = self.page.get_by_role("button", name=rx(r"selecciona(r)? una voz|select a voice"))
+            rx_famoso = rx(r"prominent people|personas (conocidas|famosas|destacadas)|figuras p[uú]blicas")
             fin = time.time() + 60
             while time.time() < fin and not ficha.count():
+                if self.page.get_by_text(rx_famoso).count():
+                    # 26 dic: "Flow doesn't support uploading or referencing photos of prominent people":
+                    # esa cara (aunque sea inventada) no se puede usar como referencia en esta cuenta
+                    log.info("Flow no acepta la foto de %s (la toma por persona famosa)", nombre)
+                    self.fotos_bloqueadas = getattr(self, "fotos_bloqueadas", set()) | {nombre}
+                    self._salir_personaje()
+                    return False
                 time.sleep(1.5)
             if not ficha.count():
                 log.info("La foto de %s no terminó de subir", nombre)
@@ -1033,7 +1041,7 @@ class Flow:
             if (self.crear_personaje(r["personaje"], r["ruta"], r.get("voz_pj", ""), r.get("info", ""))
                     and self.adjuntar_personaje(r["personaje"])):
                 puestas.append(r)
-            else:
+            elif r["personaje"] not in getattr(self, "fotos_bloqueadas", set()):
                 refs.insert(0, {"ruta": r["ruta"], "es": r["es_foto"]})
         con_voz = getattr(self, "voz_en_personaje", set())
         refs = [r for r in refs if not (r.get("voz") and r.get("quien") in con_voz
@@ -1088,7 +1096,7 @@ class Flow:
                 self.page.keyboard.press("Enter")
 
         fin = time.time() + self.cfg["flow"]["espera_maxima_segundos"]
-        inicio_espera, respondido = time.time(), False
+        inicio_espera, respondido, reintentado, errores_vistos = time.time(), False, False, 0
         umbral = min(45, max(4, self.cfg["flow"]["espera_maxima_segundos"] * 0.2))   # cuándo mirar si preguntó
         ultima_mirada = 0.0
         while time.time() < fin:
@@ -1102,6 +1110,21 @@ class Flow:
                 if cola and rx_cred.search(cola):
                     # 25 dic: "Necesitas 10 créditos… solo te quedan 6" y ofrece Omni 360p: nunca aceptar otro modelo
                     raise SinCreditos("Flow dice que no quedan créditos suficientes: " + cola[:200])
+                n_err = len(re.findall(r"(?i)se produjo un error|something went wrong|an error occurred|"
+                                       r"ocurri[oó] un error", cola or ""))
+                if n_err > errores_vistos:
+                    errores_vistos = n_err
+                    # 26 dic: "Se produjo un error. Vuelve a intentarlo" (cuentas 2 y 3). Contestarle "genera con
+                    # el prompt anterior" no sirve (el agente pierde el prompt): se usa su botón Reintentar una vez;
+                    # si vuelve a fallar, se trata como bloqueo y la escena se reintenta sin referencias.
+                    if not reintentado and self._clic_reintentar():
+                        reintentado = True
+                        log.info("El agente de Flow dio error: toqué Reintentar")
+                        inicio_espera = time.time()
+                        fin = max(fin, time.time() + self.cfg["flow"]["espera_maxima_segundos"])
+                        continue
+                    raise FalloGeneracion("El agente de Flow dio error con esta escena (bloqueo probable por las "
+                                          "referencias); la reintento sin fotos")
                 if pregunta and not respondido:
                     # 24 dic: el agente preguntó qué hacer con las voces y el bot esperó 10 min por cuenta
                     log.info("El agente preguntó algo en vez de generar: %s", pregunta[:200])
@@ -1333,6 +1356,17 @@ class Flow:
                 time.sleep(4)
         except PWError as e:
             log.warning("No pude volver al proyecto: %s", e)
+
+    def _clic_reintentar(self) -> bool:
+        """El botón Reintentar del último error del agente (si está a la vista)."""
+        try:
+            b = self.page.get_by_role("button", name=re.compile(r"^\s*(reintentar|retry|try again)\s*$", re.I))
+            if b.count() and b.last.is_visible():
+                b.last.click(timeout=5000)
+                return True
+        except PWError:
+            pass
+        return False
 
     def _pedido_calidad(self) -> str:
         """Omni: la resolución y la duración no están en los ajustes; se le piden al agente."""
