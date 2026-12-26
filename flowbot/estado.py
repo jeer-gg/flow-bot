@@ -39,19 +39,18 @@ def _perfil(raiz: Path) -> list[Path]:
     return out
 
 
-def _episodios(raiz: Path) -> list[Path]:
-    ep = raiz / "episodios"
-    if not ep.exists():
-        return []
-    out = [p for p in (ep / "historial.json", ep / ".telegram_offset", ep / "tendencias.json") if p.exists()]
-    # pausas por "actividad inusual" de Google y marcas de "sin créditos hoy" (valen para la próxima corrida)
+def _novela(ep: Path, global_: bool) -> list[Path]:
+    """Lo que hay que guardar de una carpeta de novela (la de antes, o c1, c2… si cada cuenta hace la suya)."""
+    out = [p for p in (ep / "historial.json", ep / "proyecto_flow.txt") if p.exists()]
+    if global_:
+        out += [p for p in (ep / ".telegram_offset", ep / "tendencias.json", ep / "notas.json") if p.exists()]
+    # pausas por "actividad inusual" de Google y marcas de "sin créditos" (valen para la próxima corrida)
     out += sorted(ep.glob(".pausa_google-*")) + sorted(ep.glob(".sin_creditos*"))
     if (ep / "aprendizaje.json").exists():
         out.append(ep / "aprendizaje.json")   # lecciones del director (la fórmula que va mejorando)
-    if (ep / "notas.json").exists():
-        out.append(ep / "notas.json")   # tus notas de Telegram para los guiones
-    out += sorted(ep.glob("elenco/*/*.png")) + sorted(ep.glob("biblia/*.json"))   # caras y plan de la novela   # fotos fijas del elenco (misma cara en todas las escenas)
+    out += sorted(ep.glob("elenco/*/*.png")) + sorted(ep.glob("biblia/*.json"))   # caras y plan de la novela
     dias = sorted((d for d in ep.iterdir() if d.is_dir() and d.name[:4].isdigit()), reverse=True)
+    en_novela = not global_
     for n, dia in enumerate(dias):
         est = dia / "estado.json"
         if not est.exists():
@@ -60,11 +59,24 @@ def _episodios(raiz: Path) -> list[Path]:
             enviado = json.loads(est.read_text(encoding="utf-8")).get("enviado")
         except ValueError:
             enviado = True
-        if n >= DIAS_RESUMEN:
+        if n >= DIAS_RESUMEN and (enviado or not en_novela):
             continue
         out.append(est)
-        if not enviado and n <= DIAS_CLIPS:  # episodio a medias reciente: clips para retomarlo
+        # episodio a medias: sus clips (ya pagados) para retomarlo; en las novelas por cuenta un episodio
+        # tarda varios días, así que se guardan mientras no se termine
+        if not enviado and (n <= DIAS_CLIPS or en_novela):
             out += sorted((dia / "clips").glob("*.mp4"))
+    return out
+
+
+def _episodios(raiz: Path) -> list[Path]:
+    ep = raiz / "episodios"
+    if not ep.exists():
+        return []
+    out = _novela(ep, True)
+    for sub in sorted(ep.glob("c[0-9]*")):
+        if sub.is_dir():
+            out += _novela(sub, False)
     return out
 
 

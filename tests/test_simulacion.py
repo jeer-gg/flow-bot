@@ -545,3 +545,34 @@ def test_personajes_de_flow_se_crean_una_vez_y_van_en_cada_escena(cfg, sim):
     # tras un personaje, el último cuadro igual se sube (el panel quedaba en la pestaña Personajes)
     assert any(any("cuadro_" in a for a in g["adjuntos"]) and any(a.startswith("pj:") for a in g["adjuntos"])
                for g in gens[1:])
+
+
+def test_cada_cuenta_hace_su_propia_novela_en_varios_dias(cfg, sim):
+    """26 dic: cada cuenta hace su novela (su elenco, su temporada, su carpeta) con sus créditos; un episodio
+    de 9 escenas tarda varios días y al terminarse se manda. Una cuenta sin créditos no frena a la otra."""
+    from flowbot import config as cfgmod
+    cfg["novelas"] = {"activo": True, "escenas_por_episodio": 9, "dias_maximos": 10,
+                      "elencos": {1: ["Rodrigo", "Valeria", "Leonardo"], 2: ["Fernanda", "Bruno", "Paloma"]}}
+    cfg["guion"]["biblia"] = False
+    sim.creditos_cuenta = {"1": 50, "2": 50}
+    iniciar_sesion(cfg)
+    iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
+    assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
+    gens = [g for g in sim.generaciones if "error" not in g]
+    hechas1, hechas2 = [g["cuenta"] for g in gens].count("1"), [g["cuenta"] for g in gens].count("2")
+    assert 3 <= hechas1 < 9 and 3 <= hechas2 < 9
+    assert not [x for x in sim.telegram if x[0] == "sendVideo"]            # 5 de 9: todavía no se manda
+    textos = " ".join(json.dumps(x[1], ensure_ascii=False) for x in sim.telegram)
+    assert "novela de la cuenta 1" in textos and "novela de la cuenta 2" in textos
+    for g in gens:   # cada novela con su elenco
+        otros = ("Fernanda", "Bruno", "Paloma") if g["cuenta"] == "1" else ("Rodrigo", "Valeria", "Leonardo")
+        assert not any(f"{n}:" in g["prompt"] for n in otros), g["prompt"][:300]
+    base = Path(cfg["carpetas"]["salida"])
+    assert (base / "c1" / "2026-12-20" / "estado.json").exists() and (base / "c2" / "2026-12-20" / "estado.json").exists()
+    # al otro día se renuevan los créditos: cada una termina su episodio y se mandan los dos
+    sim.creditos_cuenta = {"1": 50, "2": 50}
+    assert main.correr(cfg, "2026-12-21") == main.SALIDA_OK
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 2
+    for k in (1, 2):
+        e = json.loads((base / f"c{k}" / "2026-12-20" / "estado.json").read_text())
+        assert e["enviado"] and len(e["clips"]) == 9

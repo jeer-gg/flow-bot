@@ -182,7 +182,7 @@ def _bloque_tendencias(cfg: dict) -> str:
     except Exception:  # noqa: BLE001
         pass
     try:   # tus notas por Telegram ("nota: ...") mandan por encima de todo
-        notas = json.loads((Path(cfg["carpetas"]["salida"]).expanduser() / "notas.json").read_text(encoding="utf-8"))
+        notas = json.loads((__import__("flowbot.config", fromlist=["x"]).carpeta_global(cfg) / "notas.json").read_text(encoding="utf-8"))
         if notas.get("notas"):
             partes.append("NOTAS DEL PRODUCTOR (obligatorias, por encima de las lecciones):\n"
                           + "\n".join(f"- {n}" for n in notas["notas"][-15:]))

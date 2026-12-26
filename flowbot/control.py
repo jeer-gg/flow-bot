@@ -45,7 +45,7 @@ def url_del_tunel(texto: str) -> str | None:
 
 def bot_ocupado(cfg: dict) -> bool:
     """True si una corrida tiene tomado el candado (y por tanto el perfil de Chromium)."""
-    ruta = Path(cfg["carpetas"]["salida"]) / ".candado"
+    ruta = cfgmod.carpeta_global(cfg) / ".candado"
     if not ruta.exists():
         return False
     with open(ruta, "a") as fh:
@@ -98,7 +98,7 @@ class LoginRemoto:
     def iniciar(self) -> str:
         nav = self.cfg["navegador"]
         # mientras inicias sesión, la corrida diaria no puede tocar el perfil de Chromium
-        ruta = Path(self.cfg["carpetas"]["salida"]) / ".candado"
+        ruta = cfgmod.carpeta_global(self.cfg) / ".candado"
         ruta.parent.mkdir(parents=True, exist_ok=True)
         self._candado = open(ruta, "a")
         try:
@@ -193,7 +193,7 @@ class Control:
         self.chat = str(cfg["secretos"]["telegram_chat"])
         self.api = api.rstrip("/")
         self.scripts = script_dir or RAIZ / "scripts"
-        self.offset_ruta = Path(cfg["carpetas"]["salida"]) / ".telegram_offset"
+        self.offset_ruta = cfgmod.carpeta_global(cfg) / ".telegram_offset"
         self.login: LoginRemoto | None = None
         self.login_hasta = 0.0
         self.trabajo: threading.Thread | None = None

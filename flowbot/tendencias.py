@@ -48,7 +48,8 @@ def _ajustes(cfg: dict) -> dict:
 
 
 def ruta(cfg: dict) -> Path:
-    return Path(cfg["carpetas"]["salida"]) / ARCHIVO
+    from .config import carpeta_global
+    return carpeta_global(cfg) / ARCHIVO
 
 
 def leer(cfg: dict) -> dict:

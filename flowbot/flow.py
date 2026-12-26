@@ -386,6 +386,27 @@ class Flow:
         if not self.buscar("caja_prompt", espera=60):
             raise ErrorFlow("No apareció la caja del prompt al crear el proyecto")
 
+    def abrir_proyecto(self, url: str) -> bool:
+        """Vuelve al proyecto de Flow de esta novela (sus personajes y sus videos siguen ahí)."""
+        if not url or "/project/" not in url:
+            return False
+        try:
+            self.page.goto(_con_idioma(url), wait_until="domcontentloaded")
+        except PWError as e:
+            log.info("No pude abrir el proyecto guardado: %s", str(e)[:120])
+            return False
+        time.sleep(4)
+        self.cerrar_bienvenida()
+        if "/project/" not in self.page.url or not self.buscar("caja_prompt", espera=45):
+            log.info("El proyecto guardado ya no abre (¿se borró?); hago uno nuevo")
+            return False
+        log.info("Abrí el proyecto de la novela: %s", self.page.url.split("?")[0])
+        return True
+
+    def url_proyecto(self) -> str:
+        u = self.page.url.split("?")[0]
+        return u if "/project/" in u else ""
+
     def _paso(self, nombre: str, ok: bool) -> None:
         if ok:
             log.info("ajuste ok: %s", nombre)
@@ -881,6 +902,16 @@ class Flow:
                 return False
             sec.first.click()
             time.sleep(2)
+            # proyecto que ya se usó otro día: si el personaje ya está, no se crea otro igual
+            ya = self.page.locator("flow-grid-tile-container, [role=group]").filter(
+                has_text=re.compile(rf"^\W*(accessibility_new)?\s*{re.escape(nombre)}\s*$", re.I))
+            if not ya.count():
+                ya = self.page.get_by_text(re.compile(rf"^\s*{re.escape(nombre)}\s*$"))
+            if ya.count():
+                self.personajes_creados = getattr(self, "personajes_creados", set()) | {nombre}
+                log.info("El personaje %s ya estaba en el proyecto", nombre)
+                self._volver_a_todo()
+                return True
             nuevo = self.page.get_by_role("button", name=rx(r"personaje nuevo|new character|create character"))
             if not nuevo.count():
                 log.info("No vi 'Personaje nuevo'")

@@ -92,7 +92,7 @@ def episodio_pendiente(base: Path, hoy: str) -> str | None:
 
 def guardar_notas(cfg: dict, tg) -> list[str]:
     """Guarda tus "nota: ..." de Telegram (para el guion de hoy y los siguientes). Devuelve las nuevas."""
-    ruta = Path(cfg["carpetas"]["salida"]).expanduser() / "notas.json"
+    ruta = cfgmod.carpeta_global(cfg) / "notas.json"
     try:
         datos = json.loads(ruta.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -216,6 +216,18 @@ def motivo_nada_hoy(cfg: dict, hoy: str | None = None) -> str:
     """Por qué no hay nada que hacer ahora (para el registro de GitHub), o '' si hay trabajo."""
     hoy = hoy or dt.date.today().isoformat()
     base = Path(cfg["carpetas"]["salida"])
+    if cfgmod.novelas_activas(cfg):   # cada cuenta su novela: hay trabajo si alguna tiene créditos
+        horas = []
+        for k in cfgmod.cuentas_activas(cfg):
+            base_k = base / f"c{k}"
+            if not (_sin_creditos_cuenta(base_k, hoy, k) or _en_pausa(base_k, k)):
+                return ""
+            try:
+                partes = _marca(base_k, k).read_text().split()
+                horas.append(f"cuenta {k}: {partes[1][11:16]} UTC" if len(partes) > 1 else f"cuenta {k}: mañana")
+            except OSError:
+                horas.append(f"cuenta {k}: en pausa")
+        return "Ninguna cuenta tiene créditos de Flow ahora. Se renuevan: " + ", ".join(horas) + "."
     if _enviado(_json(base / hoy / "estado.json", {})):
         return "El episodio de hoy ya se envió."
     cuentas = cfgmod.cuentas_activas(cfg)
@@ -284,6 +296,110 @@ def _sin_tiempo(inicio: float) -> bool:
 
 
 def correr(cfg: dict, hoy: str | None = None) -> int:
+    """Con novelas activas, cada cuenta hace su propia novela (su elenco, su historia y su proyecto de Flow)
+    con sus créditos del día; si no, todas las cuentas hacen juntas un mismo episodio."""
+    if not cfgmod.novelas_activas(cfg):
+        return _correr_episodio(cfg, hoy)
+    _migrar_a_novelas(cfg)
+    activas = cfgmod.cuentas_activas(cfg)
+    pedida = _cuenta_inicial()
+    orden = ([pedida] if pedida in activas else []) + [k for k in activas if k != pedida]
+    resultados = []
+    hubo_flow = False
+    for k in orden:
+        cfg_k = cfgmod.con_novela(cfg, k)
+        base_k = Path(cfg_k["carpetas"]["salida"])
+        base_k.mkdir(parents=True, exist_ok=True)
+        if _sin_creditos_cuenta(base_k, hoy or dt.date.today().isoformat(), k) or _en_pausa(base_k, k):
+            log.info("Novela de la cuenta %d: sin créditos o en pausa ahora", k)
+            continue
+        if hubo_flow:   # no saltar de una cuenta a otra al instante desde la misma casa
+            time.sleep(random.uniform(*cfg["flow"].get("pausa_entre_cuentas", [180, 480])))
+        log.info("===== Novela de la cuenta %d (temporada %s) =====", k, cfg_k["guion"]["temporada"])
+        hubo_flow = True
+        hoy_k = hoy or dt.date.today().isoformat()
+        dias_k = int((cfg.get("novelas") or {}).get("dias_maximos", 10))
+        for vuelta in range(2):   # si terminó un episodio y le quedan créditos, empieza el siguiente
+            try:
+                r = _correr_episodio(cfg_k, hoy)
+            except SystemExit:
+                raise
+            except Exception as e:  # noqa: BLE001  (una novela con problemas no frena a las demás)
+                log.exception("Novela de la cuenta %d: %s", k, e)
+                _telegram(cfg).avisar(f"flow-bot: la novela de la cuenta {k} tuvo un error: {str(e)[:300]}")
+                r = SALIDA_ERROR
+            if (r != SALIDA_OK or _sin_creditos_cuenta(base_k, hoy_k, k) or _en_pausa(base_k, k)
+                    or _episodio_en_curso(base_k, hoy_k, dias_k) or _sin_tiempo(time.time())):
+                break
+            log.info("Novela de la cuenta %d: episodio terminado y quedan créditos; empiezo el siguiente", k)
+        resultados.append(r)
+        if _sin_tiempo(time.time()):
+            log.info("Se acaba el tiempo de la corrida: las demás novelas siguen en la próxima")
+            break
+    if not resultados:
+        return SALIDA_OK
+    if all(r == SALIDA_SESION for r in resultados):
+        return SALIDA_SESION
+    return SALIDA_OK if any(r == SALIDA_OK for r in resultados) else resultados[-1]
+
+
+def _migrar_a_novelas(cfg: dict) -> None:
+    """Una sola vez: lo que había antes (temporada, fotos, historial, episodio a medias) pasa a la novela de la
+    cuenta 1, que sigue esa misma historia."""
+    base = Path(cfg["carpetas"]["salida"])
+    c1 = base / "c1"
+    if c1.exists():
+        return
+    c1.mkdir(parents=True)
+    for nombre in ("historial.json", "aprendizaje.json"):
+        if (base / nombre).exists():
+            shutil.copy2(base / nombre, c1 / nombre)
+    for sub in ("biblia", "elenco"):
+        if (base / sub).is_dir():
+            shutil.copytree(base / sub, c1 / sub, dirs_exist_ok=True)
+    for m in list(base.glob(".sin_creditos*")) + list(base.glob(".pausa_google-*")):
+        k = m.name.rsplit("-", 1)[-1] if "-" in m.name else "1"
+        destino = base / f"c{k if k.isdigit() else 1}"
+        destino.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(m, destino / m.name)
+    for d in sorted(base.iterdir()):
+        if d.is_dir() and d.name[:4].isdigit():
+            e = _json(d / "estado.json", {})
+            if e.get("episodio") and not e.get("enviado"):
+                shutil.copytree(d, c1 / d.name, dirs_exist_ok=True)
+                log.info("El episodio a medias del %s pasa a la novela de la cuenta 1", d.name)
+    log.info("Novelas por cuenta: la temporada anterior sigue en la cuenta 1")
+
+
+def _episodio_en_curso(base: Path, hoy: str, dias: int) -> str | None:
+    """Novela por cuenta: la carpeta del episodio sin terminar más reciente (aunque aún no tenga clips)."""
+    try:
+        d_hoy = dt.date.fromisoformat(hoy)
+    except ValueError:
+        return None
+    for d in sorted((x for x in base.iterdir() if x.is_dir() and x.name[:4].isdigit()), reverse=True):
+        try:
+            if (d_hoy - dt.date.fromisoformat(d.name[:10])).days > dias:
+                continue
+        except ValueError:
+            continue
+        e = _json(d / "estado.json", {})
+        if e.get("episodio") and not e.get("enviado") and not e.get("omitido"):
+            return d.name
+    return None
+
+
+def _carpeta_nueva(base: Path, hoy: str) -> str:
+    """Nombre para un episodio nuevo: la fecha, o fecha-2, fecha-3… si ese día ya se terminó otro."""
+    if not (base / hoy).exists():
+        return hoy
+    k = 2
+    while (base / f"{hoy}-{k}").exists():
+        k += 1
+    return f"{hoy}-{k}"
+
+
+def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
     from .flow import (SESION_ABIERTA, SESION_CERRADA, ActividadInusual, ErrorFlow, FalloGeneracion, Flow,
                        SinCreditos)
     inicio_corrida = time.time()
@@ -303,17 +419,26 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         log.warning("No pude leer las notas de Telegram: %s", e)
     base = Path(cfg["carpetas"]["salida"])
     hoy = hoy or dt.date.today().isoformat()
-    if _enviado(_json(base / hoy / "estado.json", {})):
+    novela = cfg.get("_novela")
+    dias_max = int((cfg.get("novelas") or {}).get("dias_maximos", 10)) if novela else DIAS_PARA_RETOMAR
+    if novela:
+        if _sin_creditos_hoy(base, hoy, cfgmod.cuentas_activas(cfg)):
+            log.info("Novela %s: sin créditos de Flow ahora", novela)
+            return SALIDA_OK
+        dia = _episodio_en_curso(base, hoy, dias_max) or _carpeta_nueva(base, hoy)
+        hoy_real = hoy
+    elif _enviado(_json(base / hoy / "estado.json", {})):
         log.info("El episodio de %s ya se envió.", hoy)
         return SALIDA_OK
-    if _json(base / hoy / "estado.json", {}).get("omitido"):   # forzado: el día empieza de cero
+    if not novela and _json(base / hoy / "estado.json", {}).get("omitido"):   # forzado: el día empieza de cero
         (base / hoy / "estado.json").unlink()
         log.info("Forzado: hago el episodio de %s aunque el día se usó para terminar el anterior", hoy)
-    if _sin_creditos_hoy(base, hoy, cfgmod.cuentas_activas(cfg)):
+    if not novela and _sin_creditos_hoy(base, hoy, cfgmod.cuentas_activas(cfg)):
         log.info("Hoy ya se acabaron los créditos de Flow; se sigue mañana.")
         return SALIDA_OK
-    dia = hoy
-    if not _json(base / hoy / "estado.json", {}).get("episodio"):
+    if not novela:
+        dia = hoy
+    if not novela and not _json(base / hoy / "estado.json", {}).get("episodio"):
         pendiente = episodio_pendiente(base, hoy)
         if pendiente:
             # los clips de ese día ya costaron créditos: se termina ese episodio primero
@@ -323,11 +448,11 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     carpeta.mkdir(parents=True, exist_ok=True)
     ruta_estado = carpeta / "estado.json"
     estado = _json(ruta_estado, {"clips": {}, "fallidas": [], "enviado": False})
-    if dia != hoy:
+    if dia != hoy and not novela:
         tg.avisar(f"flow-bot: termino primero el episodio del {dia} que quedó a medias "
                   f"({len(estado['clips'])} clips ya hechos).")
 
-    n = cfgmod.escenas_por_dia(cfg)
+    n = int(cfg["creditos"]["maximo_escenas"]) if novela else cfgmod.escenas_por_dia(cfg)
     ruta_hist = base / "historial.json"
     historial = _json(ruta_hist, [])
 
@@ -414,7 +539,14 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                                   "La sesión parece seguir abierta. No gasté créditos.\n"
                                   "Corre explorar y pásale el reporte a Claude.", flow.captura("pagina_rara"))
                         return SALIDA_ERROR
-                    flow.nuevo_proyecto()
+                    # novela por cuenta: el episodio se hace entero en un mismo proyecto de Flow (el agente ve
+                    # las escenas anteriores y los personajes ya están ahí)
+                    ruta_proy = base / "proyecto_flow.txt"   # uno por novela: sirve para todos sus episodios
+                    guardado = ruta_proy.read_text().strip() if novela and ruta_proy.exists() else ""
+                    if not (guardado and flow.abrir_proyecto(guardado)):
+                        flow.nuevo_proyecto()
+                        if novela and flow.url_proyecto():
+                            ruta_proy.write_text(flow.url_proyecto())
                     flow.ajustar()
                     if cfg.get("elenco", {}).get("personajes_flow") and cfg.get("elenco", {}).get("referencias", True):
                         # 25 dic (Jeremi): cada cuenta sube de entrada a todos los personajes del episodio a su
@@ -595,17 +727,24 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     orden = sorted(estado["clips"], key=int)
     clips = [(str(_clip(carpeta, estado["clips"][i])), ep["escenas"][int(i)]["dialogo"]) for i in orden
              if _clip(carpeta, estado["clips"][i]).exists()]
+    etiqueta = f"novela de la cuenta {novela}: " if novela else ""
+    if not clips and novela and (sin_creditos or detenido):
+        log.info("Novela %s: sin clips nuevos (sin créditos o pausa); sigue en la próxima corrida", novela)
+        return SALIDA_OK
     if not clips:
-        tg.avisar("flow-bot: hoy no salió ningún clip." + (" Se acabaron los créditos de Flow." if sin_creditos
+        tg.avisar(f"flow-bot: {etiqueta}hoy no salió ningún clip." + (" Se acabaron los créditos de Flow." if sin_creditos
                   else " Flow rechazó o no terminó las escenas."))
         return SALIDA_ERROR
 
     hechos = {i for i in estado["clips"] if _clip(carpeta, estado["clips"][i]).exists()}
     faltan_n = len(ep["escenas"]) - len(hechos)
-    dias_viejo = (dt.date.fromisoformat(hoy) - dt.date.fromisoformat(dia)).days
-    if (sin_creditos or detenido) and faltan_n and dias_viejo < DIAS_PARA_RETOMAR:
+    dias_viejo = (dt.date.fromisoformat(hoy) - dt.date.fromisoformat(dia[:10])).days
+    if (sin_creditos or detenido) and faltan_n and dias_viejo < dias_max:
         # sin el final no hay gancho: mejor terminarlo después que mandarlo cojo
-        if sin_creditos:
+        if novela:
+            tg.avisar(f"flow-bot: {etiqueta}van {len(hechos)} de {len(ep['escenas'])} escenas de "
+                      f"\"{ep.get('titulo', '')}\". Sigo cuando se renueven los créditos de esa cuenta.")
+        elif sin_creditos:
             tg.avisar(f"flow-bot: se acabaron los créditos de Flow con {len(hechos)} de {len(ep['escenas'])} "
                       "escenas. Mañana termino las que faltan y te lo mando completo.\n"
                       "(Si pasa seguido, puede que Flow haya cambiado el costo por video: revisa costo_por_clip.)")
@@ -647,6 +786,9 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     if faltaron:
         nota = f"\n\n(Faltaron las escenas {', '.join(faltaron)}" + (": se acabaron los créditos)" if sin_creditos else ")")
     montaje.ajustar_peso(final)   # que Telegram lo acepte aunque dure más de 1 min
+    if novela:
+        tg.avisar(f"flow-bot: episodio terminado de la novela de la cuenta {novela} "
+                  f"(temporada {cfg['guion'].get('temporada')}): \"{ep.get('titulo', '')}\"")
     tg.video(final, texto_publicacion(ep) + nota)
     if cfg["telegram"]["enviar_clips_sueltos"]:
         for ruta, texto in clips:

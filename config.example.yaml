@@ -2,6 +2,15 @@
 # Las claves secretas (Telegram, Gemini) van en el archivo .env, no aquí.
 
 # ---------- Créditos de Flow ----------
+novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, para ver cuál funciona mejor
+  activo: true
+  escenas_por_episodio: 9    # 9 x 8 s = más de 1 minuto; se termina en varios días con los créditos de esa cuenta
+  dias_maximos: 10           # si un episodio pasa de estos días sin terminarse, se edita con lo que tenga
+  elencos:                   # actores de cada novela (no se repiten entre novelas)
+    1: ["Valeria", "Leonardo", "Don Aurelio", "Rodrigo"]
+    2: ["Fernanda", "Bruno", "Doña Remedios"]
+    3: ["Paloma", "Toño", "Don Chema"]
+    4: ["Luna", "Chuy", "Dr. Ramírez"]
 creditos:
   diarios: 50            # créditos gratis que da Flow cada día A CADA cuenta (con 2 cuentas: 100)
   costo_por_clip: 24     # Omni 1.2 Flash 720p 8 s = 24 (Veo 3.1 Lite era 10). 50/24 = 2 escenas por cuenta

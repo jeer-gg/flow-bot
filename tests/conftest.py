@@ -75,6 +75,7 @@ def cfg(sim, tmp_path, monkeypatch):
                  "modelo": "Veo 3.1 - Lite", "resolucion": "", "duracion_segundos": 0},
         "creditos": {"costo_por_clip": 10},
         "elenco": {"personajes_flow": False},             # las pruebas viejas adjuntan fotos sueltas
+        "novelas": {"activo": False},                     # las pruebas viejas: un episodio entre todas las cuentas
         "navegador": {"ejecutable": CHROME, "perfil": str(tmp_path / "perfil"), "sin_ventana": not os.environ.get("FLOWBOT_TEST_CON_VENTANA")},
         "carpetas": {"salida": str(tmp_path / "salida")},
         "telegram": {"enviar_clips_al_momento": False},   # las pruebas cuentan mensajes exactos

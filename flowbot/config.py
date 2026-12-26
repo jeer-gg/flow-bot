@@ -145,9 +145,86 @@ def cuentas(cfg: dict) -> int:
 
 
 def cuentas_activas(cfg: dict) -> list[int]:
-    """Las cuentas con sesión iniciada (la 1 siempre), en orden."""
+    """Las cuentas con sesión iniciada (la 1 siempre), en orden. En la novela de una cuenta, solo esa."""
+    if cfg.get("_solo_cuenta"):
+        return [int(cfg["_solo_cuenta"])]
     return [k for k in range(1, cuentas(cfg) + 1)
             if k == 1 or Path(os.path.expanduser(perfil_de(cfg, k))).exists()]
+
+
+def novelas_activas(cfg: dict) -> bool:
+    return bool((cfg.get("novelas") or {}).get("activo")) and not cfg.get("_solo_cuenta")
+
+
+def carpeta_global(cfg: dict) -> Path:
+    """Lo que comparten todas las novelas: notas de Telegram, tendencias, candado, offset de Telegram."""
+    return Path(os.path.expanduser(str(cfg["carpetas"].get("global") or cfg["carpetas"]["salida"])))
+
+
+def _actores_en_marcha(base: Path, temporada: str, validos: set) -> set:
+    """Personajes de la biblia y del episodio a medias de la temporada que ya estaba en marcha."""
+    import json
+    ya: set = set()
+    for b in (base / "c1" / "biblia" / f"{temporada}.json", base / "biblia" / f"{temporada}.json"):
+        try:
+            for t in json.loads(b.read_text(encoding="utf-8")).get("temporadas") or []:
+                ya |= set((t.get("personajes") or {}).keys())
+                for cap in t.get("capitulos") or []:
+                    ya |= set(cap.get("personajes") or [])
+            break
+        except (OSError, ValueError, AttributeError):
+            continue
+    for carpeta in (base / "c1", base):
+        if not carpeta.is_dir():
+            continue
+        for d in carpeta.iterdir():
+            e_ruta = d / "estado.json"
+            if d.is_dir() and d.name[:4].isdigit() and e_ruta.exists():
+                try:
+                    e = json.loads(e_ruta.read_text(encoding="utf-8"))
+                except ValueError:
+                    continue
+                if e.get("episodio") and not e.get("enviado"):
+                    for esc in e["episodio"].get("escenas") or []:
+                        ya |= set(esc.get("personajes") or [])
+    return ya & validos
+
+
+def con_novela(cfg: dict, k: int) -> dict:
+    """La configuración de la novela de la cuenta k: su carpeta, su temporada (biblia y fotos propias),
+    su elenco, sus tramas y solo esa cuenta de Flow."""
+    import copy
+    c = copy.deepcopy(cfg)
+    nov = cfg.get("novelas") or {}
+    base = Path(os.path.expanduser(str(cfg["carpetas"]["salida"])))
+    c["carpetas"]["global"] = str(base)
+    c["carpetas"]["salida"] = str(base / f"c{k}")
+    c["_solo_cuenta"] = k
+    c["_novela"] = k
+    g = c["guion"]
+    if k != 1:   # la cuenta 1 sigue con la temporada que ya estaba en marcha
+        g["temporada"] = f"{g.get('temporada', 't')}-c{k}"
+    elencos = {int(a): list(b) for a, b in (nov.get("elencos") or {}).items()}
+    # la novela que ya estaba en marcha (cuenta 1) se queda con todos los actores que ya salen en ella
+    ya = _actores_en_marcha(base, str(cfg["guion"].get("temporada", "t")), set(cfg["guion"]["personajes"]))
+    for otra in elencos:
+        elencos[otra] = [n for n in elencos[otra] if n not in ya] if otra != 1 else elencos[otra] + sorted(ya - set(elencos[otra]))
+    nombres = [n for n in elencos.get(k, []) if n in g["personajes"]]
+    if not nombres:   # sin elenco escrito: se reparten los actores entre las cuentas
+        todos = list(g["personajes"])
+        n_c = max(1, cuentas(cfg))
+        nombres = todos[(k - 1) % n_c::n_c]
+    for clave in ("personajes", "voces", "voces_flow", "perfiles"):
+        if isinstance(g.get(clave), dict):
+            g[clave] = {n: v for n, v in g[clave].items() if n in nombres}
+    if isinstance(g.get("principales"), list):
+        g["principales"] = [n for n in g["principales"] if n in nombres] or nombres[:3]
+    tropos = list(g.get("tropos") or [])
+    if tropos and k != 1:   # cada novela empieza por tramas distintas (todas siguen disponibles)
+        rot = (k - 1) * max(1, len(tropos) // 4)
+        g["tropos"] = tropos[rot:] + tropos[:rot]
+    c["creditos"]["maximo_escenas"] = int(nov.get("escenas_por_episodio", c["creditos"]["maximo_escenas"]))
+    return c
 
 
 def perfil_de(cfg: dict, k: int) -> str:

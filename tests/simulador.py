@@ -368,9 +368,13 @@ def _biblia_falsa() -> dict:
             "capitulos": caps}
 
 
-def _respuesta_gemini(n: int, parte: int = 1) -> dict:
+def _respuesta_gemini(n: int, parte: int = 1, pedido: str = "") -> dict:
     escenas = []
-    nombres = ["Rodrigo", "Valeria", "Leonardo"]
+    # como un guionista de verdad: usa los actores del ELENCO que le dan (cada novela tiene el suyo)
+    bloque = pedido.split("ELENCO", 1)[1][:2500] if "ELENCO" in pedido else ""
+    nombres = list(dict.fromkeys(re.findall(r"\n- ([^:\n]+):", bloque)))[:3] or ["Rodrigo", "Valeria", "Leonardo"]
+    while len(nombres) < 3:
+        nombres.append(nombres[0])
     for i in range(n):
         habla = nombres[i % 3]
         escenas.append({
@@ -580,7 +584,7 @@ def crear_servidor(estado: Estado) -> ThreadingHTTPServer:
                     return self._enviar(200, {"candidates": [{"content": {"parts": [{"text": texto}]}}]})
                 n = int(re.search(r"exactamente (\d+) escenas", pedido).group(1))
                 parte = int((re.search(r"PARTE (\d+)", pedido) or re.search(r"CAPÍTULO (\d+)", pedido)).group(1))
-                resp = estado.gemini["respuesta"] or _respuesta_gemini(n, parte)
+                resp = estado.gemini["respuesta"] or _respuesta_gemini(n, parte, pedido)
                 texto = json.dumps(resp, ensure_ascii=False)
                 if estado.gemini["envoltura"]:
                     texto = "Aquí tienes:\n```json\n" + texto + "\n```"
