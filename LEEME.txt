@@ -1,0 +1,1 @@
+Reporte cifrado de flow-bot (corrida 51924133641). Solo se abre con la llave de Claude.
