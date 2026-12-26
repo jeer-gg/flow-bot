@@ -426,7 +426,6 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
             log.info("Novela %s: sin créditos de Flow ahora", novela)
             return SALIDA_OK
         dia = _episodio_en_curso(base, hoy, dias_max) or _carpeta_nueva(base, hoy)
-        hoy_real = hoy
     elif _enviado(_json(base / hoy / "estado.json", {})):
         log.info("El episodio de %s ya se envió.", hoy)
         return SALIDA_OK
@@ -524,6 +523,11 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                     flow.abrir()
                     sesion = flow.estado_sesion()
                     if sesion == SESION_CERRADA:
+                        if novela:   # cada novela tiene su cuenta: el login automático no la arreglaría
+                            tg.avisar(f"flow-bot: la cuenta {k} (su novela) no tiene la sesión de Google abierta. "
+                                      f"No gasté créditos. Corre la acción login con cuenta {k}; las otras novelas "
+                                      "siguen.", flow.captura(f"sin_sesion_{k}"))
+                            return SALIDA_SESION
                         if siguiente:
                             tg.avisar(f"flow-bot: la cuenta {k} de Flow no tiene la sesión abierta; sigo con la "
                                       f"cuenta {siguiente}. Para arreglarla corre la acción login con cuenta {k}.",
