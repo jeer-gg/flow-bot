@@ -37,7 +37,12 @@ ROLES = {
               "El público tiene que pensar '¿qué pasó aquí?' en el primer segundo.",
     "pista": "PISTA: responde la incógnita solo A MEDIAS y abre una pregunta nueva. Alguien sospecha de alguien.",
     "escalada": "ESCALADA: alguien miente o esconde algo; sube lo que está en juego. Reacción exagerada.",
-    "giro": "GIRO: una revelación que cambia lo que el público creía. Nadie se lo esperaba.",
+    "giro": "GIRO: una revelación que cambia lo que el público creía (plantada antes, nunca de la nada). "
+            "Es EL giro del episodio: se ve en una cara que cambia, no se explica.",
+    "consecuencia": "CONSECUENCIA: el giro cuesta algo: alguien reacciona, miente para taparlo o cambia de "
+                    "bando; abre una pregunta nueva.",
+    "pico": "PICO EMOCIONAL: todo explota justo antes del corte: confrontación, lágrima, una verdad a medias. "
+            "Es el momento más intenso del episodio.",
     "cliffhanger": "CLIFFHANGER: alguien está a punto de revelar la gran verdad y SE CORTA a mitad de la frase "
                    "(el diálogo termina en '...'), o aparece alguien inesperado. NUNCA se resuelve.",
     "final": "FINAL: se revela por fin la gran verdad con un giro sorprendente que se plantó antes; cierra la "
@@ -49,6 +54,8 @@ CAMARA = {
     "pista": "Medium shot with suspicious side glances between the characters, quick cut to a reaction close-up.",
     "escalada": "Tense handheld feel, quick reaction close-ups, a dramatic gasp.",
     "giro": "Sudden dramatic zoom-in on a stunned face, jaw drop, telenovela-style reveal.",
+    "consecuencia": "Tight close-up on the character absorbing the blow, then a cold look toward the other.",
+    "pico": "Close-ups intercut faster, trembling voice, tears or clenched jaw, the peak of the confrontation.",
     "cliffhanger": "Slow dramatic push-in; the character starts to reveal the secret and freezes mid-sentence, "
                    "everyone gasps, the shot ends abruptly on the frozen shocked faces.",
     "final": "Big dramatic reveal, stunned reactions in close-up, then one last loaded look that hints at what comes next.",
@@ -62,10 +69,40 @@ def estructura(n: int, final: bool = False) -> list[str]:
             4: ["gancho", "escalada", "giro", cierre], 5: ["gancho", "pista", "escalada", "giro", cierre]}
     if n in base:
         return base[n]
-    # episodios largos (de más de 1 minuto): dos giros para que no decaiga a la mitad
-    medio = ["pista", "escalada", "giro", "pista"] + ["escalada"] * max(0, n - 7)
-    return ["gancho"] + medio[: n - 4] + ["escalada", "giro", cierre] if n >= 7 else \
-        ["gancho", "pista"] + ["escalada"] * (n - 4) + ["giro", cierre]
+    # episodios de más de 1 minuto (26 dic, investigación de micro-novelas): UN giro cerca de la mitad
+    # (~30 s), su consecuencia, y un pico emocional justo antes del corte; dos giros en un minuto no aterrizan
+    if n >= 7:
+        relleno = (["consecuencia", "escalada", "pista"] * 4)[: n - 6]
+        return ["gancho", "pista", "escalada", "giro"] + relleno + ["pico", cierre]
+    return ["gancho", "pista"] + ["escalada"] * (n - 4) + ["giro", cierre]
+
+
+# Tipos de gancho y de corte: se rotan entre episodios (dos iguales seguidos se sienten truco)
+GANCHOS = {
+    "cara": "una cara en primer plano a mitad de una reacción fuerte, antes de que se sepa la causa",
+    "frase_bomba": "una sola frase que lo cambia todo, dicha en el primer segundo",
+    "descubrimiento": "un descubrimiento que ya está pasando (un objeto, una prueba), sin preámbulo",
+    "reloj": "un plazo urgente con un costo grave (hoy, antes de la firma, antes de que llegue alguien)",
+    "identidad": "alguien no es quien parece, y el público lo nota primero",
+    "caida": "el protagonista en su peor momento por culpa del dinero, a punto de perderlo todo",
+}
+CORTES = {
+    "revelacion": "se corta justo cuando la verdad está por salir (la frase queda a medias)",
+    "decision": "alguien tiene que elegir entre dos cosas imposibles y se corta antes de que elija",
+    "llegada": "aparece alguien que no debía estar ahí, y se corta en las caras",
+    "traicion": "alguien de confianza se revela como enemigo, y se corta en la reacción",
+    "cuenta_regresiva": "el tiempo se acaba y todavía no se sabe si lo logran",
+    "confesion": "alguien está por confesar lo que siente o lo que hizo, y se corta",
+    "lo_ve_el_publico": "el público ve algo que el personaje todavía no ve, y se corta antes de que voltee",
+}
+
+
+def elegir_tipos(historial: list, final: bool = False) -> tuple[str, str]:
+    """Gancho y corte de hoy, distintos a los del episodio anterior."""
+    ultimo = _como_dict(historial[-1]) if historial else {}
+    g = random.choice([k for k in GANCHOS if k != ultimo.get("tipo_gancho")] or list(GANCHOS))
+    c = "" if final else random.choice([k for k in CORTES if k != ultimo.get("tipo_corte")] or list(CORTES))
+    return g, c
 
 
 # ---------- historias por partes ----------
@@ -245,6 +282,12 @@ def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
                     "y enseguida abre una incógnita nueva y más grande.")
         if plan["final"]:
             contexto += "\nEs la ÚLTIMA parte: la gran incógnita se resuelve en la última escena."
+    tg, tc = plan.get("tipo_gancho") or "", plan.get("tipo_corte") or ""
+    if tg in GANCHOS:
+        contexto += f"\nGANCHO DE HOY (escena 1): {GANCHOS[tg]}."
+    if tc in CORTES:
+        contexto += (f"\nCORTE DE HOY (última escena): {CORTES[tc]}. Escribe PRIMERO ese corte y construye el "
+                     "episodio hacia atrás para llegar a él; se corta dos segundos antes de lo que parece seguro.")
     return f"""Eres guionista y director de una telenovela vertical latina con actores ADULTOS guapos y
 fotorrealistas, que viven dramas de telenovela (amor, celos, infidelidades, exes, bodas, traiciones,
 herencias, secretos, dinero).
@@ -666,7 +709,9 @@ def _modelos_disponibles(clave: str, api_base: str | None) -> list[str]:
 def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None = None,
                       plan: dict | None = None) -> dict:
     """El guion lo escribe Claude (guion.escritor: claude) y, si falla, Gemini (y al revés)."""
-    plan = plan or siguiente_parte(cfg, historial)
+    plan = dict(plan or siguiente_parte(cfg, historial))
+    if not plan.get("tipo_gancho"):
+        plan["tipo_gancho"], plan["tipo_corte"] = elegir_tipos(historial, bool(plan.get("final")))
     texto = _instrucciones(cfg, n, historial, plan)
     procesar = lambda d: validar_episodio(d, cfg, n, plan)  # noqa: E731
     ep = None
@@ -693,6 +738,7 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
     if cfg["guion"].get("revisar_guion", True) and _claude_listo():
         ep = _revisar(cfg, texto, ep, procesar)
     ep["modelo"] = modelo
+    ep["tipo_gancho"], ep["tipo_corte"] = plan.get("tipo_gancho", ""), plan.get("tipo_corte", "")
     return ep
 
 
@@ -706,7 +752,9 @@ guion escena por escena como lo vería alguien que NO conoce la historia y lo ve
 5. RETENCIÓN: para cada escena pregúntate "¿por qué alguien seguiría mirando?". Si no hay una pregunta
    abierta, algo nuevo que se revela o un botón al final, reescríbela. Revisa que haya un giro a la mitad,
    algo concreto en juego con un reloj, y que ninguna escena sea de relleno o repita la anterior.
-6. ¿Hay texto legible (letreros, papeles con letras, pantallas), extras, niños o violencia? Quítalo.
+6. SIN SONIDO: alguien que lo ve sin audio, ¿entiende quién es quién, qué relación tienen, qué está mal y
+   qué viene? El giro tiene que verse en las caras y en los objetos, no solo oírse.
+7. ¿Hay texto legible (letreros, papeles con letras, pantallas), extras, niños o violencia? Quítalo.
 Corrige todo lo que falle, sin cambiar la trama ni el número de escenas, y devuelve el guion COMPLETO
 en el MISMO formato JSON que piden las instrucciones originales. Responde SOLO con el JSON."""
 

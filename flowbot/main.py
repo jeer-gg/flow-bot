@@ -798,7 +798,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
     estado["video_final"] = Path(final).name
     _guardar(ruta_estado, estado)
     entrada = {k: ep.get(k) for k in ("historia", "parte", "total", "titulo", "tropo", "resumen", "cliffhanger",
-                                      "temporada")}
+                                      "temporada", "tipo_gancho", "tipo_corte")}
     if str(len(ep["escenas"]) - 1) not in hechos and not ep.get("final"):
         # el cliffhanger planeado no salió en video: la próxima parte retoma lo último que sí se vio
         entrada["cliffhanger"] = clips[-1][1] or entrada["cliffhanger"]

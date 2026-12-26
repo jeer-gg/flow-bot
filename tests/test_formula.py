@@ -17,8 +17,8 @@ from tests.simulador import _respuesta_gemini
     (2, ["gancho", "cliffhanger"]),
     (3, ["gancho", "giro", "cliffhanger"]),
     (5, ["gancho", "pista", "escalada", "giro", "cliffhanger"]),
-    (7, ["gancho", "pista", "escalada", "giro", "escalada", "giro", "cliffhanger"]),   # 2 giros
-    (9, ["gancho", "pista", "escalada", "giro", "pista", "escalada", "escalada", "giro", "cliffhanger"]),
+    (7, ["gancho", "pista", "escalada", "giro", "consecuencia", "pico", "cliffhanger"]),   # 1 giro + pico
+    (9, ["gancho", "pista", "escalada", "giro", "consecuencia", "escalada", "pista", "pico", "cliffhanger"]),
 ])
 def test_estructura(n, esperado):
     assert guion.estructura(n) == esperado

@@ -71,6 +71,12 @@ REGLAS DE UNA NOVELA PROFESIONAL
 - {caps} capítulos. Cada uno pasa en UN escenario, con 2 o 3 personajes, y cambia algo concreto.
 - Un giro grande cada 3 a 5 capítulos y una revelación enorme a la mitad. Los triunfos se ganan con algo
   que se plantó antes (una prueba, una frase, un objeto), nunca por casualidad o ayuda caída del cielo.
+- Cada complicación dura de 3 a 5 capítulos y en cada uno se le suma algo nuevo; nunca dos capítulos con el
+  mismo tipo de final seguido (alterna revelación, decisión imposible, llegada inesperada, traición,
+  cuenta regresiva, confesión, el público ve algo que el personaje no).
+- La premisa promete una emoción grande que el público quiere ver pagada: humillación que se vuelve poder,
+  una identidad secreta, un amor prohibido por el dinero, una venganza que dura toda la temporada.
+- Ironía dramática: el público sabe el secreto antes que la víctima y espera el momento en que se entere.
 - Todo capítulo termina en suspenso, menos el último, que cierra el conflicto con un giro de karma y deja
   una semilla para la temporada siguiente.
 - Nada de niños, violencia física, armas, crímenes ni contenido sexual: el drama es de amor, dinero,
