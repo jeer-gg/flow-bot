@@ -2,10 +2,12 @@
 # Instala lo necesario en la máquina de GitHub (se hace antes de Tailscale: va más rápido).
 set -euo pipefail
 pip install -q -r requirements.txt
-sudo apt-get update -q
-sudo apt-get install -y -q ffmpeg fonts-dejavu-core xvfb
+# 25 dic: el espejo de Ubuntu tardó 27 min; con reintentos y tiempo máximo por descarga se recupera antes
+APT="-o Acquire::Retries=4 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25"
+sudo apt-get $APT update -q
 # siempre: si la sesión se cerró, "correr" abre el login remoto solo
-sudo apt-get install -y -q tigervnc-standalone-server tigervnc-tools novnc websockify
+sudo apt-get $APT install -y -q ffmpeg fonts-dejavu-core xvfb \
+  tigervnc-standalone-server tigervnc-tools novnc websockify
 curl -fsSL -o /tmp/cloudflared.deb \
   https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
 sudo dpkg -i /tmp/cloudflared.deb

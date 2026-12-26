@@ -56,6 +56,9 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       FLOWBOT_HOME: /home/runner/.flowbot
     steps:
+      - name: Hora de inicio de la corrida
+        run: echo "FLOWBOT_INICIO_JOB=$(date +%s)" >> "$GITHUB_ENV"   # el límite de 350 min cuenta desde aquí
+
       - uses: actions/checkout@v4
 
       - name: Revisar secretos

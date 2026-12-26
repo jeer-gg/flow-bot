@@ -881,9 +881,11 @@ class Flow:
                 return False
             sec.first.click()
             time.sleep(2)
-            nuevo = self.page.get_by_role("button", name=rx(r"personaje nuevo|new character"))
+            nuevo = self.page.get_by_role("button", name=rx(r"personaje nuevo|new character|create character"))
             if not nuevo.count():
                 log.info("No vi 'Personaje nuevo'")
+                self._captura_silenciosa("personaje_sin_boton")
+                self._volver_a_todo()
                 return False
             nuevo.first.click()
             time.sleep(2.5)
@@ -972,11 +974,16 @@ class Flow:
         self._volver_a_todo()
 
     def _volver_a_todo(self) -> None:
-        """De la sección Personajes a 'Todos los elementos' (ahí aparecen las miniaturas de los videos)."""
+        """De la sección Personajes a 'Todos los elementos' (ahí aparecen las miniaturas de los videos: si la
+        cuadrícula se queda filtrada en Personajes, el bot no vería el video nuevo y esperaría en vano)."""
         try:
-            b = self.page.get_by_role("button", name=re.compile(r"todos los elementos|all media", re.I))
+            b = self.page.get_by_role("button", name=re.compile(
+                r"todos los elementos|all media|all items|^\W*(dashboard)?\s*(todos|all)\s*$", re.I))
+            if not b.count():   # por el ícono, dentro del grupo de filtros (sirve en cualquier idioma)
+                grupo = self.page.get_by_role("group", name=re.compile(r"filtro|filter", re.I))
+                b = grupo.locator("button").filter(has_text=re.compile(r"^\s*dashboard\s*$"))
             if b.count() and b.first.is_visible():
-                b.first.click()
+                b.first.click(timeout=5000)
                 time.sleep(1.5)
         except PWError:
             pass
@@ -1015,6 +1022,7 @@ class Flow:
     def generar(self, prompt: str, destino: str, refs: list[dict] | None = None) -> str:
         """Genera un clip y lo guarda en `destino`. Devuelve la ruta.
         refs: imágenes de referencia (caras del elenco, último cuadro) que se adjuntan al agente."""
+        self._volver_a_todo()   # la cuadrícula sin filtro: si no, el video nuevo no se ve
         antes = {_sin_query(x) for x in self._srcs()}
         rx_cred, rx_fallo = _rx(self.sel["texto_sin_creditos"]), _rx(self.sel["texto_fallo"])
         rx_raro = _rx(self.sel.get("texto_actividad_inusual", "(?i)unusual activity|actividad inusual"))
@@ -1184,7 +1192,8 @@ class Flow:
         url_antes = self.page.url
 
         def probar_srcs() -> bool:
-            for src in [x for x in self._srcs() if _sin_query(x) not in antes]:
+            for src in [x for x in self._srcs() if _sin_query(x) not in antes
+                        and not re.search(r"(?i)^data:image|\.(png|jpe?g|webp|gif)(\?|$)", x)]:
                 try:
                     if self.descargar(src, destino):
                         return True

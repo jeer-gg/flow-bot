@@ -76,7 +76,8 @@ def escenas_por_dia(cfg: dict) -> int:
     c = cfg["creditos"]
     costo = c["costo_por_clip"] * max(1, int(cfg["flow"]["salidas_por_prompt"]))
     # los créditos de todas las cuentas con sesión (cuenta 1 + cuenta 2...) se suman
-    return max(0, min(int(c["maximo_escenas"]), int(c["diarios"]) * len(cuentas_activas(cfg)) // costo))
+    # (cada cuenta paga sus clips por separado: con Omni a 24, 50 créditos dan 2 por cuenta y sobran 2)
+    return max(0, min(int(c["maximo_escenas"]), (int(c["diarios"]) // costo) * len(cuentas_activas(cfg))))
 
 
 def validar(cfg: dict) -> None:

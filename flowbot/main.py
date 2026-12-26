@@ -274,6 +274,12 @@ def _subtitulos_reales(cfg: dict, clips: list) -> list:
 def _sin_tiempo(inicio: float) -> bool:
     """True si ya no da tiempo de generar otra escena y además editar antes del límite de la corrida."""
     limite = float(os.environ.get("FLOWBOT_LIMITE_MINUTOS") or 0)
+    # 25 dic: la instalación tardó 27 min (apt lento): se cuenta desde que empezó la corrida en GitHub,
+    # no desde que arrancó Python, para no pasarse del límite del trabajo sin guardar el estado
+    try:
+        inicio = min(inicio, float(os.environ.get("FLOWBOT_INICIO_JOB") or inicio))
+    except ValueError:
+        pass
     return bool(limite) and (time.time() - inicio) / 60 > limite - 40
 
 
@@ -482,8 +488,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                                 # (si lo pidió el supervisor, va el mismo prompt con la corrección)
                                 previo = carpeta / "clips" / f"escena_{i:02d}.mp4"
                                 refs = elenco.referencias(cfg, escena, fotos, str(previo) if previo.exists() else None,
-                                                          carpeta) if intento == 0 and \
+                                                          carpeta) if (intento == 0 or correccion) and \
                                     cfg.get("elenco", {}).get("referencias", True) else []
+                                # (la toma que pide el supervisor lleva personajes y fotos como la primera;
+                                # solo el reintento tras un bloqueo va sin ellas)
                                 prompt = prompt_veo(escena, cfg, suave=intento > 0 and not correccion)
                                 continuidad = supervisor.notas(carpeta)[-3:]
                                 if continuidad:   # lo que de verdad salió en los clips anteriores
