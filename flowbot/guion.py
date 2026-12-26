@@ -40,18 +40,18 @@ ROLES = {
     "giro": "GIRO: una revelación que cambia lo que el público creía. Nadie se lo esperaba.",
     "cliffhanger": "CLIFFHANGER: alguien está a punto de revelar la gran verdad y SE CORTA a mitad de la frase "
                    "(el diálogo termina en '...'), o aparece alguien inesperado. NUNCA se resuelve.",
-    "final": "FINAL: se revela por fin la gran verdad con un giro sorprendente y gracioso; cierra la historia "
-             "pero con una última mirada o frase que deje una semilla de algo nuevo.",
+    "final": "FINAL: se revela por fin la gran verdad con un giro sorprendente que se plantó antes; cierra la "
+             "historia con emoción, pero una última mirada o frase deja la semilla del siguiente conflicto.",
 }
 
 CAMARA = {
-    "gancho": "Open mid-action on an extreme dramatic close-up of a shocked face, fast push-in, intense telenovela mood.",
+    "gancho": "Open mid-action on a dramatic close-up of a shocked face (whole face in frame), fast push-in, intense telenovela mood.",
     "pista": "Medium shot with suspicious side glances between the characters, quick cut to a reaction close-up.",
     "escalada": "Tense handheld feel, quick reaction close-ups, a dramatic gasp.",
     "giro": "Sudden dramatic zoom-in on a stunned face, jaw drop, telenovela-style reveal.",
     "cliffhanger": "Slow dramatic push-in; the character starts to reveal the secret and freezes mid-sentence, "
                    "everyone gasps, the shot ends abruptly on the frozen shocked faces.",
-    "final": "Big dramatic reveal, everyone reacts in exaggerated shock, then one last mischievous look to camera.",
+    "final": "Big dramatic reveal, stunned reactions in close-up, then one last loaded look that hints at what comes next.",
 }
 
 
@@ -134,6 +134,22 @@ OFICIO DE NOVELA PROFESIONAL
 - El villano tiene un plan y juega sus cartas; el bueno gana con algo que se plantó antes, nunca por suerte.
 - Lo que se siente se actúa: un gesto, una mirada, una mano que suelta algo. Diálogo corto con doble sentido.
 - Se corta en el punto más alto: la última escena nunca termina tranquila.
+
+RETENCIÓN EN 60-75 SEGUNDOS (como un guionista profesional de micro-novelas)
+- Mapa del episodio: 0-3 s gancho que abre la pregunta principal; cada 2 escenas (unos 16 s) una revelación
+  o un giro chico; a la mitad, un giro que cambia lo que el público creía; en los últimos 2 s, el corte.
+- Siempre hay una pregunta abierta: nunca respondas una sin abrir otra más fuerte.
+- Ironía dramática: el público sabe un secreto que un personaje todavía no sabe, y lo ve acercarse.
+- Lo que está en juego es concreto (cuánto dinero, la herencia, la casa, la boda) y tiene un reloj
+  (hoy, antes de la firma, antes de que llegue alguien).
+- Cada escena termina con un "botón": una reacción fuerte, un objeto que aparece o una frase que obliga
+  a ver la siguiente. Ninguna escena es de relleno: si se quita y no pasa nada, sobra.
+- Cada personaje quiere algo y tiene una contradicción (ama a alguien pero necesita el dinero del otro).
+- La emoción cambia de escena a escena: tensión, ternura, un respiro de humor, shock. Nunca todo gritos.
+- Una voz por escena: cada escena es acción y reacción; la respuesta llega en la siguiente, en boca del otro
+  (ese ida y vuelta mantiene el ritmo). Frases cortas, con subtexto, que se puedan citar en comentarios.
+- El gancho de pantalla y la primera frase prometen el conflicto; la pregunta para comentarios divide al
+  público en dos bandos (¿quién tiene razón?).
 
 REGLA DE ORIGINALIDAD
 - Todo debe ser ORIGINAL. Nunca uses personajes, nombres, frases, títulos ni tramas de otras cuentas del
@@ -687,7 +703,10 @@ guion escena por escena como lo vería alguien que NO conoce la historia y lo ve
 3. ¿Todo pasa en UN escenario, con los mismos personajes y la misma ropa, y la escena siguiente
    empieza justo donde terminó la anterior?
 4. ¿La primera escena engancha en 2 segundos y la última deja una pregunta clara?
-5. ¿Hay texto legible (letreros, papeles con letras, pantallas), extras, niños o violencia? Quítalo.
+5. RETENCIÓN: para cada escena pregúntate "¿por qué alguien seguiría mirando?". Si no hay una pregunta
+   abierta, algo nuevo que se revela o un botón al final, reescríbela. Revisa que haya un giro a la mitad,
+   algo concreto en juego con un reloj, y que ninguna escena sea de relleno o repita la anterior.
+6. ¿Hay texto legible (letreros, papeles con letras, pantallas), extras, niños o violencia? Quítalo.
 Corrige todo lo que falle, sin cambiar la trama ni el número de escenas, y devuelve el guion COMPLETO
 en el MISMO formato JSON que piden las instrucciones originales. Responde SOLO con el JSON."""
 

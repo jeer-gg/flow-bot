@@ -89,7 +89,7 @@ def test_prompt_de_cliffhanger(cfg):
     p = guion.prompt_veo(e, cfg)
     assert "freezes mid-sentence" in p and "cut off mid-sentence" in p
     e["rol"] = "gancho"
-    assert "extreme dramatic close-up" in guion.prompt_veo(e, cfg)
+    assert "dramatic close-up of a shocked face (whole face in frame)" in guion.prompt_veo(e, cfg)
 
 
 def test_texto_publicacion():
