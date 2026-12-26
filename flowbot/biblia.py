@@ -128,7 +128,7 @@ def _escribir(cfg: dict, anterior: dict | None, resumen_anterior: str) -> dict:
     procesar = lambda d: validar(d, cfg)  # noqa: E731
     if guion._claude_listo():
         try:
-            b, _ = guion._pedir_json_claude(cfg, texto, procesar)
+            b, _ = guion._pedir_json_claude(cfg, texto, procesar, paso="biblia")
             return b
         except Exception as e:  # noqa: BLE001
             log.warning("Claude no pudo escribir la biblia (%s); la escribe Gemini", str(e)[:150])

@@ -26,3 +26,8 @@ cat > config.yaml <<CFG
 navegador:
   ejecutable: "$(command -v google-chrome)"
 CFG
+
+# 26 dic: skills de guion (drama-writer y screenwriting-skills, MIT) para el Claude del bot
+mkdir -p "$HOME/.claude/skills"
+cp -r skills/drama-writer "$HOME/.claude/skills/" 2>/dev/null || true
+for s in skills/screenwriting/*/; do cp -r "$s" "$HOME/.claude/skills/" 2>/dev/null || true; done

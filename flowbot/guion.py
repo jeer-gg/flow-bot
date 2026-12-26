@@ -172,6 +172,30 @@ OFICIO DE NOVELA PROFESIONAL
 - Lo que se siente se actúa: un gesto, una mirada, una mano que suelta algo. Diálogo corto con doble sentido.
 - Se corta en el punto más alto: la última escena nunca termina tranquila.
 
+OFICIO (de drama-writer y screenwriting-skills, adaptado)
+- Prueba del espectador en frío: en los primeros 8 s y SIN SONIDO, un desconocido debe poder decir quién es la
+  protagonista, contra quién está, qué relación tienen, quién tiene el poder y qué está mal. Se muestra con
+  cosas que se ven (anillo, sobre, cheque, quién está sentado y quién de pie), nunca con explicación.
+- El gancho tiene cuatro cosas: una persona, una situación visible, UN detalle que no encaja, y una pregunta.
+- Detalle doble: un objeto o gesto que en la escena 1 parece normal y en el corte cambia de significado
+  (el collar, una llave, una firma). Gancho y corte son una sola cadena.
+- Escalar no es repetir: cada escena quita una salida fácil, suma un testigo, sube el precio, acorta el reloj o
+  vuelve la prueba contra la protagonista. Dos escenas con la misma emoción seguidas: cambia una.
+- Lazos encadenados: la respuesta a una pregunta abre el problema siguiente ("Sí, firmó. El día que ella
+  estaba en el hospital.").
+- Pagos parciales: el público recibe algo de lo que quiere en cada episodio, nunca todo.
+- Cortar en la inhalación: justo antes de la respuesta (la puerta que se abre, el aire antes de hablar), no
+  después de la reacción.
+- Tensión sin movimiento (va mejor con video IA): miradas, una mano que se cierra, un sobre boca abajo, una
+  mentira que el público ve decir. Una acción simple por plano; nada de peleas, carreras ni manos con objetos
+  chicos; un abrazo o una cachetada se muestran justo antes y justo después.
+- Antagonistas con razones y competencia: el villano cree que tiene razón y es inteligente; nada de caricaturas.
+- Diálogo: cada línea es una jugada (ataca, esquiva, prueba, esconde, confiesa). Habla de dominicanos y
+  latinos de verdad: sin pronombres de más ("¿Vienes?"), marcadores como "mira", "oye", "pues", "o sea",
+  diminutivos de cariño, tú o usted según la relación; con ¿ y ¡. Prohibido: nombrar la emoción ("me siento
+  traicionada"), frases hechas ("Tenemos que hablar", "No es lo que parece", "¡Cómo te atreves!", "No
+  entiendes"), el nombre en cada línea, discursos, y cerrar escenas con "¿Qué quieres decir?".
+
 RETENCIÓN EN 60-75 SEGUNDOS (como un guionista profesional de micro-novelas)
 - Mapa del episodio: 0-3 s gancho que abre la pregunta principal; cada 2 escenas (unos 16 s) una revelación
   o un giro chico; a la mitad, un giro que cambia lo que el público creía; en los últimos 2 s, el corte.
@@ -717,7 +741,7 @@ def escribir_episodio(cfg: dict, n: int, historial: list, api_base: str | None =
     ep = None
     if cfg["guion"].get("escritor", "gemini") == "claude" and _claude_listo():
         try:
-            ep, modelo = _pedir_json_claude(cfg, texto, procesar)
+            ep, modelo = _pedir_json_claude(cfg, texto, procesar, paso="escritor")
         except Exception as e:  # noqa: BLE001 - Gemini lo intenta después
             log.warning("Claude no pudo escribir el guion (%s); lo escribe Gemini", str(e)[:200])
     if ep is None:
@@ -754,6 +778,11 @@ guion escena por escena como lo vería alguien que NO conoce la historia y lo ve
    algo concreto en juego con un reloj, y que ninguna escena sea de relleno o repita la anterior.
 6. SIN SONIDO: alguien que lo ve sin audio, ¿entiende quién es quién, qué relación tienen, qué está mal y
    qué viene? El giro tiene que verse en las caras y en los objetos, no solo oírse.
+6b. OFICIO: ¿hay un detalle doble que se plantó en la escena 1 y cambia de sentido en el corte? ¿Cada escena
+   empeora algo (sin repetir la misma emoción)? ¿El corte cambia la situación y deja UNA pregunta exacta,
+   cortando antes de la reacción? ¿El villano tiene razones? Revisa cada línea con la prueba de "tapar los
+   nombres" (¿se sabe quién habla?) y quita las señas de diálogo de IA (emociones nombradas, frases hechas,
+   discursos, nombres repetidos). Arregla la causa (un deseo más filoso, un mejor giro), no solo la frase.
 7. ¿Hay texto legible (letreros, papeles con letras, pantallas), extras, niños o violencia? Quítalo.
 Corrige todo lo que falle, sin cambiar la trama ni el número de escenas, y devuelve el guion COMPLETO
 en el MISMO formato JSON que piden las instrucciones originales. Responde SOLO con el JSON."""
@@ -769,8 +798,8 @@ def _revisar(cfg: dict, instrucciones: str, ep: dict, procesar) -> dict:
     pedido = (f"{REVISOR}\n\n=== INSTRUCCIONES ORIGINALES ===\n{instrucciones}\n\n"
               f"=== GUION A REVISAR ===\n{json.dumps(crudo, ensure_ascii=False, indent=1)}")
     try:
-        nuevo, _ = _pedir_json_claude(cfg, pedido, procesar)
-        log.info("Guion revisado por Claude (coherencia)")
+        nuevo, _ = _pedir_json_claude(cfg, pedido, procesar, paso="revisor")
+        log.info("Guion revisado por Claude (coherencia y oficio)")
         return nuevo
     except Exception as e:  # noqa: BLE001 - se queda el guion original
         log.warning("La revisión del guion falló (%s); uso el original", str(e)[:150])
@@ -814,9 +843,11 @@ def _claude_listo() -> bool:
         return False
 
 
-def _pedir_json_claude(cfg: dict, texto: str, procesar):
+def _pedir_json_claude(cfg: dict, texto: str, procesar, paso: str = ""):
     import tempfile
-    from . import claude
+    from . import claude, oficio
+    lecturas = oficio.archivos(paso) if paso and cfg["guion"].get("oficio", True) else []
+    texto = (oficio.aviso(paso) if lecturas else "") + texto
     modelo = cfg.get("claude", {}).get("modelo", "claude-sonnet-5-5")
     sistema = ("Eres un guionista y director experto en telenovelas virales de video corto. Sigue al pie de la "
                "letra las instrucciones del usuario, cuida que todas las escenas sean coherentes entre sí "
@@ -827,7 +858,8 @@ def _pedir_json_claude(cfg: dict, texto: str, procesar):
         for _ in range(2):
             pedido = texto if error is None else (texto + f"\n\nTu respuesta anterior no sirvió ({error}). "
                                                   "Corrígelo y responde solo el JSON.")
-            respuesta = claude.preguntar(sistema, pedido, Path(carpeta), modelo, imagenes=False, espera=900)
+            respuesta = claude.preguntar(sistema, pedido, Path(carpeta), modelo, imagenes=False,
+                                         espera=1200 if lecturas else 900, lecturas=lecturas or None)
             try:
                 return procesar(claude.extraer_json(respuesta)), modelo
             except (ValueError, ErrorGuion) as e:

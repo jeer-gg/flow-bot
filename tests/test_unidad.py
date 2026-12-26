@@ -299,3 +299,22 @@ def test_episodio_editado_no_baja_de_un_minuto():
     planes = editor.asegurar_minimo(planes, orig, datos, 61)
     assert sum(p["fin"] - p["inicio"] + p["congelar"] for p in planes) >= 61
     assert planes[0]["subtitulos"][0]["desde"] == 0.3        # los subtítulos siguen con su voz
+
+
+def test_guion_lee_el_oficio_de_drama_writer_y_screenwriting(cfg, monkeypatch):
+    """26 dic: el guionista, el script doctor y la biblia leen las referencias de las skills de guion."""
+    from flowbot import claude, guion, oficio
+    for paso in ("escritor", "revisor", "biblia"):
+        assert len(oficio.archivos(paso)) >= 5
+    visto = {}
+
+    def falso(system, texto, carpeta, modelo, imagenes=True, espera=0, lecturas=None):
+        visto["texto"], visto["lecturas"] = texto, lecturas
+        return '{"ok": 1}'
+    monkeypatch.setattr(claude, "preguntar", falso)
+    guion._pedir_json_claude(cfg, "PEDIDO", lambda d: d, paso="revisor")
+    assert visto["lecturas"] and all(p.exists() for p in visto["lecturas"])
+    assert "editorial-review.md" in visto["texto"] and visto["texto"].rstrip().endswith("PEDIDO")
+    cfg["guion"]["oficio"] = False
+    guion._pedir_json_claude(cfg, "PEDIDO", lambda d: d, paso="revisor")
+    assert not visto["lecturas"] and visto["texto"] == "PEDIDO"

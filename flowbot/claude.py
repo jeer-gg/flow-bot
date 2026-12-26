@@ -43,11 +43,17 @@ def instalar() -> None:
 
 
 def preguntar(system: str, texto: str, carpeta: Path, modelo: str, imagenes: bool = True,
-              espera: int = 1500) -> str:
-    """Corre `claude -p`. Con imagenes=True puede abrir con Read los archivos de `carpeta`."""
+              espera: int = 1500, lecturas: list[Path] | None = None) -> str:
+    """Corre `claude -p`. Con imagenes=True puede abrir con Read los archivos de `carpeta`; con `lecturas`
+    (referencias de oficio de guion) solo puede leer esas carpetas, nada más."""
     instalar()
     comando = ["claude", "-p", "--model", modelo, "--system-prompt", system, "--output-format", "json"]
-    if imagenes:
+    if lecturas:
+        comando += ["--max-turns", "25", "--allowedTools", "Read", "--disallowedTools",
+                    "Glob,Grep,Bash,Edit,Write,NotebookEdit,WebSearch,WebFetch,Task,TodoWrite"]
+        for d in sorted({str(Path(x).parent) for x in lecturas} | ({str(carpeta)} if imagenes else set())):
+            comando += ["--add-dir", d]
+    elif imagenes:
         comando += ["--max-turns", "40", "--allowedTools", "Read", "--add-dir", str(carpeta)]
     else:
         comando += ["--max-turns", "3", "--disallowedTools",
