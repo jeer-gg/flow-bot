@@ -184,11 +184,11 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
     usar_pj = cfg.get("elenco", {}).get("personajes_flow", False)
     for n in escena["personajes"]:
         if n in fotos and len(refs) < 3:
-            es_foto = f"{n}: keep exactly this face, hair and outfit"
+            es_foto = f"{n}: keep exactly this face, hair and outfit (not the pose or gesture)"
             if usar_pj:   # 25 dic: personaje de Flow (cara, ropa y voz guardados juntos en el proyecto)
                 refs.append({"personaje": n, "ruta": fotos[n], "voz_pj": voces.get(n, ""),
                              "info": cfg["guion"]["personajes"].get(n, "").strip(), "es_foto": es_foto,
-                             "es": f"the Flow character '{n}' is {n}: same face, hair, outfit and voice"})
+                             "es": f"the Flow character '{n}' is {n}: same face, hair, outfit and voice (pose and gestures follow this scene)"})
             else:
                 refs.append({"ruta": fotos[n], "es": es_foto})
     hablan = list(dict.fromkeys(l["habla"] for l in escena.get("dialogos") or [] if l.get("habla")))

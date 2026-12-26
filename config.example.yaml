@@ -67,6 +67,7 @@ guion:
   max_personajes_episodio: 3   # más personajes = el público se pierde y Veo cambia las caras
   un_escenario: true           # cada parte pasa en un solo lugar (continuidad)
   revisar_guion: true          # Claude revisa la coherencia del guion antes de gastar créditos
+  un_hablante: true        # 26 dic: una sola persona habla por clip (Flow fija una voz por clip; la otra variaba)
   tema: >-
     EL DINERO. Cada problema y cada solución nacen del dinero: un millonario que se hace pasar por pobre
     y descubre quién lo quiere de verdad; actos de caridad que se pagan con creces (quien ayuda sin saber
@@ -90,7 +91,7 @@ guion:
       a white cotton shirt with rolled-up sleeves, a brown leather vest, dark jeans and a thin silver chain
     Valeria: >-
       a beautiful Latina woman about 27 years old, long glossy dark-brown hair with soft waves, brown eyes,
-      a red satin midi dress, a pearl necklace and small gold earrings
+      an emerald-green satin slip dress and small pearl earrings
     Leonardo: >-
       a handsome, elegant man about 35 years old, fair skin, slicked-back black hair, a trimmed beard,
       a black tailored suit with a burgundy tie, a gold watch and a gold ring
@@ -98,8 +99,8 @@ guion:
       a gorgeous woman about 30 years old, olive skin, long straight blonde hair, bold red lipstick,
       a purple sequin dress, long gold hoop earrings and sunglasses pushed up on her head
     Don Aurelio: >-
-      a distinguished man about 62 years old, grey hair and grey mustache, a grey three-piece suit,
-      a white cowboy hat, a gold pocket watch chain and a wooden cane
+      a distinguished man about 62 years old, slicked-back grey hair and grey mustache,
+      a charcoal-grey three-piece suit, a burgundy tie and a white pocket square
     Toño: >-
       a friendly chubby man about 29 years old, brown skin, curly black hair, a backwards red cap,
       an oversized yellow hoodie, usually holding a taco

@@ -167,6 +167,9 @@ def test_formato_maestro_planos_voces_tonos(cfg):
                      {"habla": "Rodrigo", "linea": "Es la del gas, mi reina", "tono": "nervous"},
                      {"habla": "Valeria", "linea": "tercera línea sobra"}],
         "efectos": ["sizzling grill"]}]}
+    import copy
+    ep2 = copy.deepcopy(ep)
+    cfg["guion"]["un_hablante"] = False
     e = guion.validar_episodio(ep, cfg, 1)["escenas"][0]
     assert e["personajes"] == ["Rodrigo", "Fernanda"]
     assert [p["segundos"] for p in e["planos"]] == [4, 4]          # 2 planos válidos, acotados y estirados a 8 s
@@ -177,6 +180,12 @@ def test_formato_maestro_planos_voces_tonos(cfg):
     assert "furious, jealous" in p and "[00:04-00:08] Medium shot" in p and "sizzling grill" in p
     assert cfg["guion"]["personajes"]["Fernanda"].strip() in p
     assert "no music" in p
+    # 26 dic: una sola voz por clip (Flow fija una voz; la segunda salía distinta cada vez)
+    cfg["guion"]["un_hablante"] = True
+    e2 = guion.validar_episodio(ep2, cfg, 1)["escenas"][0]
+    assert {l["habla"] for l in e2["dialogos"]} == {"Rodrigo"}
+    assert "Fernanda" in e2["personajes"]                          # sigue en cuadro, reacciona en silencio
+    assert "¿Y esta quién es" not in guion.prompt_veo(e2, cfg)
 
 
 def test_instrucciones_usan_el_maestro(cfg):

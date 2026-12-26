@@ -248,7 +248,7 @@ ELENCO (usa solo estos nombres, exactos; su ropa y su voz las ponemos nosotros):
 
 Escribe exactamente {n} escenas. Cada escena = 1 video de 8 segundos cortado en 2 a 4 planos
 (multi-shot, 1 a 4 s cada uno, que suman 8). Piensa cada plano como un director de fotografía:
-- "tipo" (close-up, extreme close-up, medium shot, two-shot, over-the-shoulder, wide shot) y "camara"
+- "tipo" (close-up, medium close-up, medium shot, two-shot, over-the-shoulder, wide shot) y "camara"
   (movimiento y lente: static, slow push-in, handheld, dolly, rack focus; 35mm, 50mm, 85mm, shallow depth of field).
 - Alterna: plano general corto para ubicar → primer plano de quien habla → plano de reacción del otro.
 - "dice": el número (desde 0) de la línea de "dialogos" que se dice EN ESE plano (la boca que se ve es la
@@ -269,6 +269,8 @@ COHERENCIA (lo más importante: el capítulo anterior salió incoherente y el p�
   quién es quién: el nombre se dice en voz alta en las primeras escenas.
 - Cada escena: como mucho 2 personajes en cuadro. Cada plano dice quién está, dónde está parado,
   qué hace y su expresión, en una frase visual.
+- UNA SOLA PERSONA HABLA EN CADA ESCENA (8 s): el otro reacciona en silencio (mirada, gesto, lágrima). La
+  respuesta va en la escena siguiente, en boca del otro. Así cada voz se fija y no cambia entre clips.
 - Solo actúan los adultos del ELENCO: nunca niños, adolescentes ni gente extra al fondo.
 - El romance va en palabras, miradas, abrazos y como mucho un beso corto. Nada sexual ni ropa
   reveladora. El drama va en lo que DICEN y en sus caras: nada de golpes, peleas, armas, sangre ni
@@ -353,7 +355,10 @@ def _planos(crudos) -> list[dict]:
             dice = int(p["dice"]) if p.get("dice") is not None and str(p.get("dice")).strip() != "" else None
         except (TypeError, ValueError):
             dice = None
-        planos.append({"tipo": _limpio(p.get("tipo"))[:30] or "medium shot", "segundos": seg,
+        tipo = _limpio(p.get("tipo"))[:30] or "medium shot"
+        # 26 dic: un "extreme close-up" abrió la escena 4 con solo el cuello en cuadro: la cara siempre entera
+        tipo = re.sub(r"(?i)extreme close[- ]?up|macro|insert", "close-up", tipo)
+        planos.append({"tipo": tipo, "segundos": seg,
                        "accion": _limpio(p.get("accion"))[:300], "camara": _limpio(p.get("camara"))[:90],
                        "emocion": _limpio(p.get("emocion"))[:90], "sfx": _limpio(p.get("sfx"))[:90], "dice": dice})
     total = sum(p["segundos"] for p in planos)
@@ -437,6 +442,20 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
         if not accion:
             raise ErrorGuion(f"Escena {i} sin acción")
         lineas = _lineas(e, personajes, nombres, habla, cfg)
+        if lineas and cfg["guion"].get("un_hablante", True):
+            # 26 dic: con dos que hablan en el mismo clip la segunda voz salía distinta cada vez (Flow fija
+            # una sola voz por clip). Se queda quien más dice; el otro reacciona en silencio.
+            quien = max(dict.fromkeys(l["habla"] for l in lineas),
+                        key=lambda q: sum(len(l["linea"].split()) for l in lineas if l["habla"] == q))
+            if any(l["habla"] != quien for l in lineas):
+                log.info("Escena %d: dejo hablar solo a %s (una voz por clip)", i, quien)
+                nuevo = {}
+                for viejo, l in enumerate(lineas):
+                    if l["habla"] == quien:
+                        nuevo[viejo] = len(nuevo)
+                for p_ in planos:   # los planos apuntan a las líneas que quedaron (o a nadie)
+                    p_["dice"] = nuevo.get(p_.get("dice")) if p_.get("dice") is not None else None
+                lineas = [l for l in lineas if l["habla"] == quien]
         for l in lineas:
             if l["habla"] not in nombres:
                 nombres.append(l["habla"])
