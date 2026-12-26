@@ -410,6 +410,21 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
                         return SALIDA_ERROR
                     flow.nuevo_proyecto()
                     flow.ajustar()
+                    if cfg.get("elenco", {}).get("personajes_flow") and cfg.get("elenco", {}).get("referencias", True):
+                        # 25 dic (Jeremi): cada cuenta sube de entrada a todos los personajes del episodio a su
+                        # proyecto de Flow; los que aún no tienen foto se crean cuando salga su primera escena
+                        voces_pj = cfg["guion"].get("voces_flow") or {}
+                        quienes_pj = list(dict.fromkeys(n for j in pendientes for n in ep["escenas"][j]["personajes"]))
+                        creados, sin_foto = [], []
+                        for quien in quienes_pj:
+                            if quien not in fotos:
+                                sin_foto.append(quien)
+                            elif flow.crear_personaje(quien, str(fotos[quien]), voces_pj.get(quien, ""),
+                                                      cfg["guion"]["personajes"].get(quien, "").strip()):
+                                creados.append(quien)
+                        if quienes_pj:
+                            log.info("Personajes en Flow%s: creados %s; sin foto todavía %s",
+                                     nombre, creados or "-", sin_foto or "-")
                     if flow.avisos:
                         tg.avisar("flow-bot: aviso con los ajustes de Flow:\n- " + "\n- ".join(flow.avisos)
                                   + "\nSigo generando igual.", flow.captura("ajustes"))
