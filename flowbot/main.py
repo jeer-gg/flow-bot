@@ -69,6 +69,50 @@ class Candado:
 DIAS_PARA_RETOMAR = 2
 
 
+def _habla(escena: dict) -> str:
+    """Quien dice la línea de la escena ("" si la escena no tiene diálogo)."""
+    if not str(escena.get("dialogo") or "").strip():
+        return ""
+    return escena.get("habla") or (escena.get("personajes") or [""])[0]
+
+
+def _llevo_voz(flow, escena: dict) -> bool:
+    """¿El clip que se acaba de generar llevó la voz fija de quien habla? (personaje de Flow con su voz o la
+    voz suelta). 26 dic: la escena 1 de la cuenta 3 salió sin foto (Gemini falló), o sea sin personaje ni
+    voz, y Omni le puso otra voz a Don Chema."""
+    quien = _habla(escena)
+    if not quien:
+        return True
+    for r in getattr(flow, "ultimas_puestas", None) or []:
+        if r.get("personaje") == quien and (r.get("voz_pj") or quien in getattr(flow, "voz_en_personaje", set())):
+            return True
+        if r.get("voz") and r.get("quien") == quien:
+            return True
+    return False
+
+
+def _voz_a_rehacer(cfg: dict, estado: dict, ep: dict, fotos: dict, carpeta: Path) -> list[int]:
+    """Escenas ya hechas sin la voz fija que ahora sí pueden llevarla (su personaje ya tiene foto)."""
+    if not cfg.get("elenco", {}).get("personajes_flow") or not cfg.get("elenco", {}).get("rehacer_sin_voz", True):
+        return []
+    voces = cfg["guion"].get("voces_flow") or {}
+    if "sin_voz" not in estado:
+        # estado de antes de este cambio: un clip generado antes de que existiera la foto de quien habla
+        # salió sin personaje, o sea sin su voz
+        estado["sin_voz"] = []
+        for i, ruta in estado.get("clips", {}).items():
+            quien = _habla(ep["escenas"][int(i)])
+            clip = _clip(carpeta, ruta)
+            if quien and quien in fotos and clip.exists() and Path(fotos[quien]).exists() \
+                    and Path(fotos[quien]).stat().st_mtime > clip.stat().st_mtime:
+                estado["sin_voz"].append(int(i))
+    tope = int(cfg.get("elenco", {}).get("max_rehacer_voz", 3))
+    if estado.get("rehechas_voz", 0) >= tope:
+        return []
+    return [int(i) for i in estado["sin_voz"] if str(i) in estado.get("clips", {})
+            and _habla(ep["escenas"][int(i)]) in fotos and voces.get(_habla(ep["escenas"][int(i)]))]
+
+
 def _clip(carpeta: Path, ruta: str) -> Path:
     """Los clips se guardan con ruta relativa a la carpeta del día (las máquinas cambian)."""
     p = Path(ruta)
@@ -494,9 +538,11 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
             log.warning("Sin fotos del elenco: %s", e)
     pendientes = [i for i in range(len(ep["escenas"]))
                   if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
+    pendientes += [i for i in _voz_a_rehacer(cfg, estado, ep, fotos, carpeta) if i not in pendientes]
     sin_creditos = False
     bloqueos_total, escenas_bloqueadas = 0, set()
     detenido = False   # Flow paró por un problema: las escenas que faltan se hacen en la próxima corrida
+    voz_ok: dict[str, bool] = {}   # clip -> si llevó la voz fija de quien habla
     if pendientes:
         huellas = {hashlib.sha256(_clip(carpeta, r).read_bytes()).hexdigest()   # nunca aceptar como nuevo
                    for r in estado["clips"].values() if _clip(carpeta, r).exists()}  # un clip que ya tenemos
@@ -514,6 +560,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                     time.sleep(random.uniform(*cfg["flow"].get("pausa_entre_cuentas", [180, 480])))
                 pendientes = [i for i in range(len(ep["escenas"]))
                               if str(i) not in estado["clips"] or not _clip(carpeta, estado["clips"][str(i)]).exists()]
+                pendientes += [i for i in _voz_a_rehacer(cfg, estado, ep, fotos, carpeta) if i not in pendientes]
                 if not pendientes:
                     break
                 nombre = f" (cuenta {k})" if n_cuentas > 1 else ""
@@ -581,6 +628,14 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                         escena = ep["escenas"][i]
                         destino = str(carpeta / "clips" / f"escena_{i + 1:02d}.mp4")
                         correccion = ""
+                        rehace_voz = str(i) in estado["clips"] and Path(destino).exists()
+                        if rehace_voz:   # la vieja (con otra voz) queda de respaldo por si la nueva no sale
+                            vieja = carpeta / "clips" / f"escena_{i + 1:02d}_sinvoz.mp4"
+                            Path(destino).replace(vieja)
+                            estado["clips"][str(i)] = str(vieja.relative_to(carpeta))
+                            estado["rehechas_voz"] = estado.get("rehechas_voz", 0) + 1
+                            _guardar(ruta_estado, estado)
+                            log.info("Rehago la escena %d con la voz fija de %s%s", i + 1, _habla(escena), nombre)
                         # tomas que el supervisor mandó a rehacer: no se botan, al final se elige la mejor
                         tomas = [t for t in (estado.get("tomas") or {}).get(str(i), []) if (carpeta / t[0]).exists()]
 
@@ -593,6 +648,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                                               str(previo) if previo.exists() else None)
                                 if candidatas[j][0] != destino:
                                     shutil.copyfile(candidatas[j][0], destino)
+                                    voz_ok[destino] = voz_ok.get(candidatas[j][0], True)
                                     rev = candidatas[j][1]
                                 if len(candidatas) > 1:
                                     log.info("Escena %d: uso la toma %d de %d", i + 1, j + 1, len(candidatas))
@@ -606,10 +662,16 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                         if f:
                                             fotos[quien] = f
                             estado["clips"][str(i)] = str(Path(destino).relative_to(carpeta))
+                            sin_voz = estado.setdefault("sin_voz", [])
+                            if i in sin_voz:
+                                sin_voz.remove(i)
+                            if not voz_ok.get(destino, True):
+                                sin_voz.append(i)
                             if cfg["telegram"].get("enviar_clips_al_momento"):
                                 try:
                                     tg.video(destino, f"Vista previa: escena {i + 1} de {len(ep['escenas'])}"
-                                                      f" — {escena.get('dialogo', '')}")
+                                                      f" — {escena.get('dialogo', '')}"
+                                                      + (" (rehecha con su voz fija)" if rehace_voz else ""))
                                 except Exception as e:  # noqa: BLE001  (una vista previa no frena nada)
                                     log.warning("No pude mandar la vista previa: %s", e)
                             if i in estado["fallidas"]:
@@ -635,6 +697,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                 if correccion:
                                     prompt += f" Fix from the previous take: {correccion}"
                                 flow.generar(prompt, destino, refs=refs)
+                                voz_ok[destino] = _llevo_voz(flow, escena)
                                 lado = _lado_corto(destino)
                                 pedida = int(re.sub(r"\D", "", str(cfg["flow"].get("resolucion") or "0")) or 0)
                                 if pedida and lado and lado < pedida * 0.9 and not estado.get("aviso_resolucion"):
@@ -654,6 +717,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                               + "; ".join(rev["problemas"])[:300])
                                     toma = carpeta / "clips" / f"escena_{i + 1:02d}_toma{len(tomas) + 1}.mp4"
                                     Path(destino).replace(toma)   # se guarda por si la nueva sale peor
+                                    voz_ok[str(toma)] = voz_ok.get(destino, True)
                                     tomas.append([str(toma.relative_to(carpeta)), rev])
                                     estado.setdefault("tomas", {})[str(i)] = tomas
                                     _guardar(ruta_estado, estado)
@@ -741,7 +805,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
         return SALIDA_ERROR
 
     hechos = {i for i in estado["clips"] if _clip(carpeta, estado["clips"][i]).exists()}
-    faltan_n = len(ep["escenas"]) - len(hechos)
+    faltan_n = len(ep["escenas"]) - len(hechos) + len(_voz_a_rehacer(cfg, estado, ep, fotos, carpeta))
     dias_viejo = (dt.date.fromisoformat(hoy) - dt.date.fromisoformat(dia[:10])).days
     if (sin_creditos or detenido) and faltan_n and dias_viejo < dias_max:
         # sin el final no hay gancho: mejor terminarlo después que mandarlo cojo

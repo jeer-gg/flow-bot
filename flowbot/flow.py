@@ -1066,9 +1066,11 @@ class Flow:
         rx_cred, rx_fallo = _rx(self.sel["texto_sin_creditos"]), _rx(self.sel["texto_fallo"])
         rx_raro = _rx(self.sel.get("texto_actividad_inusual", "(?i)unusual activity|actividad inusual"))
 
+        self.ultimas_puestas = []
         if refs and getattr(self, "modo_agente", False):
             from .elenco import nota_prompt
             puestas = self.adjuntar(refs)
+            self.ultimas_puestas = puestas
             if puestas:
                 prompt = nota_prompt(puestas) + " " + prompt
         texto = prompt
