@@ -91,6 +91,10 @@ class FalloGeneracion(ErrorFlow):
     pass
 
 
+class NoDescargado(FalloGeneracion):
+    """El clip SÍ se generó (créditos gastados) pero no se pudo bajar: no hay que volver a generarlo."""
+
+
 def _rx(s: str) -> re.Pattern:
     flags = 0
     if s.startswith("(?i)"):
@@ -1497,19 +1501,26 @@ class Flow:
         """Baja el clip. False si resulta ser uno que ya se bajó antes (no es el nuevo)."""
         Path(destino).parent.mkdir(parents=True, exist_ok=True)
         datos = b""
-        try:
-            if src.startswith("blob:") or src.startswith("data:"):
-                datos = base64.b64decode(self.page.evaluate(JS_BLOB, src))
-            else:
-                r = self.ctx.request.get(src, timeout=120_000)
-                if r.ok:
-                    datos = r.body()
-        except PWError as e:
-            log.warning("Descarga directa falló: %s", e)
+        # 26 dic: con la red del Android lenta la descarga se cortaba a los 120 s y el bot volvía a generar
+        # la escena (24 créditos más). Ahora espera más y lo intenta varias veces antes de rendirse.
+        for n, espera in enumerate((150_000, 240_000, 300_000)):
+            try:
+                if src.startswith("blob:") or src.startswith("data:"):
+                    datos = base64.b64decode(self.page.evaluate(JS_BLOB, src))
+                else:
+                    r = self.ctx.request.get(src, timeout=espera)
+                    if r.ok:
+                        datos = r.body()
+            except PWError as e:
+                log.warning("Descarga directa falló (intento %d): %s", n + 1, str(e)[:150])
+            if _es_mp4(datos) or src.startswith("data:"):
+                break
+            time.sleep(20)
         if not _es_mp4(datos):
             datos = self._descargar_con_boton()
         if not _es_mp4(datos):
-            raise FalloGeneracion("El clip se generó pero no pude descargarlo")
+            self.sin_bajar = list(dict.fromkeys([*getattr(self, "sin_bajar", []), src]))
+            raise NoDescargado("El clip se generó pero no pude descargarlo")
         huella = hashlib.sha256(datos).hexdigest()
         if huella in self.huellas:
             log.warning("Ese video ya lo había bajado: no es el clip nuevo")

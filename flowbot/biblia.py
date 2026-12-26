@@ -107,16 +107,22 @@ def validar(b: dict, cfg: dict) -> dict:
         esc = str(c.get("escenario") or "").strip()
         if esc not in escenarios:
             esc = next(iter(escenarios))
-        quienes = [p for p in (c.get("personajes") or []) if p in g["personajes"]][:maxp]
+        from .guion import nombre_del_elenco
+        quienes = list(dict.fromkeys(q for q in (nombre_del_elenco(p, g["personajes"])
+                                                 for p in (c.get("personajes") or [])) if q))[:maxp]
         if not quienes or not str(c.get("sinopsis") or "").strip():
-            raise ErrorGuion(f"Capítulo {i} sin personajes válidos o sin sinopsis")
+            raise ErrorGuion(f"Capítulo {i} sin personajes válidos o sin sinopsis (puso "
+                             f"{c.get('personajes')}; el elenco es {', '.join(g['personajes'])})")
         caps.append({"n": i, "escenario": esc, "personajes": quienes,
                      "sinopsis": str(c["sinopsis"]).strip()[:400],
                      "termina_en": str(c.get("termina_en") or "").strip()[:300]})
     if len(caps) < 5:
         raise ErrorGuion(f"Biblia con solo {len(caps)} capítulos")
-    personajes = {n: {k: str(v.get(k, "")).strip()[:300] for k in ("quiere", "secreto", "relaciones")}
-                  for n, v in (b.get("personajes") or {}).items() if n in g["personajes"] and isinstance(v, dict)}
+    from .guion import nombre_del_elenco
+    personajes = {nombre_del_elenco(n, g["personajes"]): {k: str(v.get(k, "")).strip()[:300]
+                                                          for k in ("quiere", "secreto", "relaciones")}
+                  for n, v in (b.get("personajes") or {}).items()
+                  if nombre_del_elenco(n, g["personajes"]) and isinstance(v, dict)}
     return {"titulo": str(b["titulo"]).strip()[:100], "premisa": str(b.get("premisa") or "").strip()[:400],
             "conflicto_central": str(b.get("conflicto_central") or "").strip()[:500],
             "personajes": personajes, "escenarios": escenarios, "capitulos": caps}

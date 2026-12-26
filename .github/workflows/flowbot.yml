@@ -11,7 +11,7 @@ on:
       accion:
         description: "Qué hacer"
         type: choice
-        options: [correr, login, explorar, explorar_personajes, explorar_omni, sesion, token_claude, login_facebook, explorar_facebook]
+        options: [correr, login, explorar, explorar_personajes, explorar_omni, sesion, token_claude, probar_gemini, login_facebook, explorar_facebook]
         default: correr
       cuenta:
         description: "Cuenta de Google para login / sesion / explorar; en correr, con cuál empieza"
@@ -47,6 +47,27 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       # clave de pago de Gemini (opcional): se usa si con la gratis no sale el guion
       GEMINI_API_KEY_PAGO: ${{ secrets.GEMINI_API_KEY_PAGO }}
+      # más claves (opcional): GEMINI_API_KEY_1 … _8, GEMINI_API_KEY_PAGO_1 … _4
+      GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+      GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+      GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+      GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+      GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
+      GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
+      GEMINI_API_KEY_7: ${{ secrets.GEMINI_API_KEY_7 }}
+      GEMINI_API_KEY_8: ${{ secrets.GEMINI_API_KEY_8 }}
+      GEMINI_API_KEY_PAGO_1: ${{ secrets.GEMINI_API_KEY_PAGO_1 }}
+      GEMINI_API_KEY_PAGO_2: ${{ secrets.GEMINI_API_KEY_PAGO_2 }}
+      GEMINI_API_KEY_PAGO_3: ${{ secrets.GEMINI_API_KEY_PAGO_3 }}
+      GEMINI_API_KEY_PAGO_4: ${{ secrets.GEMINI_API_KEY_PAGO_4 }}
+      GEMINI_API_KEY1: ${{ secrets.GEMINI_API_KEY1 }}
+      GEMINI_API_KEY2: ${{ secrets.GEMINI_API_KEY2 }}
+      GEMINI_API_KEY3: ${{ secrets.GEMINI_API_KEY3 }}
+      GEMINI_API_KEY4: ${{ secrets.GEMINI_API_KEY4 }}
+      GEMINI_API_KEY5: ${{ secrets.GEMINI_API_KEY5 }}
+      GEMINI_API_KEY6: ${{ secrets.GEMINI_API_KEY6 }}
+      GEMINI_API_KEY7: ${{ secrets.GEMINI_API_KEY7 }}
+      GEMINI_API_KEY8: ${{ secrets.GEMINI_API_KEY8 }}
       # token de tu suscripción de Claude (sk-ant-oat...): Claude edita los episodios. Opcional.
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       ESTADO_CLAVE: ${{ secrets.ESTADO_CLAVE }}
@@ -92,14 +113,19 @@ jobs:
         if: env.ACCION == 'token_claude'
         run: python -m flowbot.acciones ciclo token_claude
 
+      # prueba cada clave de Gemini (texto y fotos) y manda el resultado por Telegram: no usa Flow ni el Android
+      - name: Probar claves de Gemini
+        if: env.ACCION == 'probar_gemini'
+        run: python -m flowbot.acciones ciclo probar_gemini
+
       - name: IP de GitHub (antes de Tailscale)
         id: ip0
-        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude'
+        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude' && env.ACCION != 'probar_gemini'
         run: echo "ip=$(curl -fsS -m 20 https://api.ipify.org)" >> "$GITHUB_OUTPUT"
 
       - name: Conectar al Android con Tailscale
         id: ts
-        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude'
+        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude' && env.ACCION != 'probar_gemini'
         continue-on-error: true
         uses: tailscale/github-action@v4
         with:
@@ -110,7 +136,7 @@ jobs:
 
       - name: Verificar que sale por la casa
         id: casa
-        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude'
+        if: steps.hoy.outputs.hecho != 'true' && env.ACCION != 'token_claude' && env.ACCION != 'probar_gemini'
         run: bash scripts/actions/verificar_salida.sh "${{ steps.ip0.outputs.ip }}" "${{ steps.ts.outcome }}"
 
       - name: Correr
@@ -124,7 +150,7 @@ jobs:
         run: python -m flowbot.acciones ciclo "$ACCION"
 
       - name: Reporte cifrado para Claude (solo Claude puede abrirlo)
-        if: always() && env.ACCION != 'token_claude'
+        if: always() && env.ACCION != 'token_claude' && env.ACCION != 'probar_gemini'
         run: |
           mkdir -p reporte_tmp reporte
           find "$HOME/.flowbot" -type f \( -name 'inventario_*.json' -o -name '*.png' \) -mmin -360 \
@@ -139,7 +165,7 @@ jobs:
           rm -rf reporte_tmp reporte.tgz clave.bin
 
       - name: Subir reporte cifrado a la rama "reportes" (Claude lo lee con git)
-        if: always() && env.ACCION != 'token_claude'
+        if: always() && env.ACCION != 'token_claude' && env.ACCION != 'probar_gemini'
         run: |
           [ -f reporte/reporte.tgz.enc ] || { echo "Sin reporte"; exit 0; }
           sudo tailscale set --exit-node= 2>/dev/null || true

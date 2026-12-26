@@ -444,7 +444,7 @@ def _carpeta_nueva(base: Path, hoy: str) -> str:
 
 
 def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
-    from .flow import (SESION_ABIERTA, SESION_CERRADA, ActividadInusual, ErrorFlow, FalloGeneracion, Flow,
+    from .flow import (SESION_ABIERTA, SESION_CERRADA, ActividadInusual, ErrorFlow, FalloGeneracion, Flow, NoDescargado,
                        SinCreditos)
     inicio_corrida = time.time()
 
@@ -679,6 +679,22 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                             _guardar(ruta_estado, estado)
 
                         previo = carpeta / "clips" / f"escena_{i:02d}.mp4"
+                        guardado = (estado.get("sin_bajar") or {}).pop(str(i), None)
+                        if guardado and not rehace_voz:   # se generó en una corrida anterior y no se pudo bajar
+                            for src in guardado.get("srcs") or []:
+                                try:
+                                    if flow.descargar(src, destino):
+                                        log.info("Escena %d: bajé el clip que quedó en Flow sin gastar créditos", i + 1)
+                                        break
+                                except FalloGeneracion as e:
+                                    log.warning("Escena %d: el clip guardado tampoco bajó: %s", i + 1, e)
+                            _guardar(ruta_estado, estado)
+                            if Path(destino).exists():
+                                voz_ok[destino] = bool(guardado.get("voz", True))
+                                _aceptar(supervisor.revisar(cfg, destino, escena, prompt_veo(escena, cfg), i + 1,
+                                                            len(ep["escenas"]), carpeta,
+                                                            str(previo) if previo.exists() else None))
+                                continue
                         for intento in range(cfg["flow"]["reintentos_por_escena"] + 1):
                             try:
                                 log.info("Generando escena %d (intento %d)%s", i + 1, intento + 1, nombre)
@@ -724,6 +740,17 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                     continue
                                 _aceptar(rev)
                                 break
+                            except NoDescargado as e:
+                                # el clip existe en el proyecto de Flow (créditos ya gastados): no se vuelve a
+                                # generar. Se guarda su dirección y se baja en la próxima corrida.
+                                log.warning("Escena %d: %s", i + 1, e)
+                                estado.setdefault("sin_bajar", {})[str(i)] = {
+                                    "srcs": list(getattr(flow, "sin_bajar", []))[-3:], "voz": _llevo_voz(flow, escena)}
+                                _guardar(ruta_estado, estado)
+                                raise DetenerBloqueos(
+                                    f"la escena {i + 1}{nombre} se generó en Flow pero la red del Android está muy "
+                                    "lenta y no pude bajarla. No la vuelvo a generar (sería gastar créditos otra vez): "
+                                    "la bajo en la próxima corrida y sigo con las demás escenas.")
                             except FalloGeneracion as e:
                                 log.warning("Escena %d falló: %s", i + 1, e)
                                 foto_fallo = flow.captura(f"fallo_escena_{i + 1}")

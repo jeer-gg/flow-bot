@@ -115,10 +115,21 @@ def validar(cfg: dict) -> None:
         raise ErrorConfig("Errores en config.yaml:\n- " + "\n- ".join(errores))
 
 
-def claves_gemini() -> list[str]:
-    raw = os.environ.get("GEMINI_API_KEY", "") + " " + os.environ.get("GEMINI_API_KEY_PAGO", "")
-    raw = re.sub(r"\\[nrt]", " ", raw).replace("\ufeff", "").replace("\u200b", "")
-    return list(dict.fromkeys(x.strip("\"'[]") for x in re.split(r"[\s,;]+", raw) if x.strip("\"'[]")))
+def claves_gemini(con_nombre: bool = False) -> list:
+    """Todas las claves de Gemini de los secretos (GEMINI_API_KEY, GEMINI_API_KEY_PAGO, GEMINI_API_KEY_1 …).
+    Primero las gratis y al final las de pago: el guion gasta primero las gratis y las fotos (que no tienen
+    nivel gratis) prueban primero las de pago (elenco las recorre al revés)."""
+    nombres = sorted((n for n in os.environ if re.fullmatch(r"GEMINI_(API_)?KEY\w*", n)),
+                     key=lambda n: ("PAGO" in n, len(n), n))
+    vistas, salida = set(), []
+    for n in nombres:
+        raw = re.sub(r"\\[nrt]", " ", os.environ.get(n, "")).replace("\ufeff", "").replace("\u200b", "")
+        for x in re.split(r"[\s,;]+", raw):
+            x = x.strip("\"'[]")
+            if x and x not in vistas:
+                vistas.add(x)
+                salida.append((n, x) if con_nombre else x)
+    return salida
 
 
 def faltan_secretos(cfg: dict, necesarios=("telegram_token", "telegram_chat", "gemini_key")) -> list[str]:

@@ -81,6 +81,9 @@ def ciclo(cfg: dict, accion: str) -> int:
         return login(cfg_facebook(cfg))
     if accion == "explorar_facebook":
         return flowbot("explorar", "flowbot.facebook")
+    if accion == "probar_gemini":
+        from . import probar_gemini
+        return probar_gemini.correr(cfg)
     if accion == "token_claude":
         from . import token_claude
         return 0 if token_claude.generar() else 1

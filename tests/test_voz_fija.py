@@ -45,3 +45,23 @@ def test_sin_foto_no_rehace(tmp_path):
     estado = {"clips": {"0": "clips/escena_01.mp4"}, "sin_voz": [0]}
     assert main._voz_a_rehacer(_cfg(), estado, _ep(), {}, tmp_path) == []
     assert main._voz_a_rehacer(_cfg(), estado, _ep(), {"Don Chema": "x.png"}, tmp_path) == [0]
+
+
+def test_claves_gemini_lee_todos_los_secretos(monkeypatch):
+    from flowbot import config
+    for n in list(__import__("os").environ):
+        if n.startswith("GEMINI"):
+            monkeypatch.delenv(n)
+    monkeypatch.setenv("GEMINI_API_KEY", "gratis1")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "gratis2")
+    monkeypatch.setenv("GEMINI_API_KEY_PAGO", "pago1")
+    monkeypatch.setenv("GEMINI_API_KEY_PAGO_2", "pago2, gratis1")
+    assert config.claves_gemini() == ["gratis1", "gratis2", "pago1", "pago2"]
+
+
+def test_nombres_del_elenco_escritos_distinto():
+    from flowbot.guion import nombre_del_elenco as f
+    v = ["Toño", "Paloma", "Don Chema", "Doña Remedios"]
+    assert f("Tono", v) == "Toño" and f("Chema", v) == "Don Chema" and f("Remedios", v) == "Doña Remedios"
+    assert f("Toño (el mecánico)", v) == "Toño" and f({"nombre": "Paloma"}, v) == "Paloma"
+    assert f("Rodrigo", v) is None and f("Don", v) is None

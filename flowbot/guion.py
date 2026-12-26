@@ -483,12 +483,48 @@ def _lineas(e: dict, personajes: dict, nombres: list, habla, cfg: dict) -> list[
     return lineas
 
 
+def nombre_del_elenco(p, validos) -> str | None:
+    """El nombre tal como está en el elenco aunque el modelo lo escriba distinto ("Tono" o "toño" -> "Toño",
+    "Chema" -> "Don Chema", "Remedios" -> "Doña Remedios"). None si no es nadie del elenco.
+    26 dic: la biblia de la cuenta 3 falló 10 veces seguidas con "sin personajes válidos"."""
+    import unicodedata
+    if isinstance(p, dict):   # {"nombre": "Toño", ...}
+        p = p.get("nombre") or p.get("name") or ""
+    if not isinstance(p, str) or not p.strip():
+        return None
+    p = re.split(r"\s*[:(]|\s+[-–—]", p.strip())[0].strip() or p   # "Toño (el mecánico)" -> "Toño"
+    if p in validos:
+        return p
+    llano = lambda t: "".join(c for c in unicodedata.normalize("NFKD", t) if c.isalnum() or c == " ").lower().split()  # noqa: E731
+    q = llano(p)
+    for v in validos:
+        if llano(v) == q:
+            return v
+    titulos = {"don", "dona", "dr", "doctor", "doctora", "la", "el", "senor", "senora"}
+    candidatos = [v for v in validos if q and (set(q) - titulos) and (set(q) - titulos) <= set(llano(v))]
+    return candidatos[0] if len(candidatos) == 1 else None
+
+
+def _arreglar_nombres(escenas: list, validos) -> None:
+    for e in escenas:
+        if not isinstance(e, dict):
+            continue
+        if isinstance(e.get("personajes"), list):
+            e["personajes"] = [nombre_del_elenco(p, validos) or p for p in e["personajes"]]
+        if e.get("habla"):
+            e["habla"] = nombre_del_elenco(e["habla"], validos) or e["habla"]
+        for d in e.get("dialogos") or []:
+            if isinstance(d, dict) and d.get("habla"):
+                d["habla"] = nombre_del_elenco(d["habla"], validos) or d["habla"]
+
+
 def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> dict:
     personajes = cfg["guion"]["personajes"]
     plan = plan or {"historia": "", "parte": 1, "total": 1, "final": True, "tropo": "", "nueva": True}
     if not isinstance(ep, dict) or not ep.get("titulo") or not isinstance(ep.get("escenas"), list):
         raise ErrorGuion("Falta título o escenas")
     escenas = ep["escenas"][:n]
+    _arreglar_nombres(escenas, personajes)
     if len(escenas) < n:
         raise ErrorGuion(f"Gemini dio {len(escenas)} escenas y se pidieron {n}")
     roles = estructura(n, plan["final"])
@@ -519,7 +555,8 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
         if habla and habla not in nombres:
             nombres.append(habla)
         if not nombres:
-            raise ErrorGuion(f"Escena {i} sin personajes válidos: {e.get('personajes')}")
+            raise ErrorGuion(f"Escena {i} sin personajes válidos: {e.get('personajes')} "
+                             f"(el elenco es {', '.join(personajes)})")
         planos = _planos(e.get("planos"))
         accion = str(e.get("accion") or "").strip() or "; ".join(p["accion"] for p in planos)
         if not accion:
