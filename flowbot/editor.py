@@ -155,4 +155,37 @@ def planear(clips: list[tuple[str, str]], roles: list[str], cfg: dict, carpeta: 
     if not por_n:
         raise ValueError("Claude no devolvió el plan de los clips")
     planes = [validar(por_n.get(d["n"], {}), d, d["n"] == len(datos)) for d in datos]
+    planes = asegurar_minimo(planes, [por_n.get(d["n"], {}) for d in datos], datos,
+                             float(cfg.get("montaje", {}).get("minimo_segundos", 61)))
     return planes, str(plan.get("notas") or "")
+
+
+def asegurar_minimo(planes: list[dict], originales: list[dict], datos: list[dict], minimo: float) -> list[dict]:
+    """26 dic (Jeremi: episodios de al menos 1 minuto): si los recortes de Claude dejan el episodio por debajo
+    del mínimo, se devuelven primero los finales recortados y luego los arranques, hasta pasarlo."""
+    def total() -> float:
+        return sum(p["fin"] - p["inicio"] + p.get("congelar", 0.0) for p in planes)
+    if total() >= minimo:
+        return planes
+    ultimo = len(datos)
+    for i in sorted(range(len(planes)), key=lambda k: datos[k]["duracion"] - planes[k]["fin"], reverse=True):
+        if total() >= minimo:
+            break
+        if datos[i]["duracion"] - planes[i]["fin"] > 0.05:
+            planes[i] = validar(dict(originales[i], inicio=planes[i]["inicio"], fin=datos[i]["duracion"]),
+                                datos[i], datos[i]["n"] == ultimo)
+    for i in sorted(range(len(planes)), key=lambda k: planes[k]["inicio"], reverse=True):
+        if total() >= minimo:
+            break
+        corrido = planes[i]["inicio"]
+        if corrido > 0.05:   # todo lo del clip se corre lo que se agrega al principio
+            o = dict(originales[i], inicio=0.0, fin=planes[i]["fin"])
+            o["tramos"] = [dict(t, desde=_num(t.get("desde"), 0, 0, 99) + corrido,
+                                hasta=_num(t.get("hasta"), 0, 0, 99) + corrido) for t in originales[i].get("tramos") or []]
+            o["subtitulos"] = [dict(x, desde=_num(x.get("desde"), 0, 0, 99) + corrido,
+                                    hasta=_num(x.get("hasta"), 0, 0, 99) + corrido) for x in originales[i].get("subtitulos") or []]
+            o["efectos"] = [dict(x, t=_num(x.get("t"), 0, 0, 99) + corrido) for x in originales[i].get("efectos") or []]
+            planes[i] = validar(o, datos[i], datos[i]["n"] == ultimo)
+    if total() < minimo:
+        log.info("El episodio dura %.1f s aunque no recorte nada (faltan clips)", total())
+    return planes

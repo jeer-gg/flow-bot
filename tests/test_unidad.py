@@ -288,3 +288,14 @@ def test_marca_sin_creditos_dura_hasta_la_renovacion(tmp_path):
     assert not main._sin_creditos_cuenta(tmp_path, "2026-12-25", 1)    # ya renovó: hay créditos el mismo día
     main._marca(tmp_path, 1).write_text("2026-12-25")
     assert main._sin_creditos_cuenta(tmp_path, "2026-12-25", 1) and not main._sin_creditos_cuenta(tmp_path, "2026-12-26", 1)
+
+
+def test_episodio_editado_no_baja_de_un_minuto():
+    """26 dic: los episodios duran al menos 1 minuto; si Claude recorta de más, se devuelve lo recortado."""
+    from flowbot import editor
+    datos = [{"n": i + 1, "duracion": 8.0, "voz": [[1.0, 6.0]]} for i in range(9)]
+    orig = [{"inicio": 0.8, "fin": 6.3, "subtitulos": [{"desde": 0.3, "hasta": 2, "texto": "hola"}]} for _ in range(9)]
+    planes = [editor.validar(o, d, d["n"] == 9) for o, d in zip(orig, datos)]
+    planes = editor.asegurar_minimo(planes, orig, datos, 61)
+    assert sum(p["fin"] - p["inicio"] + p["congelar"] for p in planes) >= 61
+    assert planes[0]["subtitulos"][0]["desde"] == 0.3        # los subtítulos siguen con su voz

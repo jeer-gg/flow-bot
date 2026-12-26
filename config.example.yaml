@@ -194,6 +194,7 @@ guion:
     - "Luna graba a Fernanda humillando a una mesera pobre que resulta ser la nueva dueña del lugar"
 # ---------- Montaje ----------
 montaje:
+  minimo_segundos: 61        # 26 dic (Jeremi): cada episodio dura al menos 1 minuto
   ancho: 1080   # Full HD vertical (Veo entrega 720p: se escala con lanczos y se afina)
   alto: 1920
   subtitulos: true
