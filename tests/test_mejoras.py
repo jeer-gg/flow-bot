@@ -658,3 +658,17 @@ def test_error_del_agente_usa_reintentar(cfg, sim, tmp_path):
         f.ajustar()
         assert f.generar("Valeria mira a Don Aurelio", str(tmp_path / "a.mp4"))
     assert len(sim.generaciones) == 1
+
+
+def test_falla_de_audio_no_es_bloqueo(cfg, sim, tmp_path):
+    """27 dic: "No se pudo generar el audio" (cuenta 1, escena 7) no es un bloqueo de la escena."""
+    from flowbot.flow import FalloAudio
+    sim.modo.update({"agente": True, "bloquear_si": "Valeria", "falla_audio": True})
+    cfg["flow"]["espera_maxima_segundos"] = 60
+    iniciar_sesion(cfg)
+    with Flow(cfg, str(tmp_path / "cap")) as f:
+        assert f.estado_sesion() == "abierta"
+        f.nuevo_proyecto()
+        f.ajustar()
+        with pytest.raises(FalloAudio):
+            f.generar("Valeria confronts him", str(tmp_path / "a.mp4"))

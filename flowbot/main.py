@@ -500,7 +500,7 @@ def _carpeta_nueva(base: Path, hoy: str) -> str:
 
 
 def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
-    from .flow import (SESION_ABIERTA, SESION_CERRADA, ActividadInusual, ErrorFlow, FalloGeneracion, Flow, NoDescargado,
+    from .flow import (SESION_ABIERTA, SESION_CERRADA, ActividadInusual, ErrorFlow, FalloAudio, FalloGeneracion, Flow, NoDescargado,
                        SinCreditos)
     inicio_corrida = time.time()
 
@@ -739,6 +739,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                             _guardar(ruta_estado, estado)
 
                         previo = carpeta / "clips" / f"escena_{i:02d}.mp4"
+                        fallo_audio = False
                         guardado = (estado.get("sin_bajar") or {}).pop(str(i), None)
                         if guardado and not rehace_voz:   # se generó en una corrida anterior y no se pudo bajar
                             for src in guardado.get("srcs") or []:
@@ -762,11 +763,15 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                 # (si lo pidió el supervisor, va el mismo prompt con la corrección)
                                 previo = carpeta / "clips" / f"escena_{i:02d}.mp4"
                                 refs = elenco.referencias(cfg, escena, fotos, str(previo) if previo.exists() else None,
-                                                          carpeta) if (intento == 0 or correccion) and \
+                                                          carpeta) if (intento == 0 or correccion or fallo_audio) and \
                                     cfg.get("elenco", {}).get("referencias", True) else []
+                                if fallo_audio:   # solo el personaje que habla lleva su voz; los demás, nada
+                                    quien = _habla(escena)
+                                    refs = [r for r in refs if not (r.get("personaje") and r["personaje"] != quien)
+                                            and not (r.get("voz") and r.get("quien") != quien)]
                                 # (la toma que pide el supervisor lleva personajes y fotos como la primera;
                                 # solo el reintento tras un bloqueo va sin ellas)
-                                prompt = prompt_veo(escena, cfg, suave=intento > 0 and not correccion)
+                                prompt = prompt_veo(escena, cfg, suave=intento > 0 and not correccion and not fallo_audio)
                                 continuidad = supervisor.notas(carpeta)[-3:]
                                 if continuidad:   # lo que de verdad salió en los clips anteriores
                                     prompt += " Continuity with the clips already filmed: " + " ".join(continuidad)
@@ -811,8 +816,12 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                     f"la escena {i + 1}{nombre} se generó en Flow pero la red del Android está muy "
                                     "lenta y no pude bajarla. No la vuelvo a generar (sería gastar créditos otra vez): "
                                     "la bajo en la próxima corrida y sigo con las demás escenas.")
+                            except FalloAudio as e:
+                                log.warning("Escena %d: %s", i + 1, e)
+                                fallo_audio = True
                             except FalloGeneracion as e:
                                 log.warning("Escena %d falló: %s", i + 1, e)
+                                fallo_audio = False
                                 foto_fallo = flow.captura(f"fallo_escena_{i + 1}")
                                 if "bloque" in str(e).lower():
                                     bloqueos_total += 1

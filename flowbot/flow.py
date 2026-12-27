@@ -91,6 +91,10 @@ class FalloGeneracion(ErrorFlow):
     pass
 
 
+class FalloAudio(FalloGeneracion):
+    """Flow hizo el video pero no pudo ponerle el audio: se reintenta con un solo personaje con voz."""
+
+
 class NoDescargado(FalloGeneracion):
     """El clip SÍ se generó (créditos gastados) pero no se pudo bajar: no hay que volver a generarlo."""
 
@@ -1159,8 +1163,13 @@ class Flow:
                     except PWError:
                         pass
                     continue
+                aviso = getattr(self, "ultimo_bloqueo", "")
+                if re.search(r"(?i)generar el audio|generate (the )?audio|audio generation", aviso):
+                    # 27 dic: "No se pudo generar el audio" no es un bloqueo de la escena (cuenta 1, escena 7)
+                    raise FalloAudio("Flow no pudo generar el audio de la escena; la reintento solo con el "
+                                     "personaje que habla. Flow dice: " + aviso[:200])
                 raise FalloGeneracion("Google bloqueó la escena por sus filtros de seguridad; la reintento "
-                                      "más suave. Flow dice: " + getattr(self, "ultimo_bloqueo", "")[:200])
+                                      "más suave. Flow dice: " + aviso[:200])
             nuevos = [x for x in self._srcs() if _sin_query(x) not in antes]
             for src in nuevos:
                 time.sleep(2)  # que termine de asentarse el elemento
