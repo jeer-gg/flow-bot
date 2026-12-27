@@ -6,6 +6,8 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
   activo: true
   escenas_por_episodio: 9    # 9 x 8 s = más de 1 minuto; se termina en varios días con los créditos de esa cuenta
   dias_maximos: 10           # si un episodio pasa de estos días sin terminarse, se edita con lo que tenga
+  enviar_juntos: true        # los episodios editados de las 4 novelas llegan juntos a Telegram
+  espera_maxima_dias: 2      # si una novela se atrasa más que esto, se mandan los que ya están listos
   elencos:                   # actores de cada novela (no se repiten entre novelas)
     1: ["Valeria", "Leonardo", "Don Aurelio", "Rodrigo"]
     2: ["Fernanda", "Bruno", "Doña Remedios"]

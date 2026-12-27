@@ -69,6 +69,21 @@ class Candado:
 DIAS_PARA_RETOMAR = 2
 
 
+def _rotulo_novela(cfg: dict, ep: dict) -> str:
+    """"Novela «Cheque en Blanco» (cuenta 4)": para que en Telegram se sepa de qué novela es cada clip."""
+    k = cfg.get("_novela")
+    if not k:
+        return ""
+    from . import biblia
+    temporadas = biblia.leer(cfg)
+    titulo = (temporadas[-1].get("titulo") if temporadas else "") or ep.get("historia") or ep.get("titulo", "")
+    return f"Novela «{titulo}» (cuenta {k})"
+
+
+def _actores(escena: dict) -> str:
+    return ", ".join(p for p in (escena.get("personajes") or []) if isinstance(p, str))
+
+
 def _habla(escena: dict) -> str:
     """Quien dice la línea de la escena ("" si la escena no tiene diálogo)."""
     if not str(escena.get("dialogo") or "").strip():
@@ -380,11 +395,52 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         if _sin_tiempo(time.time()):
             log.info("Se acaba el tiempo de la corrida: las demás novelas siguen en la próxima")
             break
+    try:
+        _entregar_juntos(cfg, activas)
+    except Exception as e:  # noqa: BLE001
+        log.warning("No pude mandar los episodios listos: %s", e)
     if not resultados:
         return SALIDA_OK
     if all(r == SALIDA_SESION for r in resultados):
         return SALIDA_SESION
     return SALIDA_OK if any(r == SALIDA_OK for r in resultados) else resultados[-1]
+
+
+def _entregar_juntos(cfg: dict, activas: list[int]) -> None:
+    """Manda por Telegram los episodios editados de las novelas cuando cada novela activa tiene el suyo listo
+    (los 4 juntos). Si una novela se atrasa más de novelas.espera_maxima_dias, manda los que ya están."""
+    base = Path(cfg["carpetas"]["salida"])
+    listos: dict[int, list[Path]] = {}
+    for k in activas:
+        for d in sorted((base / f"c{k}").glob("[0-9]*")):
+            e = _json(d / "estado.json", {})
+            if e.get("pendiente_entrega") and e.get("video_final") and (d / e["video_final"]).exists():
+                listos.setdefault(k, []).append(d)
+    if not listos:
+        return
+    espera = float((cfg.get("novelas") or {}).get("espera_maxima_dias", 2)) * 86400
+    mas_viejo = min(_json(d / "estado.json", {})["pendiente_entrega"] for ds in listos.values() for d in ds)
+    if len(listos) < len(activas) and time.time() - mas_viejo < espera:
+        faltan = [str(k) for k in activas if k not in listos]
+        log.info("Episodios listos de las novelas %s; espero a las cuentas %s para mandarlos juntos",
+                 sorted(listos), ", ".join(faltan))
+        return
+    tg = _telegram(cfg)
+    total = sum(len(v) for v in listos.values())
+    tg.avisar(f"flow-bot: {total} episodio(s) editado(s) por Claude, uno por novela:")
+    for k in sorted(listos):
+        for d in listos[k]:
+            ruta_e = d / "estado.json"
+            e = _json(ruta_e, {})
+            ep = e.get("episodio") or {}
+            cabeza = "\n".join(x for x in (e.get("rotulo") or f"Novela de la cuenta {k}",
+                                            f"Capítulo «{ep.get('titulo', '')}»",
+                                            ("Actores: " + ", ".join(e.get("actores") or [])) if e.get("actores") else "")
+                               if x)
+            tg.video(str(d / e["video_final"]), cabeza + "\n\n" + (e.get("texto_final") or ""))
+            e.pop("pendiente_entrega", None)
+            e["entregado"] = time.time()
+            _guardar(ruta_e, e)
 
 
 def _migrar_a_novelas(cfg: dict) -> None:
@@ -669,9 +725,13 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                                 sin_voz.append(i)
                             if cfg["telegram"].get("enviar_clips_al_momento"):
                                 try:
-                                    tg.video(destino, f"Vista previa: escena {i + 1} de {len(ep['escenas'])}"
-                                                      f" — {escena.get('dialogo', '')}"
-                                                      + (" (rehecha con su voz fija)" if rehace_voz else ""))
+                                    rotulo = _rotulo_novela(cfg, ep)
+                                    tg.video(destino, (f"{rotulo}\n" if rotulo else "")
+                                             + f"Escena {i + 1} de {len(ep['escenas'])} · Capítulo «{ep.get('titulo', '')}»"
+                                             + (f"\nActores: {_actores(escena)}" if _actores(escena) else "")
+                                             + (f"\n{_habla(escena)}: {escena.get('dialogo', '')}" if _habla(escena)
+                                                else "")
+                                             + ("\n(rehecha con su voz fija)" if rehace_voz else ""))
                                 except Exception as e:  # noqa: BLE001  (una vista previa no frena nada)
                                     log.warning("No pude mandar la vista previa: %s", e)
                             if i in estado["fallidas"]:
@@ -881,13 +941,23 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
     if faltaron:
         nota = f"\n\n(Faltaron las escenas {', '.join(faltaron)}" + (": se acabaron los créditos)" if sin_creditos else ")")
     montaje.ajustar_peso(final)   # que Telegram lo acepte aunque dure más de 1 min
-    if novela:
-        tg.avisar(f"flow-bot: episodio terminado de la novela de la cuenta {novela} "
-                  f"(temporada {cfg['guion'].get('temporada')}): \"{ep.get('titulo', '')}\"")
-    tg.video(final, texto_publicacion(ep) + nota)
-    if cfg["telegram"]["enviar_clips_sueltos"]:
-        for ruta, texto in clips:
-            tg.video(ruta, texto)
+    juntos = bool(novela and (cfg.get("novelas") or {}).get("enviar_juntos", True))
+    estado["texto_final"] = texto_publicacion(ep) + nota
+    estado["rotulo"] = _rotulo_novela(cfg, ep)
+    estado["actores"] = sorted({p for e in ep["escenas"] for p in (e.get("personajes") or []) if isinstance(p, str)})
+    if juntos:
+        # los episodios de las novelas se mandan juntos cuando todas tienen el suyo listo (_entregar_juntos)
+        estado["pendiente_entrega"] = time.time()
+        tg.avisar(f"flow-bot: {estado['rotulo']}: episodio editado y listo, \"{ep.get('titulo', '')}\". "
+                  "Lo mando junto con los de las otras novelas cuando estén listos.")
+    else:
+        if novela:
+            tg.avisar(f"flow-bot: episodio terminado de la novela de la cuenta {novela} "
+                      f"(temporada {cfg['guion'].get('temporada')}): \"{ep.get('titulo', '')}\"")
+        tg.video(final, texto_publicacion(ep) + nota)
+        if cfg["telegram"]["enviar_clips_sueltos"]:
+            for ruta, texto in clips:
+                tg.video(ruta, texto)
 
     estado["enviado"] = True
     estado["video_final"] = Path(final).name
