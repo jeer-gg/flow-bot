@@ -116,3 +116,9 @@ def claude_falso(monkeypatch, tmp_path):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-oat01-prueba")
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(tmp_path / "claude.json"))
     return tmp_path / "claude.json"
+
+
+@pytest.fixture(autouse=True)
+def _cuotas_gemini_aisladas(tmp_path, monkeypatch):
+    """Cada prueba con su propio registro de bloqueos de claves de Gemini."""
+    monkeypatch.setenv("FLOWBOT_GEMINI_CUOTAS", str(tmp_path / "gemini_cuotas.json"))

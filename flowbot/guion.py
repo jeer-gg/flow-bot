@@ -850,19 +850,24 @@ def pedir_json(cfg: dict, texto: str, api_base: str | None = None, procesar=lamb
     y GEMINI_API_KEY_PAGO se usa después. Empieza por la primera; si con ella no funciona ningún modelo
     (saturado, sin cuota, clave mala) sigue con la próxima. Si ninguna clave funciona y está Claude,
     el guion lo escribe Claude con tu suscripción para no perder el día."""
-    claves = cfg["secretos"].get("gemini_keys") or [k for k in [cfg["secretos"].get("gemini_key")] if k]
-    fallos = []
-    todas_malas = bool(claves)   # si todas las claves están mal copiadas, se avisa como ErrorClave
-    if not claves:
+    from . import gemini_claves as gk
+    todas = cfg["secretos"].get("gemini_keys") or [k for k in [cfg["secretos"].get("gemini_key")] if k]
+    claves, bloqueadas = gk.disponibles("texto", todas)   # las inválidas quedan fuera hasta que las cambies
+    fallos = list(bloqueadas)
+    todas_malas = bool(todas) and not claves
+    if not todas:
         fallos.append("Falta GEMINI_API_KEY")
     for n, clave in enumerate(claves):
         try:
             return _pedir_json_con(cfg, clave, texto, api_base, procesar, temperatura, partes)
         except ErrorGuion as e:
             todas_malas = todas_malas and isinstance(e, ErrorClave)
-            fallos.append(f"Clave {n + 1} de {len(claves)}: {e}")
+            fallos.append(f"Clave {todas.index(clave) + 1} de {len(todas)} (termina en {clave[-4:]}): {str(e)[:220]}")
             if n + 1 < len(claves):
-                log.warning("Gemini no funcionó con la clave %s; pruebo con la siguiente", n + 1)
+                log.warning("Gemini no funcionó con la clave %s; pruebo con la siguiente", todas.index(clave) + 1)
+    if todas:
+        gk.avisar(cfg, "guion", fallos,
+                  "Ninguna clave sirvió para esta operación." + (" La escribe Claude." if respaldo_claude else ""))
     if respaldo_claude and cfg.get("claude", {}).get("guion_respaldo", True) and _claude_listo():
         try:
             log.warning("Gemini no respondió con ninguna clave; el guion lo escribe Claude")
@@ -932,11 +937,19 @@ def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, tempe
     probados: set[str] = set()
     descubiertos = False
     pausa = cfg["guion"].get("pausa_saturado", 20)
+    from . import gemini_claves as gk
     while modelos:
         modelo = modelos.pop(0)
         if modelo in probados:
             continue
         probados.add(modelo)
+        ambito = f"texto:{modelo}"
+        b = gk.bloqueo(clave, ambito)
+        if b:   # esa clave ya falló con este modelo hace poco (cuota del día, por minuto...): no insistir
+            errores.append(f"{modelo}: {b['motivo']} (en espera)")
+            if "credencial" in b["motivo"] or "autenticación" in b["motivo"]:
+                raise ErrorClave("Google rechazó la clave: " + b["motivo"])
+            continue
         for intento in range(3):
             url = (api_base or API).format(modelo=modelo)
             try:
@@ -944,6 +957,10 @@ def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, tempe
                 if r.status_code in (401, 403):
                     # claves nuevas "AQ." : algunas cuentas solo las aceptan como parámetro ?key=
                     r = requests.post(url, json=cuerpo, params={"key": clave}, timeout=120)
+                if r.status_code != 200 and r.status_code < 500:
+                    gk.registrar(clave, ambito, r)
+                elif r.status_code == 200:
+                    gk.registrar(clave, ambito, r)
                 if r.status_code in (401, 403):
                     raise ErrorClave("Google rechazó la clave: " + _motivo(r)
                                      + " (revisa que esté copiada exacta, sin espacios)")
@@ -956,6 +973,8 @@ def _pedir_json_con(cfg: dict, clave: str, texto: str, api_base, procesar, tempe
                     break  # reintentar no sirve: otro modelo (o la próxima clave)
                 if r.status_code == 429 or r.status_code >= 500:
                     errores.append(f"{modelo}: {_corto(r)}")
+                    if r.status_code == 429 and intento == 2:
+                        break
                     if intento < 2:
                         time.sleep(pausa * (intento + 1))   # saturado: esperar un poco y reintentar
                     continue

@@ -84,12 +84,22 @@ def _modelos(clave: str, api_base: str) -> list[str]:
 
 
 def _generar(clave: str, modelo: str, texto: str, api_base: str) -> bytes:
-    r = requests.post(
-        f"{api_base}/v1beta/models/{modelo}:generateContent", params={"key": clave}, timeout=180,
-        json={"contents": [{"parts": [{"text": texto}]}],
-              "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}})
+    from . import gemini_claves as gk
+    ambito = f"imagen:{modelo}"
+    b = gk.bloqueo(clave, ambito)
+    if b:   # ya falló hace poco con esta clave (sin cuota de fotos, inválida...): no gastar otra petición
+        raise RuntimeError(f"{modelo}: {b['motivo']} (en espera)")
+    try:
+        r = requests.post(
+            f"{api_base}/v1beta/models/{modelo}:generateContent", params={"key": clave}, timeout=180,
+            json={"contents": [{"parts": [{"text": texto}]}],
+                  "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "3:4"}}})
+    except requests.RequestException:
+        gk.registrar(clave, ambito)
+        raise
+    gk.registrar(clave, ambito, r)
     if r.status_code != 200:
-        raise RuntimeError(f"{modelo}: HTTP {r.status_code}")
+        raise RuntimeError(f"{modelo}: HTTP {r.status_code}, {gk.motivo(r)}")
     for c in r.json().get("candidates") or []:
         for p in (c.get("content") or {}).get("parts") or []:
             dato = p.get("inlineData") or p.get("inline_data")
@@ -125,6 +135,17 @@ def preparar(cfg: dict, nombres: list[str], api_base: str | None = None) -> dict
                 break
         if nombre not in hechas:
             log.warning("No pude hacer la foto de %s: esa escena va solo con texto", nombre)
+    if faltan and any(n not in hechas for n in faltan) and claves:
+        from . import gemini_claves as gk
+        renglones = []
+        for c in claves:
+            bs = [b for m in MODELOS if (b := gk.bloqueo(c, f"imagen:{m}"))]
+            renglones.append(gk.estado_clave(c, f"imagen:{MODELOS[0]}") if not bs else
+                             f"Clave {gk.claves().index(c) + 1 if c in gk.claves() else '?'} (termina en {c[-4:]}): "
+                             f"{bs[0]['motivo']}.")
+        gk.avisar(cfg, "fotos del elenco", renglones,
+                  "Ninguna clave pudo hacer las fotos de " + ", ".join(n for n in faltan if n not in hechas)
+                  + ". Las saco del primer clip donde salgan.")
     return hechas
 
 
