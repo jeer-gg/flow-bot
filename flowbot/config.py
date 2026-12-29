@@ -201,6 +201,41 @@ def _actores_en_marcha(base: Path, temporada: str, validos: set) -> set:
     return ya & validos
 
 
+def mundo_de(cfg: dict, k: int) -> tuple[str, dict]:
+    """El mundo (elenco nuevo, p. ej. perritos) que le toca a la cuenta k, o ("", {}) si sigue con los actores.
+    novelas.mundos.<nombre>.cuentas dice cuándo cambia: "ya" (lo que esté a medias se aparta) o "al_terminar"
+    (primero termina el episodio que tiene en marcha)."""
+    base = Path(os.path.expanduser(str(cfg["carpetas"]["salida"]))) / f"c{k}"
+    for nombre, m in ((cfg.get("novelas") or {}).get("mundos") or {}).items():
+        cuando = {int(a): str(b) for a, b in (m.get("cuentas") or {}).items()}.get(k)
+        if cuando == "ya" or (cuando == "al_terminar"
+                              and not _termina_antes(base, str(m["temporada"]),
+                                                     int((cfg.get("novelas") or {}).get("dias_maximos", 10)))):
+            return str(nombre), m
+    return "", {}
+
+
+def _termina_antes(base: Path, temporada: str, dias: int) -> bool:
+    """¿El último episodio de esta cuenta es del mundo anterior y sigue a medias? (los más viejos que
+    quedaron sin terminar detrás de él no cuentan)."""
+    import datetime as dt
+    import json
+    if not base.is_dir():
+        # antes de separar las novelas por cuenta: la 1 hereda el episodio a medias (main._migrar_a_novelas)
+        return False
+    for d in sorted((x for x in base.iterdir() if x.is_dir() and x.name[:4].isdigit()), reverse=True):
+        try:
+            e = json.loads((d / "estado.json").read_text(encoding="utf-8"))
+            viejo = (dt.date.today() - dt.date.fromisoformat(d.name[:10])).days > dias
+        except (OSError, ValueError):
+            continue
+        if not e.get("episodio"):
+            continue
+        del_mundo = str(e["episodio"].get("temporada", "")).startswith(temporada)
+        return not (del_mundo or e.get("enviado") or e.get("omitido") or viejo)
+    return False
+
+
 def con_novela(cfg: dict, k: int) -> dict:
     """La configuración de la novela de la cuenta k: su carpeta, su temporada (biblia y fotos propias),
     su elenco, sus tramas y solo esa cuenta de Flow."""
@@ -213,6 +248,21 @@ def con_novela(cfg: dict, k: int) -> dict:
     c["_solo_cuenta"] = k
     c["_novela"] = k
     g = c["guion"]
+    mundo, m = mundo_de(cfg, k)
+    if mundo:   # elenco, estilo y reglas de otro mundo (perritos): nada se mezcla con los actores de antes
+        c["_mundo"] = mundo
+        g.update(copy.deepcopy(m.get("guion") or {}))
+        g["temporada"] = f"{m['temporada']}-c{k}"
+        n = {int(a): b for a, b in (m.get("novelas") or {}).items()}.get(k) or {}
+        nombres = [x for x in n.get("elenco") or [] if x in g["personajes"]] or list(g["personajes"])[:4]
+        for clave in ("personajes", "voces", "voces_flow", "perfiles"):
+            g[clave] = {x: v for x, v in (g.get(clave) or {}).items() if x in nombres}
+        g["principales"] = nombres
+        g["tropos"] = list(n.get("tropos") or [])
+        if n.get("historia"):
+            g["tema"] = f"{g.get('tema', '').strip()} HISTORIA DE ESTA NOVELA: {n['historia'].strip()}"
+        c["creditos"]["maximo_escenas"] = int(nov.get("escenas_por_episodio", c["creditos"]["maximo_escenas"]))
+        return c
     if k != 1:   # la cuenta 1 sigue con la temporada que ya estaba en marcha
         g["temporada"] = f"{g.get('temporada', 't')}-c{k}"
     elencos = {int(a): list(b) for a, b in (nov.get("elencos") or {}).items()}

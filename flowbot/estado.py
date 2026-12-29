@@ -41,13 +41,12 @@ def _perfil(raiz: Path) -> list[Path]:
 
 def _novela(ep: Path, global_: bool) -> list[Path]:
     """Lo que hay que guardar de una carpeta de novela (la de antes, o c1, c2… si cada cuenta hace la suya)."""
-    out = [p for p in (ep / "historial.json", ep / "proyecto_flow.txt") if p.exists()]
+    out = [p for p in (ep / "historial.json",) if p.exists()] + sorted(ep.glob("proyecto_flow*.txt"))
     if global_:
         out += [p for p in (ep / ".telegram_offset", ep / "tendencias.json", ep / "notas.json") if p.exists()]
     # pausas por "actividad inusual" de Google y marcas de "sin créditos" (valen para la próxima corrida)
     out += sorted(ep.glob(".pausa_google-*")) + sorted(ep.glob(".sin_creditos*"))
-    if (ep / "aprendizaje.json").exists():
-        out.append(ep / "aprendizaje.json")   # lecciones del director (la fórmula que va mejorando)
+    out += sorted(ep.glob("aprendizaje*.json"))   # lecciones del director (la fórmula que va mejorando)
     out += sorted(ep.glob("elenco/*/*.png")) + sorted(ep.glob("biblia/*.json"))   # caras y plan de la novela
     dias = sorted((d for d in ep.iterdir() if d.is_dir() and d.name[:4].isdigit()), reverse=True)
     en_novela = not global_

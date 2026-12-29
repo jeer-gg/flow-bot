@@ -18,6 +18,8 @@ import logging
 import subprocess
 from pathlib import Path
 
+from .guion import _mundo
+
 log = logging.getLogger("flowbot.supervisor")
 
 # Si Claude o Gemini fallan 2 veces seguidas en esta corrida, se dejan de usar (que nunca frenen el video)
@@ -113,7 +115,7 @@ def ver_video(cfg: dict, clip: str, pedido: str) -> dict:
             raise ValueError("sin análisis")
         return d
     try:
-        d, _ = pedir_json(cfg, PIDE_VER.format(pedido=pedido[:2500]), os.environ.get("FLOWBOT_GEMINI_API"), procesar,
+        d, _ = pedir_json(cfg, PIDE_VER.format(pedido=pedido[:4500]), os.environ.get("FLOWBOT_GEMINI_API"), procesar,
                           temperatura=0.0, respaldo_claude=False,
                           partes=[{"inline_data": {"mime_type": "video/mp4",
                                                    "data": base64.b64encode(datos).decode()}}])
@@ -139,11 +141,11 @@ def revisar(cfg: dict, clip: str, escena: dict, prompt: str, n: int, total: int,
     if not cuadros:
         return {"veredicto": "ok", "problemas": [], "nota_continuidad": ""}
     previo = _cuadros(clip_anterior, tmp, f"previo_{n:02d}")[-1:] if clip_anterior else []
-    visto = ver_video(cfg, clip, prompt) if cfg.get("calidad", {}).get("ver_video", True) else {}
+    visto = ver_video(cfg, clip, _mundo(cfg["guion"]) + prompt[:2000] if cfg["guion"].get("reglas_mundo") else prompt) if cfg.get("calidad", {}).get("ver_video", True) else {}
     g = cfg["guion"]
     fichas = "\n".join(f"- {p}: {g['personajes'][p].strip()}" for p in escena["personajes"])
     lineas = "\n".join(f"- {l['habla']}: \"{l['linea']}\"" for l in escena.get("dialogos") or [])
-    pedido = f"""Escena {n} de {total}. Personajes que deben salir (y nadie más):
+    pedido = f"""{_mundo(g)}Escena {n} de {total}. Personajes que deben salir (y nadie más):
 {fichas}
 Lugar: {escena.get('lugar') or '(sin descripción)'}
 Diálogo:
@@ -242,7 +244,7 @@ def elegir(cfg: dict, tomas: list[tuple[str, dict]], escena: dict, n: int, carpe
     g = cfg["guion"]
     fichas = "\n".join(f"- {p}: {g['personajes'][p].strip()}" for p in escena["personajes"])
     seguir = notas(carpeta)[-3:]
-    pedido = (f"Escena {n}. Fichas:\n{fichas}\n"
+    pedido = (f"{_mundo(g)}Escena {n}. Fichas:\n{fichas}\n"
               + (f"Así salieron las escenas anteriores (mantener): {' '.join(seguir)}\n" if seguir else "")
               + (f"Último cuadro del clip anterior: {previo[0]}\n" if previo else "")
               + "\n".join(partes) + "\nLee esas imágenes y elige la mejor toma.")

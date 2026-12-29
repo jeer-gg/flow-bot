@@ -248,7 +248,7 @@ def test_vista_previa_de_cada_clip(cfg, sim):
     assert main.correr(cfg, "2026-12-20") == main.SALIDA_OK
     videos = [x for x in sim.telegram if x[0] == "sendVideo"]
     assert len(videos) == 6
-    assert [v[1]["caption"][:27] for v in videos[:5]] == [f"Vista previa: escena {i} de 5" for i in range(1, 6)]
+    assert [v[1]["caption"].split(" ·")[0] for v in videos[:5]] == [f"Escena {i} de 5" for i in range(1, 6)]
     assert videos[-1][1]["caption"].startswith("El biberón de la discordia")
 
 

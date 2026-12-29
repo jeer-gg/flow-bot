@@ -68,8 +68,9 @@ def _pedido(cfg: dict, nombre: str) -> str:
     return (f"{g['estilo_visual'].strip()} Character reference photo for a TV series, the character "
             f"{nombre}: {g['personajes'][nombre].strip()}. Waist-up portrait, facing the camera, neutral "
             "light gray studio background, soft even light, sharp face in focus, natural expression, "
-            "wearing the exact outfit described. A fictional adult person (not a celebrity). Only one "
-            "person. No text, no logo, no watermark.")
+            "wearing the exact outfit described. "
+            f"{g.get('foto_sujeto') or 'A fictional adult person (not a celebrity). Only one person.'} "
+            "No text, no logo, no watermark.")
 
 
 def _modelos(clave: str, api_base: str) -> list[str]:

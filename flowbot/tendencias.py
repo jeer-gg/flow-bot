@@ -240,6 +240,8 @@ def _sintesis(cfg: dict, videos: list[dict], resumenes: list[dict], api_base: st
     if tema:
         pedido += ("\n\nTEMA OBLIGATORIO de la temporada: toda trama gira alrededor de esto, con drama amoroso. "
                    f"Descarta lo que no encaje y adapta el patrón al tema:\n{tema}")
+    from .guion import _mundo
+    pedido += _mundo(cfg["guion"])
     pedido += ("\nNada de crímenes, drogas, armas, operativos policiales, persecuciones ni violencia: "
                "el conflicto es de amor, dinero, secretos y humillación.")
     por_url = {r.get("url"): r for r in resumenes}

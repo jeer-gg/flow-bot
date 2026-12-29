@@ -37,7 +37,7 @@ def _guardar(cfg: dict, temporadas: list[dict]) -> None:
 
 
 def _pedido(cfg: dict, anterior: dict | None, resumen_anterior: str) -> str:
-    from .guion import _tema, REGLAS_MAESTRO
+    from .guion import _mundo, _tema, REGLAS_MAESTRO
     g = cfg["guion"]
     perfiles = g.get("perfiles") or {}
     elenco = "\n".join(f"- {n}: {perfiles.get(n, '').strip()}" for n in g["personajes"])
@@ -49,9 +49,9 @@ def _pedido(cfg: dict, anterior: dict | None, resumen_anterior: str) -> str:
                   f"Premisa anterior: {anterior['premisa']}\nCómo terminó: {resumen_anterior}\n"
                   "Mismos personajes y escenarios; un conflicto central NUEVO que nace de lo que ya pasó.\n")
     return f"""Eres el jefe de guionistas de una telenovela vertical latina profesional (capítulos de 1 minuto
-con actores adultos, fotorrealista). Escribe la BIBLIA de la temporada: el plan que seguirán todos los
+{g.get('protagonizada') or 'con actores adultos, fotorrealista'}). Escribe la BIBLIA de la temporada: el plan que seguirán todos los
 capítulos, como en una novela de verdad.
-{_tema(g)}{seguir}
+{_tema(g)}{_mundo(g)}{seguir}
 ELENCO disponible (usa solo estos nombres; elige 4 a 6 para esta temporada):
 {elenco}
 

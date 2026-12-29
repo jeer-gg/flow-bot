@@ -8,7 +8,7 @@ Mantener cortas, concretas y sin contradecirse; reemplazar las viejas cuando hay
 - Cada escena termina con una pregunta sin responder; nunca resuelvas dos incógnitas a la vez.
 - La escena 1 se sostiene sola: gancho + pista del misterio en 8 s.
 - Una sola persona habla por escena (1 o 2 frases cortas de una misma idea); el otro reacciona con la mirada y contesta en la escena siguiente, así el diálogo se encadena.
-- Los personajes son actores adultos (25 a 70 años) del elenco, nunca niños ni adolescentes; el romance va en diálogos, miradas y abrazos, sin golpes ni contenido sexual.
+- Los personajes son adultos del elenco (personas o perritos adultos, según la novela), nunca niños, adolescentes, bebés ni cachorros; el romance va en diálogos, miradas y abrazos, sin golpes ni contenido sexual.
 - Cada episodio gira alrededor del tema de la temporada desde la escena 1; un guion fuera del tema se descarta y se pierde la corrida.
 - La revelación va en su propio plano: primer plano del objeto del conflicto (carta, cheque, testamento) y después la reacción del que lo descubre.
 - Cierra con una pregunta o amenaza NUEVA de doble lectura (¿viene por la herencia o por ella?), nunca con el eco de una frase ya dicha.

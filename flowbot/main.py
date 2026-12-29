@@ -379,7 +379,9 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         hoy_k = hoy or dt.date.today().isoformat()
         dias_k = int((cfg.get("novelas") or {}).get("dias_maximos", 10))
         for vuelta in range(2):   # si terminó un episodio y le quedan créditos, empieza el siguiente
+            cfg_k = cfgmod.con_novela(cfg, k)   # al terminar su episodio la cuenta puede pasar a otro mundo
             try:
+                _apartar_mundo_anterior(cfg_k, base_k)
                 r = _correr_episodio(cfg_k, hoy)
             except SystemExit:
                 raise
@@ -404,6 +406,20 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     if all(r == SALIDA_SESION for r in resultados):
         return SALIDA_SESION
     return SALIDA_OK if any(r == SALIDA_OK for r in resultados) else resultados[-1]
+
+
+def _apartar_mundo_anterior(cfg: dict, base: Path) -> None:
+    """La cuenta ya pasó a otro mundo (perritos): los episodios de los actores que quedaron a medias se
+    apartan para que no se retomen."""
+    if not cfg.get("_mundo"):
+        return
+    for d in sorted(x for x in base.iterdir() if x.is_dir() and x.name[:4].isdigit()):
+        e = _json(d / "estado.json", {})
+        ep = e.get("episodio")
+        if ep and not e.get("enviado") and str(ep.get("temporada", "")) != str(cfg["guion"]["temporada"]):
+            e.update(enviado=True, omitido=f"la cuenta pasó a la novela de {cfg['_mundo']}")
+            _guardar(d / "estado.json", e)
+            log.info("Aparto el episodio a medias del %s: la cuenta pasó al mundo %s", d.name, cfg["_mundo"])
 
 
 def _entregar_juntos(cfg: dict, activas: list[int]) -> None:
@@ -648,7 +664,8 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                         return SALIDA_ERROR
                     # novela por cuenta: el episodio se hace entero en un mismo proyecto de Flow (el agente ve
                     # las escenas anteriores y los personajes ya están ahí)
-                    ruta_proy = base / "proyecto_flow.txt"   # uno por novela: sirve para todos sus episodios
+                    mundo = f"-{cfg['_mundo']}" if cfg.get("_mundo") else ""
+                    ruta_proy = base / f"proyecto_flow{mundo}.txt"   # uno por novela: sirve para todos sus episodios
                     guardado = ruta_proy.read_text().strip() if novela and ruta_proy.exists() else ""
                     if not (guardado and flow.abrir_proyecto(guardado)):
                         flow.nuevo_proyecto()

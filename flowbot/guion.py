@@ -274,6 +274,12 @@ def _tema(g: dict) -> str:
     return f"TEMA CENTRAL DE ESTA TEMPORADA (obligatorio en cada episodio): {tema}\n" if tema else ""
 
 
+def _mundo(g: dict) -> str:
+    """Reglas del mundo de esta novela (config guion.reglas_mundo; p. ej. perritos en vez de actores)."""
+    r = str(g.get("reglas_mundo") or "").strip()
+    return f"\nMUNDO DE ESTA NOVELA (manda sobre cualquier otra regla):\n{r}\n" if r else ""
+
+
 def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
     g = cfg["guion"]
     roles = estructura(n, plan["final"])
@@ -312,10 +318,10 @@ def _instrucciones(cfg: dict, n: int, historial: list, plan: dict) -> str:
     if tc in CORTES:
         contexto += (f"\nCORTE DE HOY (última escena): {CORTES[tc]}. Escribe PRIMERO ese corte y construye el "
                      "episodio hacia atrás para llegar a él; se corta dos segundos antes de lo que parece seguro.")
-    return f"""Eres guionista y director de una telenovela vertical latina con actores ADULTOS guapos y
-fotorrealistas, que viven dramas de telenovela (amor, celos, infidelidades, exes, bodas, traiciones,
+    return f"""Eres guionista y director de una telenovela vertical latina {g.get('protagonizada') or """con actores ADULTOS guapos y
+fotorrealistas"""}, que viven dramas de telenovela (amor, celos, infidelidades, exes, bodas, traiciones,
 herencias, secretos, dinero).
-{_tema(g)}
+{_tema(g)}{_mundo(g)}
 {contexto}
 
 LO QUE LE TOCA A ESTA PARTE: {acto}
@@ -662,7 +668,7 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     fichas = "; ".join(f"{n} is {g['personajes'][n].strip()}" for n in escena["personajes"])
     quienes = " and ".join(escena["personajes"])
     partes = [f"Cast (same face, hair and outfit in every shot): {fichas}. {quienes} "
-              f"{'is' if len(escena['personajes']) == 1 else 'are'} the only people in the room. Outfits are exactly "
+              f"{'is' if len(escena['personajes']) == 1 else 'are'} the only {g.get('seres') or 'people'} in the room. Outfits are exactly "
               f"the ones listed here in every shot; never change their colors or garments."]
     if escena.get("lugar"):
         lugar = re.sub(r"(?i)\b(busy|crowded|bustling|packed|lively)\s+", "", escena["lugar"])

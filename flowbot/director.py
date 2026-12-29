@@ -46,7 +46,8 @@ TikTok/Reels. Responde SOLO con JSON:
 
 
 def _ruta(cfg: dict) -> Path:
-    return Path(cfg["carpetas"]["salida"]).expanduser() / "aprendizaje.json"
+    mundo = f"-{cfg['_mundo']}" if cfg.get("_mundo") else ""   # lo aprendido con actores no va con los perritos
+    return Path(cfg["carpetas"]["salida"]).expanduser() / f"aprendizaje{mundo}.json"
 
 
 def leer(cfg: dict) -> dict:
@@ -122,7 +123,7 @@ def _ver_episodio(cfg: dict, final: str, tmp: Path) -> dict:
 def revisar_episodio(cfg: dict, final: str, ep: dict, carpeta: Path, dia: str) -> dict | None:
     """Revisión del director. Devuelve el informe (o None si no se pudo)."""
     from . import claude, supervisor, tendencias
-    from .guion import _claude_listo
+    from .guion import _claude_listo, _mundo
     if not cfg.get("calidad", {}).get("director", True) or not _claude_listo():
         return None
     tmp = carpeta / "director"
@@ -140,7 +141,7 @@ def revisar_episodio(cfg: dict, final: str, ep: dict, carpeta: Path, dia: str) -
     except (OSError, ValueError):
         informe = {}
     ya = "\n".join(f"- {l['regla']}" for l in leer(cfg).get("lecciones", [])) or "(ninguna todavía)"
-    pedido = f"""Capítulo: "{ep.get('titulo', '')}" (capítulo {ep.get('capitulo') or ep.get('parte')}).
+    pedido = f"""{_mundo(cfg["guion"])}Capítulo: "{ep.get('titulo', '')}" (capítulo {ep.get('capitulo') or ep.get('parte')}).
 Resumen del guion: {ep.get('resumen', '')}
 Diálogos: {' / '.join(e.get('dialogo', '') for e in ep.get('escenas', []))[:1500]}
 

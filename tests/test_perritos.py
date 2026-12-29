@@ -1,0 +1,141 @@
+"""29 dic: las novelas pasan de actores a perritos adultos de razas pequeñas (novelas.mundos.perritos)."""
+import copy
+import datetime as dt
+import json
+import re
+from pathlib import Path
+
+import yaml
+
+from flowbot import biblia, director, elenco, estado, guion, main, supervisor
+from flowbot import config as cfgmod
+from tests.conftest import iniciar_sesion
+
+EJEMPLO = yaml.safe_load(cfgmod.EJEMPLO.read_text(encoding="utf-8"))
+PERRITOS = EJEMPLO["novelas"]["mundos"]["perritos"]
+HOY = dt.date.today().isoformat()
+
+
+def _con_mundo(cfg):
+    cfg["novelas"] = copy.deepcopy(EJEMPLO["novelas"])
+    return cfg
+
+
+def _episodio(cfg, k, temporada, dia=HOY, **extra):
+    d = Path(cfg["carpetas"]["salida"]) / f"c{k}" / dia
+    d.mkdir(parents=True, exist_ok=True)
+    datos = {"clips": {}, "fallidas": [], "enviado": False,
+             "episodio": {"titulo": "x", "temporada": temporada, "escenas": []}, **extra}
+    (d / "estado.json").write_text(json.dumps(datos), encoding="utf-8")
+    return d / "estado.json"
+
+
+def test_fichas_completas_y_sin_nombres_repetidos():
+    g = PERRITOS["guion"]
+    nombres = [x for n in PERRITOS["novelas"].values() for x in n["elenco"]]
+    assert len(nombres) == len(set(nombres)) == 16
+    assert not set(nombres) & set(EJEMPLO["guion"]["personajes"])   # no se confunden con los actores en Flow
+    for clave in ("personajes", "voces", "voces_flow", "perfiles"):
+        assert set(g[clave]) == set(nombres), clave
+    for n, ficha in g["personajes"].items():   # siempre adultos, nunca cachorros
+        assert re.search(r"\b(adult|elderly)\b", ficha), n
+        assert not re.search(r"(?i)pupp|baby|young", ficha), n
+    for n in PERRITOS["novelas"].values():   # dentro de una novela cada voz es distinta
+        voces = [g["voces_flow"][x] for x in n["elenco"]]
+        assert len(voces) == len(set(voces))
+
+
+def test_cada_cuenta_cambia_cuando_le_toca(cfg):
+    _con_mundo(cfg)
+    ruta = _episodio(cfg, 1, "dinero-1")
+    _episodio(cfg, 2, "dinero-1-c2")
+    c1, c2 = cfgmod.con_novela(cfg, 1), cfgmod.con_novela(cfg, 2)
+    assert not c1.get("_mundo") and "Valeria" in c1["guion"]["personajes"]      # termina primero
+    assert c2["_mundo"] == "perritos" and list(c2["guion"]["personajes"]) == ["Beto", "Renata", "Iván", "Doña Pelusa"]
+    assert c2["guion"]["temporada"] == "perritos-1-c2" and "BILLETE" in c2["guion"]["tema"]
+    e = json.loads(ruta.read_text())
+    e["enviado"] = True
+    ruta.write_text(json.dumps(e))
+    assert cfgmod.con_novela(cfg, 1)["_mundo"] == "perritos"
+    # ya con un episodio de perritos en marcha sigue en perritos
+    _episodio(cfg, 1, "perritos-1-c1", f"{HOY}-2")
+    assert cfgmod.con_novela(cfg, 1)["_mundo"] == "perritos"
+
+
+def test_un_episodio_viejo_detras_del_ultimo_no_frena_el_cambio(cfg):
+    _con_mundo(cfg)
+    ayer = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+    vieja = _episodio(cfg, 4, "dinero-1-c4", ayer)
+    _episodio(cfg, 4, "dinero-1-c4", HOY, enviado=True)
+    c4 = cfgmod.con_novela(cfg, 4)
+    assert c4["_mundo"] == "perritos"
+    base = Path(c4["carpetas"]["salida"])
+    main._apartar_mundo_anterior(c4, base)
+    assert json.loads(vieja.read_text())["omitido"]
+    assert main._episodio_en_curso(base, HOY, 10) is None
+
+
+def test_los_textos_hablan_de_perritos_y_no_de_actores(cfg):
+    c = cfgmod.con_novela(_con_mundo(cfg), 3)
+    plan = {"historia": "", "parte": 1, "total": 1, "final": True, "tropo": "", "nueva": True}
+    txt = guion._instrucciones(c, 9, [], plan)
+    b = biblia._pedido(c, None, "")
+    for t in (txt, b):
+        assert "PERRITOS ADULTOS" in t and "MUNDO DE ESTA NOVELA" in t and "Lucía" in t
+        assert "actores adultos" not in t and "fotorrealista" not in t and "Valeria" not in t
+    escena = {"rol": "gancho", "personajes": ["Lucía", "Perla"], "habla": "Lucía", "dialogo": "¿Quién eres tú?",
+              "dialogos": [], "planos": [], "efectos": [], "lugar": "a small living room", "accion": "Lucía stares"}
+    p = guion.prompt_veo(escena, c)
+    assert "Yorkshire" in p and "only characters in the room" in p and "no puppies" in p.lower()
+    assert "Latina" not in p and "ADULT actor" not in p
+    f = elenco._pedido(c, "Lucía")
+    assert "small-breed dog" in f and "adult person" not in f
+    # y las novelas con actores no cambian
+    cfg["novelas"]["mundos"] = {}
+    viejo = cfgmod.con_novela(cfg, 3)
+    assert "ADULTOS guapos" in guion._instrucciones(viejo, 9, [], plan)
+    assert "only people in the room" in guion.prompt_veo({**escena, "personajes": ["Paloma"], "habla": "Paloma"}, viejo)
+
+
+def test_supervisor_y_director_conocen_el_mundo(cfg, clips, tmp_path, monkeypatch):
+    from flowbot import claude
+    c = cfgmod.con_novela(_con_mundo(cfg), 2)
+    c["calidad"]["ver_video"] = False
+    pedidos = []
+    monkeypatch.setattr(guion, "_claude_listo", lambda: True)
+    monkeypatch.setattr(claude, "preguntar", lambda s, p, *a, **k: pedidos.append(p) or '{"veredicto": "ok"}')
+    monkeypatch.setitem(supervisor._FALLOS, "claude", 0)
+    supervisor.revisar(c, clips[0], {"personajes": ["Beto"], "dialogos": []}, "x", 1, 9, tmp_path)
+    assert "sale un humano" in pedidos[0] and "Dachshund" in pedidos[0]
+    monkeypatch.setattr(director, "_ver_episodio", lambda *a: {})
+    director.revisar_episodio(c, clips[0], {"titulo": "t", "escenas": []}, tmp_path, HOY)
+    assert "PERRITOS ADULTOS" in pedidos[1]
+    assert director._ruta(c).name == "aprendizaje-perritos.json"
+
+
+def test_el_estado_guarda_lo_del_mundo_nuevo(tmp_path):
+    d = tmp_path / "episodios" / "c2"
+    d.mkdir(parents=True)
+    for n in ("proyecto_flow.txt", "proyecto_flow-perritos.txt", "aprendizaje.json", "aprendizaje-perritos.json"):
+        (d / n).write_text("x")
+    rutas = {Path(r).name for r in estado.seleccionar(tmp_path)}
+    assert {"proyecto_flow-perritos.txt", "aprendizaje-perritos.json", "aprendizaje.json", "proyecto_flow.txt"} <= rutas
+
+
+def test_corrida_completa_con_perritos(cfg, sim):
+    """La cuenta 2 aparta su episodio de actores y empieza el de perritos en un proyecto nuevo de Flow."""
+    _con_mundo(cfg)
+    cfg["guion"]["biblia"] = False
+    vieja = _episodio(cfg, 2, "dinero-1-c2")
+    c1 = _episodio(cfg, 1, "perritos-1-c1", "2020-01-01", enviado=True)
+    assert c1.exists()
+    sim.creditos_cuenta = {"1": 20, "2": 20}
+    iniciar_sesion(cfg)
+    iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
+    assert main.correr(cfg, HOY) == main.SALIDA_OK
+    assert "perritos" in json.loads(vieja.read_text())["omitido"]
+    de2 = [g for g in sim.generaciones if g["cuenta"] == "2" and "error" not in g]
+    assert de2 and all("dog" in g["prompt"] and "Fernanda" not in g["prompt"] for g in de2)
+    base = Path(cfg["carpetas"]["salida"]) / "c2"
+    nuevo = json.loads((base / f"{HOY}-2" / "estado.json").read_text())
+    assert nuevo["episodio"]["temporada"] == "perritos-1-c2" and nuevo["clips"]
