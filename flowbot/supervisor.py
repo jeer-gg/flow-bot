@@ -37,6 +37,9 @@ Rehacer gasta créditos: pide "rehacer" SOLO si hay algo grave:
   (otro género, otra edad, ropa completamente distinta);
 - la escena no tiene nada que ver con lo que pedía el guion, o salta de lugar sin razón;
 - el diálogo lo dice el personaje equivocado, no se oye, o falta la línea clave del guion.
+La estrellita o destello blanco de la esquina inferior derecha es la marca del generador (Omni) y sale en TODOS
+los clips: nunca es motivo para rehacer ni un problema. Tampoco lo es que un gesto o una acción pequeña salga
+distinta si la escena se entiende.
 Detalles menores (luz un poco distinta, un gesto diferente) NO se rehacen: anótalos para continuidad.
 Responde SOLO con JSON:
 {"veredicto": "ok" | "rehacer",

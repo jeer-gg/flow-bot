@@ -897,6 +897,15 @@ class Flow:
             self._cerrar_dialogos()
             return False
 
+    def _botones_visibles(self) -> list[str]:
+        """Nombres de los botones en pantalla para el registro (sin nada que parezca un correo)."""
+        try:
+            return self.page.evaluate("""() => [...document.querySelectorAll('button, [role=button]')]
+                .filter(b => b.offsetParent).map(b => (b.getAttribute('aria-label') || b.innerText || '').trim().slice(0, 40))
+                .filter(t => t && !t.includes('@') && !/cuenta de google|google account/i.test(t)).slice(0, 25)""")
+        except PWError:
+            return []
+
     def _describir_personaje(self, descripcion: str) -> bool:
         """En "Personaje nuevo": escribe la descripción y pide la imagen (Nano Banana). En Flow las imágenes
         no gastan créditos: tienen su propio límite diario."""
@@ -904,8 +913,12 @@ class Flow:
         caja = self.page.get_by_role("textbox", name=rx)
         if not caja.count():
             caja = self.page.get_by_placeholder(rx)
+        fin = time.time() + 15   # el formulario puede tardar en un proyecto recién creado
+        while not caja.count() and time.time() < fin:
+            time.sleep(1)
+            caja = self.page.get_by_role("textbox", name=rx)
         if not caja.count():
-            log.info("No vi la caja 'Describe tu personaje'")
+            log.info("No vi la caja 'Describe tu personaje'; botones a la vista: %s", self._botones_visibles())
             self._captura_silenciosa("personaje_sin_caja")
             return False
         caja.first.click()

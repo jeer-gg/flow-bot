@@ -168,10 +168,46 @@ def test_flow_crea_los_personajes_sin_foto_y_las_escenas_los_usan(cfg, sim, monk
 def test_forzar_vuelve_a_probar_una_cuenta_marcada_sin_creditos(tmp_path, monkeypatch):
     import os
     main._marca(tmp_path, 2).write_text(HOY)
-    os.utime(main._marca(tmp_path, 2), (1, 1))
+    os.utime(main._marca(tmp_path, 2), (main._ARRANQUE - 60,) * 2)
     assert main._sin_creditos_cuenta(tmp_path, HOY, 2)
     monkeypatch.setenv("FLOWBOT_FORZAR", "1")
     assert not main._sin_creditos_cuenta(tmp_path, HOY, 2)
     main._marca(tmp_path, 2).write_text(HOY)                     # se acabaron en ESTA corrida: sí cuenta
     os.utime(main._marca(tmp_path, 2), (main._ARRANQUE + 5, main._ARRANQUE + 5))
     assert main._sin_creditos_cuenta(tmp_path, HOY, 2)
+
+
+def test_marca_sin_creditos_se_vuelve_a_probar_a_las_horas(tmp_path):
+    import os
+    import time
+    m = main._marca(tmp_path, 3)
+    m.write_text(HOY)
+    assert main._sin_creditos_cuenta(tmp_path, HOY, 3)
+    os.utime(m, (time.time() - 3 * 3600,) * 2)
+    assert not main._sin_creditos_cuenta(tmp_path, HOY, 3)
+
+
+def test_la_toma_pendiente_se_revisa_otra_vez_y_se_usa(cfg, sim, clips, monkeypatch):
+    """30 dic: la primera toma se mandó a rehacer por la marca de agua de Flow y ya no había créditos."""
+    import shutil
+    c = cfgmod.con_novela(_con_mundo(cfg), 3)
+    base = Path(c["carpetas"]["salida"])
+    escena = {"rol": "gancho", "personajes": ["Lucía"], "habla": "Lucía", "dialogo": "x", "dialogos": [], "planos": [],
+              "efectos": [], "lugar": "", "accion": "Lucía looks"}
+    ruta = _episodio(cfg, 3, "perros-1-c3", tomas={"0": [["clips/escena_01_toma1.mp4", {"veredicto": "rehacer"}]]})
+    e = json.loads(ruta.read_text())
+    e["episodio"]["escenas"] = [escena]
+    ruta.write_text(json.dumps(e))
+    (ruta.parent / "clips").mkdir()
+    shutil.copyfile(clips[0], ruta.parent / "clips" / "escena_01_toma1.mp4")
+    monkeypatch.setattr(supervisor, "revisar", lambda *a, **k: {"veredicto": "rehacer", "problemas": ["humano"]})
+    main._reconsiderar_tomas(c, base, HOY)
+    e = json.loads(ruta.read_text())
+    assert not e["clips"] and e["tomas"]["0"][0][1]["reconsiderada"]
+    e["tomas"]["0"][0][1] = {"veredicto": "rehacer"}
+    ruta.write_text(json.dumps(e))
+    monkeypatch.setattr(supervisor, "revisar", lambda *a, **k: {"veredicto": "ok", "problemas": []})
+    main._reconsiderar_tomas(c, base, HOY)
+    e = json.loads(ruta.read_text())
+    assert e["clips"] == {"0": "clips/escena_01.mp4"} and not e["tomas"]
+    assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 2

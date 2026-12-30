@@ -227,6 +227,7 @@ def _renovacion(texto: str) -> str:
 
 
 _ARRANQUE = time.time()
+HORAS_REINTENTO_CREDITOS = 2.5
 
 
 def _sin_creditos_cuenta(base: Path, hoy: str, k: int) -> bool:
@@ -243,7 +244,10 @@ def _sin_creditos_cuenta(base: Path, hoy: str, k: int) -> bool:
             return dt.datetime.now(dt.timezone.utc) < dt.datetime.fromisoformat(lineas[1])
         except ValueError:
             pass
-    return bool(lineas) and lineas[0] == hoy
+    # sin hora de renovación: se vuelve a probar a las 2,5 h (30 dic: Flow no renueva a medianoche y una corrida de
+    # madrugada dejaba la cuenta marcada todo el día; preguntarle al agente sin créditos no gasta nada)
+    return (bool(lineas) and lineas[0] == hoy
+            and time.time() - _marca(base, k).stat().st_mtime < HORAS_REINTENTO_CREDITOS * 3600)
 
 
 def _sin_creditos_hoy(base: Path, hoy: str, n: int | list = 1) -> bool:
@@ -375,6 +379,10 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
         cfg_k = cfgmod.con_novela(cfg, k)
         base_k = Path(cfg_k["carpetas"]["salida"])
         base_k.mkdir(parents=True, exist_ok=True)
+        try:
+            _reconsiderar_tomas(cfg_k, base_k, hoy or dt.date.today().isoformat())
+        except Exception as e:  # noqa: BLE001
+            log.warning("No pude volver a revisar las tomas de la cuenta %d: %s", k, e)
         if _sin_creditos_cuenta(base_k, hoy or dt.date.today().isoformat(), k) or _en_pausa(base_k, k):
             log.info("Novela de la cuenta %d: sin créditos o en pausa ahora", k)
             continue
@@ -412,6 +420,43 @@ def correr(cfg: dict, hoy: str | None = None) -> int:
     if all(r == SALIDA_SESION for r in resultados):
         return SALIDA_SESION
     return SALIDA_OK if any(r == SALIDA_OK for r in resultados) else resultados[-1]
+
+
+def _reconsiderar_tomas(cfg: dict, base: Path, hoy: str) -> None:
+    """Una toma que se mandó a rehacer y no se pudo repetir (sin créditos) se revisa una vez más: si pasa, se
+    usa y no se gastan otros 24 créditos en la misma escena."""
+    dia = _episodio_en_curso(base, hoy, int((cfg.get("novelas") or {}).get("dias_maximos", 10)))
+    if not dia:
+        return
+    carpeta, ruta = base / dia, base / dia / "estado.json"
+    estado = _json(ruta, {})
+    ep = estado.get("episodio") or {}
+    if ep.get("temporada") != cfg["guion"].get("temporada"):
+        return
+    for i, tomas in list((estado.get("tomas") or {}).items()):
+        if i in estado.get("clips", {}) or not tomas or tomas[-1][1].get("reconsiderada"):
+            continue
+        toma, n = carpeta / tomas[-1][0], int(i) + 1
+        if not toma.exists():
+            continue
+        escena, previo = ep["escenas"][int(i)], carpeta / "clips" / f"escena_{int(i):02d}.mp4"
+        rev = supervisor.revisar(cfg, str(toma), escena, prompt_veo(escena, cfg), n, len(ep["escenas"]), carpeta,
+                                 str(previo) if previo.exists() else None)
+        rev["reconsiderada"] = True
+        tomas[-1][1] = rev
+        pasa = rev.get("veredicto") == "ok"
+        rotulo = _rotulo_novela(cfg, ep)
+        nota = "" if pasa else "\n(Toma de prueba: la voy a rehacer. " + "; ".join(rev.get("problemas") or [])[:300] + ")"
+        _telegram(cfg).video(str(toma), (f"{rotulo}\n" if rotulo else "")
+                             + f"Escena {n} de {len(ep['escenas'])} · Capítulo «{ep.get('titulo', '')}»{nota}")
+        if pasa:
+            destino = carpeta / "clips" / f"escena_{n:02d}.mp4"
+            shutil.copyfile(toma, destino)
+            estado.setdefault("clips", {})[i] = str(destino.relative_to(carpeta))
+            estado["tomas"].pop(i)
+            supervisor.guardar(carpeta, n, rev)
+        log.info("Escena %d: %s la toma que había quedado pendiente", n, "uso" if pasa else "no paso")
+        _guardar(ruta, estado)
 
 
 def _apartar_mundo_anterior(cfg: dict, base: Path) -> None:
@@ -879,6 +924,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                     break   # esta cuenta alcanzó para todo lo que faltaba
                 except ActividadInusual as e:
                     # parar TODAS las cuentas: siguen saliendo por la misma casa y lo empeorarían
+                    log.warning("Cuenta %d en pausa %d h: %s", k, HORAS_PAUSA_GOOGLE, e)
                     _marca_pausa(base, k).write_text(str(time.time()))
                     tg.avisar(f"flow-bot: {e} (cuenta {k}). Paré todo y no uso esa cuenta por "
                               f"{HORAS_PAUSA_GOOGLE} h. No la uses tú tampoco en Flow mientras tanto. "
@@ -886,6 +932,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                     detenido = True
                     break
                 except DetenerBloqueos as e:
+                    log.warning("Paro la cuenta %d: %s", k, str(e)[:300])
                     tg.avisar(f"flow-bot: {e}", flow.captura("bloqueos"))
                     detenido = True
                     break
@@ -896,6 +943,7 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                     if siguiente:
                         tg.avisar(f"flow-bot: se acabaron los créditos de la cuenta {k}; sigo con la cuenta {siguiente}.")
                 except ErrorFlow as e:
+                    log.warning("Problema con Flow en la cuenta %d: %s", k, str(e)[:300])
                     tg.avisar(f"flow-bot: problema con Flow{nombre}: {e}", flow.captura("error"))
                     try:
                         tg.documento(flow.inventario(str(carpeta / "inventario_error.json")))
