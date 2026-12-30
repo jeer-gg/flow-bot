@@ -995,10 +995,6 @@ class Flow:
         """El personaje está en Flow pero el bot no tiene su foto: la copia de su miniatura en la sección
         Personajes, sin abrir nada."""
         fin = time.time() + 40
-        try:
-            tarjeta.last.scroll_into_view_if_needed(timeout=5000)
-        except PWError:
-            pass
         while time.time() < fin:
             for k in range(min(tarjeta.count(), 4)):
                 try:
@@ -1023,6 +1019,12 @@ class Flow:
         try:
             self._cerrar_dialogos()
             sec = self.page.get_by_role("button", name=rx(r"^\W*(accessibility_new)?\s*(personajes|characters)$"))
+            if not sec.count() and self.url_proyecto():   # el menú se escondió: se vuelve a abrir el proyecto
+                self._captura_silenciosa("personajes_sin_seccion")
+                self.abrir_proyecto(self.url_proyecto())
+                fin_sec = time.time() + 20
+                while not sec.count() and time.time() < fin_sec:
+                    time.sleep(1)
             if not sec.count():
                 log.info("No vi la sección Personajes")
                 return False
