@@ -74,6 +74,8 @@ video{width:120px;height:200px;background:#000;margin:4px}
   <button aria-label="Personajes" id="secPjBtn">accessibility_new</button>
   <div id="secPj" style="display:none"><button id="pjNuevo">add Personaje nuevo</button><div id="pjLista"></div></div>
   <div id="pjForm" style="display:none">
+    <div><textarea aria-label="Describe tu personaje…" id="pjDesc"></textarea><button id="pjGen">arrow_forward</button></div>
+    <img id="pjImg" style="display:none;width:300px;height:400px">
     <button id="pjSubir">upload Subir</button><input type="file" id="pjArchivo" style="display:none">
     <input aria-label="Nombre del personaje" id="pjNombre" value="Personaje sin título" style="display:none">
     <button id="pjVoz" style="display:none">voice_selection Selecciona una voz</button>
@@ -225,18 +227,24 @@ window.__personajes = [];
 $('#secPjBtn').onclick = () => { $('#secPj').style.display = 'block'; };
 $('#secTodo').onclick = () => { $('#secPj').style.display = 'none'; };
 $('#pjNuevo').onclick = () => { $('#pjForm').style.display = 'block'; $('#pjVoz').style.display = 'none';
-  $('#pjNombre').style.display = 'none'; $('#pjNombre').value = 'Personaje sin título'; delete $('#pjForm').dataset.voz; };
+  $('#pjNombre').style.display = 'none'; $('#pjNombre').value = 'Personaje sin título'; delete $('#pjForm').dataset.voz;
+  $('#pjImg').style.display = 'none'; window.__pjDesc = ''; };
+$('#pjGen').onclick = () => { if (!$('#pjDesc').value) return; window.__pjDesc = $('#pjDesc').value; $('#pjDesc').value = '';
+  setTimeout(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 400; const x = c.getContext('2d');
+    for (let i = 0; i < 4000; i++) { x.fillStyle = `hsl(${Math.random()*360},70%,50%)`; x.fillRect(Math.random()*300, Math.random()*400, 6, 6); }
+    $('#pjImg').src = c.toDataURL(); $('#pjImg').style.display = 'block';
+    $('#pjVoz').style.display = 'inline'; $('#pjNombre').style.display = 'inline'; }, 1200); };
 $('#pjSubir').onclick = () => $('#pjArchivo').click();
 $('#pjArchivo').onchange = () => { $('#pjArchivo').value = '';
   setTimeout(() => { $('#pjVoz').style.display = 'inline'; $('#pjNombre').style.display = 'inline'; }, 800); };
 $('#pjVoz').onclick = () => { const l = $('#pjVoces'); l.innerHTML = ''; l.style.display = 'block';
-  for (const v of ['Aoede', 'Alnilam', 'Charon', 'Algieba']) { const d = document.createElement('div');
+  for (const v of ['Aoede', 'Alnilam', 'Charon', 'Algieba', 'Achird', 'Despina', 'Gacrux']) { const d = document.createElement('div');
     d.innerHTML = '<span>' + v + '</span>'; d.firstChild.onclick = () => { $('#pjForm').dataset.voz = v;
       $('#pjAgregarVoz').style.display = 'inline'; }; l.appendChild(d); } };
 $('#pjAgregarVoz').onclick = () => { $('#pjVoces').style.display = 'none'; $('#pjAgregarVoz').style.display = 'none'; };
 $('#pjListo').onclick = () => { $('#pjForm').style.display = 'none';
   if ($('#pjNombre').style.display === 'none') return;   // sin foto no hay personaje
-  const p = {nombre: $('#pjNombre').value, voz: $('#pjForm').dataset.voz || '', info: $('#pjInfo').value};
+  const p = {nombre: $('#pjNombre').value, voz: $('#pjForm').dataset.voz || '', info: $('#pjInfo').value, desc: window.__pjDesc || ''};
   window.__personajes.push(p); fetch('/api/personaje', {method: 'POST', body: JSON.stringify(p)});
   const t = document.createElement('div'); t.textContent = 'accessibility_new ' + p.nombre; $('#pjLista').appendChild(t); };
 $('#tabPj').onclick = () => { window.__tabPanel = 'pj'; const l = $('#listaVoces'); l.innerHTML = ''; l.style.display = 'block';

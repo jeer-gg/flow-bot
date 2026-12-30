@@ -11,7 +11,7 @@ on:
       accion:
         description: "Qué hacer"
         type: choice
-        options: [correr, login, explorar, explorar_personajes, explorar_omni, sesion, token_claude, probar_gemini, login_facebook, explorar_facebook]
+        options: [correr, login, explorar, explorar_personajes, explorar_omni, personajes, sesion, token_claude, probar_gemini, login_facebook, explorar_facebook]
         default: correr
       cuenta:
         description: "Cuenta de Google para login / sesion / explorar; en correr, con cuál empieza"
@@ -19,7 +19,7 @@ on:
         options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
         default: "1"
       forzar:
-        description: "correr: hacer el episodio de hoy aunque el día se usó para terminar el anterior"
+        description: "correr: hacer el episodio de hoy aunque el día se usó para terminar el anterior, y volver a probar las cuentas sin créditos"
         type: boolean
         default: false
 

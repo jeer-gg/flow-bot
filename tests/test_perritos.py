@@ -139,3 +139,37 @@ def test_corrida_completa_con_perritos(cfg, sim):
     base = Path(cfg["carpetas"]["salida"]) / "c2"
     nuevo = json.loads((base / f"{HOY}-2" / "estado.json").read_text())
     assert nuevo["episodio"]["temporada"] == "perritos-1-c2" and nuevo["clips"]
+
+
+def test_flow_crea_los_personajes_sin_foto_y_las_escenas_los_usan(cfg, sim, monkeypatch):
+    """29 dic: sin clave de pago de Gemini, Flow genera la imagen de cada perrito (0 créditos), queda guardado con
+    su voz y las escenas lo usan. La acción "personajes" no genera videos."""
+    _con_mundo(cfg)
+    cfg["guion"]["biblia"] = False
+    cfg["elenco"] = {"fotos": True, "referencias": True, "aceptar_derechos": True, "personajes_flow": True,
+                     "generar_en_flow": True, "espera_imagen": 20}
+    monkeypatch.setattr(elenco, "_claves", lambda c: [])          # ninguna clave hace fotos
+    sim.modo.update({"agente": True})
+    iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
+    assert main.crear_personajes(cfgmod.con_cuenta(cfg, 2)) == main.SALIDA_OK
+    assert [p["nombre"] for p in sim.personajes] == ["Beto", "Renata", "Iván", "Doña Pelusa"]
+    assert all(p["voz"] == PERRITOS["guion"]["voces_flow"][p["nombre"]] for p in sim.personajes)
+    assert "Dachshund" in sim.personajes[0]["desc"] and not sim.generaciones
+    assert elenco.foto(cfgmod.con_novela(cfg, 2), "Beto")
+    monkeypatch.setattr(cfgmod, "cuentas_activas", lambda c: [2])
+    sim.creditos_cuenta = {"2": 20}
+    assert main.correr(cfg, HOY) == main.SALIDA_OK
+    gens = [g for g in sim.generaciones if "error" not in g]
+    assert gens and any(a.startswith("pj:") for a in gens[0]["adjuntos"])
+
+
+def test_forzar_vuelve_a_probar_una_cuenta_marcada_sin_creditos(tmp_path, monkeypatch):
+    import os
+    main._marca(tmp_path, 2).write_text(HOY)
+    os.utime(main._marca(tmp_path, 2), (1, 1))
+    assert main._sin_creditos_cuenta(tmp_path, HOY, 2)
+    monkeypatch.setenv("FLOWBOT_FORZAR", "1")
+    assert not main._sin_creditos_cuenta(tmp_path, HOY, 2)
+    main._marca(tmp_path, 2).write_text(HOY)                     # se acabaron en ESTA corrida: sí cuenta
+    os.utime(main._marca(tmp_path, 2), (main._ARRANQUE + 5, main._ARRANQUE + 5))
+    assert main._sin_creditos_cuenta(tmp_path, HOY, 2)

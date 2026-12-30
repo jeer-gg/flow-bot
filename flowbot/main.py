@@ -1,6 +1,7 @@
 """Punto de entrada: python -m flowbot [correr|probar|sesion|explorar]."""
 from __future__ import annotations
 
+import copy
 import argparse
 import datetime as dt
 import fcntl
@@ -225,10 +226,15 @@ def _renovacion(texto: str) -> str:
         return ""
 
 
+_ARRANQUE = time.time()
+
+
 def _sin_creditos_cuenta(base: Path, hoy: str, k: int) -> bool:
     """La marca dura hasta la hora de renovación que dio Flow (25 dic: la cuenta 1 renovaba a las 22:24 UTC
     y la marca por fecha la daba por gastada todo el día); sin esa hora, hasta que cambie la fecha."""
     try:
+        if _forzar() and _marca(base, k).stat().st_mtime < _ARRANQUE:
+            return False   # forzar: probar otra vez aunque una corrida anterior la marcó (preguntar no gasta)
         lineas = _marca(base, k).read_text().split()
     except OSError:
         return False
@@ -677,6 +683,9 @@ def _correr_episodio(cfg: dict, hoy: str | None = None) -> int:
                         # proyecto de Flow; los que aún no tienen foto se crean cuando salga su primera escena
                         voces_pj = cfg["guion"].get("voces_flow") or {}
                         quienes_pj = list(dict.fromkeys(n for j in pendientes for n in ep["escenas"][j]["personajes"]))
+                        if cfg.get("_mundo") and cfg["elenco"].get("generar_en_flow"):
+                            nuevos = _personajes_en_flow(cfg, flow, tg)   # todo el elenco, antes de la escena 1
+                            fotos.update({n: f for n, f in nuevos.items() if n not in fotos})
                         creados, sin_foto = [], []
                         for quien in quienes_pj:
                             if quien not in fotos:
@@ -1348,6 +1357,69 @@ def explorar(cfg: dict) -> int:
     return SALIDA_OK
 
 
+def _personajes_en_flow(cfg: dict, flow, tg) -> dict[str, str]:
+    """Guarda en el proyecto de Flow a todo el elenco de la novela. A quien no tiene foto, Flow le genera la
+    imagen (0 créditos) y el bot se la queda como foto fija. Devuelve {nombre: foto}."""
+    g = cfg["guion"]
+    listas, fallos = {}, 0
+    for n in g["personajes"]:
+        f = elenco.foto(cfg, n)
+        destino = elenco.carpeta(cfg) / f"{elenco._slug(n)}.png"
+        ok = flow.crear_personaje(n, str(f or ""), (g.get("voces_flow") or {}).get(n, ""), g["personajes"][n].strip(),
+                                  descripcion="" if f else elenco._pedido(cfg, n), guardar_en="" if f else str(destino))
+        nueva = elenco.foto(cfg, n)
+        if nueva:
+            listas[n] = str(nueva)
+        if ok and nueva and not f:
+            tg.avisar(f"flow-bot: personaje guardado en Flow (cuenta {cfg.get('_novela')}): {n}", str(nueva))
+        fallos = 0 if ok else fallos + 1
+        if fallos >= 2:
+            log.warning("Flow no está creando personajes: sigo con lo que hay")
+            tg.avisar("flow-bot: Flow no me dejó crear los personajes; así se veía:",
+                      flow.captura("personajes_fallo"))
+            break
+    log.info("Elenco en Flow: con foto %s de %d", ", ".join(listas) or "ninguno", len(g["personajes"]))
+    return listas
+
+
+def crear_personajes(cfg: dict) -> int:
+    """Acción "personajes": deja guardado en Flow el elenco nuevo (perritos) de la cuenta elegida, aunque todavía
+    esté terminando su episodio con actores. No genera videos ni gasta créditos."""
+    from .flow import SESION_ABIERTA, Flow
+    tg = _telegram(cfg)
+    k = int(cfg.get("_cuenta") or 1)
+    c = copy.deepcopy(cfg)
+    for m in ((c.get("novelas") or {}).get("mundos") or {}).values():
+        m["cuentas"] = {a: "ya" for a in m.get("cuentas") or {}}
+    c = cfgmod.con_cuenta(cfgmod.con_novela(c, k), k)
+    if not c.get("_mundo"):
+        tg.avisar(f"flow-bot: la cuenta {k} no tiene un elenco nuevo que guardar.")
+        return SALIDA_OK
+    base = Path(c["carpetas"]["salida"])
+    base.mkdir(parents=True, exist_ok=True)
+    flow = Flow(c, str(base / "capturas"), os.environ.get("FLOWBOT_SELECTORES"))
+    try:
+        flow.abrir()
+        if flow.estado_sesion() != SESION_ABIERTA:
+            tg.avisar(f"flow-bot: la cuenta {k} no tiene la sesión de Google abierta. Corre la acción login con "
+                      f"cuenta {k}.", flow.captura("sin_sesion"))
+            return SALIDA_SESION
+        ruta = base / f"proyecto_flow-{c['_mundo']}.txt"
+        if not (ruta.exists() and flow.abrir_proyecto(ruta.read_text().strip())):
+            flow.nuevo_proyecto()
+            if flow.url_proyecto():
+                ruta.write_text(flow.url_proyecto())
+        listas = _personajes_en_flow(c, flow, tg)
+        guardados = getattr(flow, "personajes_creados", set())
+        faltan = [n for n in c["guion"]["personajes"] if n not in guardados]
+        tg.avisar(f"flow-bot: cuenta {k}: personajes guardados en Flow: {', '.join(sorted(guardados)) or 'ninguno'}."
+                  + (f" Faltan: {', '.join(faltan)}." if faltan else ""), flow.captura("personajes_final"))
+        log.info("Personajes cuenta %d: fotos %s; faltan %s", k, list(listas), faltan or "-")
+        return SALIDA_OK
+    finally:
+        flow.cerrar()
+
+
 def explorar_personajes(cfg: dict) -> int:
     """Recorre la sección Personajes de Flow (sin enviar nada al agente): crea un personaje subiendo la foto
     guardada del elenco (Subir → nombre → voz → Listo), mira cómo se menciona con @ en la caja y prueba si
@@ -1563,7 +1635,7 @@ def explorar_omni(cfg: dict) -> int:
 
 def principal(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="flowbot", description="Telenovelas cortas con créditos gratis de Flow")
-    ap.add_argument("comando", choices=["correr", "probar", "sesion", "explorar", "explorar_personajes", "explorar_omni"])
+    ap.add_argument("comando", choices=["correr", "probar", "sesion", "explorar", "explorar_personajes", "explorar_omni", "personajes"])
     ap.add_argument("--config")
     ap.add_argument("--env")
     ap.add_argument("--fecha", help="AAAA-MM-DD (solo para pruebas)")
@@ -1580,6 +1652,8 @@ def principal(argv=None) -> int:
         return sesion(cfg)
     if a.comando == "explorar":
         return explorar(cfg)
+    if a.comando == "personajes":
+        return crear_personajes(cfg)
     if a.comando == "explorar_personajes":
         return explorar_personajes(cfg)
     if a.comando == "explorar_omni":

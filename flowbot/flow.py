@@ -7,6 +7,7 @@ import json
 import logging
 import re
 import shutil
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -896,9 +897,69 @@ class Flow:
             self._cerrar_dialogos()
             return False
 
-    def crear_personaje(self, nombre: str, foto: str, voz: str = "", info: str = "") -> bool:
+    def _describir_personaje(self, descripcion: str) -> bool:
+        """En "Personaje nuevo": escribe la descripción y pide la imagen (Nano Banana). En Flow las imágenes
+        no gastan créditos: tienen su propio límite diario."""
+        rx = re.compile(r"describe tu personaje|describe your character", re.I)
+        caja = self.page.get_by_role("textbox", name=rx)
+        if not caja.count():
+            caja = self.page.get_by_placeholder(rx)
+        if not caja.count():
+            log.info("No vi la caja 'Describe tu personaje'")
+            self._captura_silenciosa("personaje_sin_caja")
+            return False
+        caja.first.click()
+        self.page.keyboard.insert_text(descripcion)
+        time.sleep(1.5)
+        self._captura_silenciosa("personaje_descrito")
+        boton = caja.first.evaluate_handle("""c => { let n = c;
+            for (let i = 0; i < 8 && n; i++, n = n.parentElement) {
+              const b = [...n.querySelectorAll('button')].find(b => !b.disabled && b.offsetParent &&
+                /arrow_forward|arrow_upward|iniciar generaci|start generation|^\\s*(generar|generate)\\s*$/i.test(
+                  (b.getAttribute('aria-label') || '') + ' ' + b.innerText));
+              if (b) return b; }
+            return null; }""").as_element()
+        if boton:
+            boton.click()
+        else:
+            self.page.keyboard.press("Enter")
+        log.info("Pedí a Flow la imagen del personaje (%s)", "botón" if boton else "Enter")
+        return True
+
+    def _guardar_imagen_personaje(self, destino: str) -> bool:
+        """Guarda la imagen más grande de la ficha del personaje: es su foto fija para las escenas."""
+        try:
+            mejor, area = None, 40_000
+            imgs = self.page.locator("img")
+            for k in range(min(imgs.count(), 60)):
+                caja = imgs.nth(k).bounding_box() if imgs.nth(k).is_visible() else None
+                if caja and caja["width"] * caja["height"] > area:
+                    mejor, area = imgs.nth(k), caja["width"] * caja["height"]
+            if not mejor:
+                return False
+            cruda, src = Path(destino).with_suffix(".tmp"), mejor.evaluate("i => i.currentSrc || i.src") or ""
+            datos = b""
+            if src.startswith("http"):
+                try:
+                    r = self.page.context.request.get(src, timeout=60_000)
+                    datos = r.body() if r.ok else b""
+                except PWError:
+                    pass
+            cruda.write_bytes(datos if len(datos) > 5000 else mejor.screenshot())
+            # retrato (nunca una tira alta: elenco.foto la descartaría)
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-i", str(cruda), "-frames:v", "1", "-vf",
+                            r"crop=iw:min(ih\,iw*1.5):0:0", destino], check=True, timeout=60)
+            cruda.unlink(missing_ok=True)
+            return Path(destino).stat().st_size > 5000
+        except (PWError, OSError, subprocess.SubprocessError) as e:
+            log.info("No pude guardar la imagen del personaje: %s", str(e)[:150])
+            return False
+
+    def crear_personaje(self, nombre: str, foto: str, voz: str = "", info: str = "",
+                        descripcion: str = "", guardar_en: str = "") -> bool:
         """Sección Personajes → Personaje nuevo → Subir la foto → nombre → voz → información → Listo.
-        Subir una foto no gasta créditos (25 dic, probado con la cuenta en 0). Queda en este proyecto."""
+        Subir una foto no gasta créditos (25 dic, probado con la cuenta en 0). Queda en este proyecto.
+        Sin foto y con descripcion, Flow genera la imagen (tampoco gasta créditos) y se copia a guardar_en."""
         if nombre in getattr(self, "personajes_creados", set()):
             return True
         rx = lambda t: re.compile(t, re.I)   # noqa: E731
@@ -928,14 +989,18 @@ class Flow:
                 return False
             nuevo.first.click()
             time.sleep(2.5)
+            if not foto and not self._describir_personaje(descripcion):
+                self._salir_personaje()
+                return False
             copia = Path(tempfile.mkdtemp()) / f"pj_{re.sub(r'\W+', '_', nombre.lower())}{Path(foto).suffix or '.png'}"
-            shutil.copyfile(foto, copia)
-            subir = self.page.get_by_role("button", name=rx(r"^\W*(upload)?\s*(subir|upload)$"))
-            with self.page.expect_file_chooser(timeout=12_000) as fc:
-                subir.first.click()
-            fc.value.set_files(str(copia))
-            time.sleep(3)
-            derechos = self._dialogo(r"rights to use|derechos (de uso|para usar)|derechos")
+            if foto:
+                shutil.copyfile(foto, copia)
+                subir = self.page.get_by_role("button", name=rx(r"^\W*(upload)?\s*(subir|upload)$"))
+                with self.page.expect_file_chooser(timeout=12_000) as fc:
+                    subir.first.click()
+                fc.value.set_files(str(copia))
+                time.sleep(3)
+            derechos = self._dialogo(r"rights to use|derechos (de uso|para usar)|derechos") if foto else None
             if derechos:
                 if not self.cfg.get("elenco", {}).get("aceptar_derechos"):
                     derechos.get_by_role("button", name=rx(r"cancel|cancelar")).first.click()
@@ -945,8 +1010,8 @@ class Flow:
             # la ficha del personaje aparece con "Selecciona una voz" cuando la foto terminó de subir
             ficha = self.page.get_by_role("button", name=rx(r"selecciona(r)? una voz|select a voice"))
             rx_famoso = rx(r"prominent people|personas (conocidas|famosas|destacadas)|figuras p[uú]blicas")
-            fin = time.time() + 60
-            while time.time() < fin and not ficha.count():
+            fin = time.time() + (60 if foto else self.cfg.get("elenco", {}).get("espera_imagen", 150))
+            while time.time() < fin and not (ficha.count() and ficha.first.is_visible()):
                 if self.page.get_by_text(rx_famoso).count():
                     # 26 dic: "Flow doesn't support uploading or referencing photos of prominent people":
                     # esa cara (aunque sea inventada) no se puede usar como referencia en esta cuenta
@@ -956,10 +1021,15 @@ class Flow:
                     return False
                 time.sleep(1.5)
             if not ficha.count():
-                log.info("La foto de %s no terminó de subir", nombre)
+                log.info("La foto de %s no terminó de %s", nombre, "subir" if foto else "generarse en Flow")
                 self._captura_silenciosa("personaje_sin_ficha")
                 self._salir_personaje()
                 return False
+            if not foto:
+                time.sleep(3)
+                self._captura_silenciosa("personaje_generado")
+                if guardar_en and not self._guardar_imagen_personaje(guardar_en):
+                    log.info("La imagen de %s no quedó guardada en el bot (en Flow sí)", nombre)
             campos = self.page.locator("input[type=text], input:not([type])")
             for k in range(campos.count()):
                 c = campos.nth(k)
