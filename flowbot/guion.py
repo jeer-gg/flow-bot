@@ -274,9 +274,33 @@ def _tema(g: dict) -> str:
     return f"TEMA CENTRAL DE ESTA TEMPORADA (obligatorio en cada episodio): {tema}\n" if tema else ""
 
 
+REGLAS_CACHORRO = """- CACHORROS: {quienes}. Es el único personaje que sí es un cachorro. Sale SOLO en los capítulos o escenas donde
+  cambia algo: ablanda a alguien, revela sin querer un secreto, encuentra la prueba, obliga a decidir o muestra lo
+  que está en juego. Si se puede quitar y la escena funciona igual, no va. Más o menos 1 de cada 4 capítulos, y en
+  ellos 1 a 3 escenas.
+- El cachorro es hijo, hermanito o testigo inocente. Nunca participa del romance, los celos ni los engaños de
+  pareja, no está en escenas de besos o coqueteo, y nadie le habla de eso. Nunca sale herido, golpeado, encerrado ni
+  en peligro: lo emotivo es su ternura, su espera o su pregunta. Siempre hay un adulto que lo cuida.
+- Habla muy poco (2 a 4 palabras, o nada): su fuerza está en la mirada, las orejas y lo que trae en el hocico."""
+
+
+def estilo(g: dict, personajes: list) -> str:
+    """Estilo visual de la escena: si sale un cachorro no se puede pedir "no puppies" ni que todos sean adultos."""
+    t = g["estilo_visual"].strip()
+    chicos = [n for n in personajes if n in (g.get("cachorros") or [])]
+    if not chicos:
+        return t
+    t = t.replace("no humans, no puppies.", "no humans.").replace(
+        "Every character is an ordinary ADULT small-breed dog that stays", "Every character is an ordinary real dog that stays")
+    return (f"{t} {' and '.join(chicos)} is a real young puppy, clearly much smaller than the adult dogs; every other "
+            "dog is a fully grown adult.")
+
+
 def _mundo(g: dict) -> str:
     """Reglas del mundo de esta novela (config guion.reglas_mundo; p. ej. perritos en vez de actores)."""
     r = str(g.get("reglas_mundo") or "").strip()
+    if r and g.get("cachorros"):
+        r += "\n" + REGLAS_CACHORRO.format(quienes=", ".join(g["cachorros"]))
     return f"\nMUNDO DE ESTA NOVELA (manda sobre cualquier otra regla):\n{r}\n" if r else ""
 
 
@@ -720,7 +744,7 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     if suave:
         partes.append(g.get("nota_suave") or
                       "Wholesome, family-friendly tone; everyone fully dressed, no physical contact beyond a hug.")
-    partes.append(f"Style: {g['estilo_visual'].strip()} Only dialogue, sound effects and room tone, no music. "
+    partes.append(f"Style: {estilo(g, escena['personajes'])} Only dialogue, sound effects and room tone, no music. "
                   "Every surface is plain and unmarked, papers show only their blank side, clean frame with "
                   "no subtitles, captions, logos or watermarks.")
     return " ".join(partes)

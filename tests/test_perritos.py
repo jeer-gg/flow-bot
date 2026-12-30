@@ -33,13 +33,16 @@ def _episodio(cfg, k, temporada, dia=HOY, **extra):
 def test_fichas_completas_y_sin_nombres_repetidos():
     g = PERRITOS["guion"]
     nombres = [x for n in PERRITOS["novelas"].values() for x in n["elenco"]]
-    assert len(nombres) == len(set(nombres)) == 16
+    assert len(nombres) == len(set(nombres)) == 20
     assert not set(nombres) & set(EJEMPLO["guion"]["personajes"])   # no se confunden con los actores en Flow
     for clave in ("personajes", "voces", "voces_flow", "perfiles"):
         assert set(g[clave]) == set(nombres), clave
     for n, ficha in g["personajes"].items():   # siempre adultos, nunca cachorros
-        assert re.search(r"\b(adult|senior)\b", ficha), n
-        assert not re.search(r"(?i)pupp|baby|young", ficha), n
+        if n in g["cachorros"]:
+            assert "puppy" in ficha and not re.search(r"\b(adult|senior)\b", ficha), n
+        else:
+            assert re.search(r"\b(adult|senior)\b", ficha), n
+            assert not re.search(r"(?i)pupp|baby|young", ficha), n
         assert not re.search(r"(?i)dress|suit|shirt|jacket|coat|apron|sweater|glasses|human|upright on", ficha), n
         assert re.search(r"collar|bandana|bow", ficha), n
     for n in PERRITOS["novelas"].values():   # dentro de una novela cada voz es distinta
@@ -53,7 +56,7 @@ def test_cada_cuenta_cambia_cuando_le_toca(cfg):
     _episodio(cfg, 2, "dinero-1-c2")
     c1, c2 = cfgmod.con_novela(cfg, 1), cfgmod.con_novela(cfg, 2)
     assert not c1.get("_mundo") and "Valeria" in c1["guion"]["personajes"]      # termina primero
-    assert c2["_mundo"] == "perros" and list(c2["guion"]["personajes"]) == ["Beto", "Renata", "Iván", "Doña Pelusa"]
+    assert c2["_mundo"] == "perros" and list(c2["guion"]["personajes"]) == ["Beto", "Renata", "Iván", "Doña Pelusa", "Migas"]
     assert c2["guion"]["temporada"] == "perros-1-c2" and "BILLETE" in c2["guion"]["tema"]
     e = json.loads(ruta.read_text())
     e["enviado"] = True
@@ -154,7 +157,7 @@ def test_flow_crea_los_personajes_sin_foto_y_las_escenas_los_usan(cfg, sim, monk
     sim.modo.update({"agente": True})
     iniciar_sesion(cfgmod.con_cuenta(cfg, 2))
     assert main.crear_personajes(cfgmod.con_cuenta(cfg, 2)) == main.SALIDA_OK
-    assert [p["nombre"] for p in sim.personajes] == ["Beto", "Renata", "Iván", "Doña Pelusa"]
+    assert [p["nombre"] for p in sim.personajes] == ["Beto", "Renata", "Iván", "Doña Pelusa", "Migas"]
     assert all(p["voz"] == PERRITOS["guion"]["voces_flow"][p["nombre"]] for p in sim.personajes)
     assert "Dachshund" in sim.personajes[0]["desc"] and not sim.generaciones
     assert elenco.foto(cfgmod.con_novela(cfg, 2), "Beto")
@@ -211,3 +214,50 @@ def test_la_toma_pendiente_se_revisa_otra_vez_y_se_usa(cfg, sim, clips, monkeypa
     e = json.loads(ruta.read_text())
     assert e["clips"] == {"0": "clips/escena_01.mp4"} and not e["tomas"]
     assert len([x for x in sim.telegram if x[0] == "sendVideo"]) == 2
+
+
+def test_el_cachorro_solo_cambia_el_estilo_de_sus_escenas(cfg):
+    c = cfgmod.con_novela(_con_mundo(cfg), 2)
+    g = c["guion"]
+    assert g["cachorros"] == ["Migas"] and "Migas" not in g["principales"]
+    escena = {"rol": "pista", "personajes": ["Beto", "Migas"], "habla": "Beto", "dialogo": "", "dialogos": [], "planos": [],
+              "efectos": [], "lugar": "", "accion": "Migas drops a torn envelope"}
+    con, sin = guion.prompt_veo(escena, c), guion.prompt_veo({**escena, "personajes": ["Beto"]}, c)
+    assert "no puppies" not in con and "Migas is a real young puppy" in con and "ADULT" not in con
+    assert "no puppies" in sin and "young puppy" not in sin
+    assert "healthy puppy" in elenco._pedido(c, "Migas") and "not a puppy" not in elenco._pedido(c, "Migas")
+    assert "not a puppy" in elenco._pedido(c, "Beto")
+    m = guion._mundo(g)
+    assert "CACHORROS: Migas" in m and "Nunca participa del romance" in m
+    assert "CACHORROS" not in guion._mundo({**g, "cachorros": []})
+
+
+def test_el_cachorro_entra_en_los_capitulos_que_faltan(cfg, monkeypatch):
+    c = cfgmod.con_novela(_con_mundo(cfg), 2)
+    c["guion"]["biblia"] = True
+    caps = [{"n": i, "escenario": "panaderia", "personajes": ["Beto", "Renata"], "sinopsis": f"cap {i}", "termina_en": "x"}
+            for i in range(1, 13)]
+    vieja = {"titulo": "El Billete", "premisa": "p", "conflicto_central": "c", "escenarios": {"panaderia": "a bakery"},
+             "personajes": {"Beto": {"quiere": "a", "secreto": "b", "relaciones": "c"}}, "capitulos": caps}
+    biblia._guardar(c, [vieja])
+    hist = [{"historia": "El Billete", "temporada": "perros-1-c2", "resumen": "r", "cliffhanger": "k"}]
+    nuevos = [dict(x, sinopsis=x["sinopsis"] + " nuevo", personajes=["Beto", "Migas"] if x["n"] in (4, 8) else x["personajes"])
+              for x in caps[1:]]
+    monkeypatch.setattr(guion, "_claude_listo", lambda: True)
+    pedidos = []
+
+    def falso(cfg_, texto, procesar, paso=""):
+        pedidos.append(texto)
+        return procesar({"personajes": {"Migas": {"quiere": "a", "secreto": "b", "relaciones": "c"}}, "capitulos": nuevos}), "m"
+    monkeypatch.setattr(guion, "_pedir_json_claude", falso)
+    p = biblia.plan(c, hist)
+    b = biblia.leer(c)[-1]
+    assert p["capitulo"] == 2 and b["capitulos"][0]["sinopsis"] == "cap 1" and "Migas" in b["capitulos"][3]["personajes"]
+    assert "Migas" in b["personajes"] and len(pedidos) == 1
+    biblia.plan(c, hist)
+    assert len(pedidos) == 1                                      # una sola vez
+    # si sale en todos los capítulos no se acepta, y la novela sigue con su plan de antes
+    biblia._guardar(c, [vieja])
+    nuevos[:] = [dict(x, personajes=["Beto", "Migas"]) for x in nuevos]
+    monkeypatch.setattr(guion, "pedir_json", lambda *a, **k: (_ for _ in ()).throw(guion.ErrorGuion("no")))
+    assert biblia.plan(c, hist)["capitulo"] == 2 and "Migas" not in biblia.leer(c)[-1]["personajes"]

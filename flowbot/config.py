@@ -257,7 +257,8 @@ def con_novela(cfg: dict, k: int) -> dict:
         nombres = [x for x in n.get("elenco") or [] if x in g["personajes"]] or list(g["personajes"])[:4]
         for clave in ("personajes", "voces", "voces_flow", "perfiles"):
             g[clave] = {x: v for x, v in (g.get(clave) or {}).items() if x in nombres}
-        g["principales"] = nombres
+        g["cachorros"] = [x for x in g.get("cachorros") or [] if x in nombres]
+        g["principales"] = [x for x in nombres if x not in g["cachorros"]]
         g["tropos"] = list(n.get("tropos") or [])
         if n.get("historia"):
             g["tema"] = f"{g.get('tema', '').strip()} HISTORIA DE ESTA NOVELA: {n['historia'].strip()}"

@@ -68,9 +68,14 @@ def _pedido(cfg: dict, nombre: str) -> str:
     plano = g.get("foto_plano") or ("Waist-up portrait, facing the camera, neutral light gray studio background, soft "
                                     "even light, sharp face in focus, natural expression, wearing the exact outfit "
                                     "described")
-    return (f"{g['estilo_visual'].strip()} Character reference photo for a TV series, the character "
+    from .guion import estilo
+    sujeto = g.get("foto_sujeto") or "A fictional adult person (not a celebrity). Only one person."
+    if nombre in (g.get("cachorros") or []):
+        sujeto = ("A real, ordinary, healthy puppy with a natural dog body on four legs. No clothes, no human posture, "
+                  "not a cartoon. No humans. Only one dog.")
+    return (f"{estilo(g, [nombre])} Character reference photo for a TV series, the character "
             f"{nombre}: {g['personajes'][nombre].strip()}. {plano}. "
-            f"{g.get('foto_sujeto') or 'A fictional adult person (not a celebrity). Only one person.'} "
+            f"{sujeto} "
             "No text, no logo, no watermark.")
 
 

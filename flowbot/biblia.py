@@ -142,6 +142,55 @@ def _escribir(cfg: dict, anterior: dict | None, resumen_anterior: str) -> dict:
     return b
 
 
+def _sumar_cachorro(cfg: dict, b: dict, hechos: list) -> bool:
+    """Una biblia escrita antes de que existiera el cachorro de la novela: se reescriben SOLO los capítulos que
+    faltan para darle momentos donde aporte. Lo ya hecho no se toca. True si cambió."""
+    from . import guion
+    chicos = [n for n in cfg["guion"].get("cachorros") or [] if n not in b["personajes"]]
+    n = len(hechos)
+    if not chicos or len(b["capitulos"]) - n < 5:
+        return False
+    texto = f"""Eres el jefe de guionistas de esta telenovela. La novela ya está en marcha y se suma un personaje nuevo.
+{guion._mundo(cfg["guion"])}
+PERSONAJE NUEVO: {"; ".join(f"{c}: {(cfg['guion'].get('perfiles') or {}).get(c, '')}" for c in chicos)}
+
+BIBLIA ACTUAL:
+{json.dumps(b, ensure_ascii=False, indent=1)}
+
+Los capítulos 1 a {n} YA SE HICIERON: no los cambies ni los contradigas. Reescribe los capítulos {n + 1} a
+{len(b["capitulos"])} (la misma cantidad, mismos escenarios, mismo conflicto y mismo final) para que el personaje
+nuevo aparezca en unos pocos donde de verdad cambia algo. Los demás capítulos quedan casi iguales. Máximo
+{cfg["guion"].get("max_personajes_episodio", 3)} personajes por capítulo.
+Responde SOLO con JSON:
+{{"personajes": {{"{chicos[0]}": {{"quiere": "...", "secreto": "...", "relaciones": "..."}}}},
+  "capitulos": [{{"n": {n + 1}, "escenario": "clave_corta", "personajes": ["..."], "sinopsis": "...", "termina_en": "..."}}]}}"""
+
+    def procesar(d):
+        nuevos = (d or {}).get("capitulos") or []
+        if len(nuevos) != len(b["capitulos"]) - n:
+            raise guion.ErrorGuion(f"Se pedían {len(b['capitulos']) - n} capítulos y llegaron {len(nuevos)}")
+        r = validar({**b, "capitulos": b["capitulos"][:n] + nuevos,
+                     "personajes": {**b["personajes"], **(d.get("personajes") or {})}}, cfg)
+        salen = sum(any(c in cap["personajes"] for c in chicos) for cap in r["capitulos"][n:])
+        if not 1 <= salen <= max(2, len(nuevos) // 2):
+            raise guion.ErrorGuion(f"El cachorro sale en {salen} capítulos: tienen que ser pocos (cerca de 1 de cada 4)")
+        if any(c not in r["personajes"] for c in chicos):
+            raise guion.ErrorGuion("Falta la ficha del personaje nuevo")
+        return r
+    if guion._claude_listo():
+        try:
+            nueva, _ = guion._pedir_json_claude(cfg, texto, procesar, paso="biblia")
+        except Exception as e:  # noqa: BLE001
+            log.warning("Claude no pudo sumar al cachorro (%s); lo intenta Gemini", str(e)[:150])
+            nueva, _ = guion.pedir_json(cfg, texto, os.environ.get("FLOWBOT_GEMINI_API"), procesar, respaldo_claude=False)
+    else:
+        nueva, _ = guion.pedir_json(cfg, texto, os.environ.get("FLOWBOT_GEMINI_API"), procesar, respaldo_claude=False)
+    b.update(nueva)
+    log.info("Biblia: %s entra en los capítulos %s", ", ".join(chicos), ", ".join(
+        str(c["n"]) for c in b["capitulos"][n:] if any(x in c["personajes"] for x in chicos)))
+    return True
+
+
 def _hechos(cfg: dict, historial: list, titulo: str) -> list[dict]:
     t = str(cfg["guion"].get("temporada", ""))
     return [h for h in historial if isinstance(h, dict) and str(h.get("temporada", "")) == t
@@ -167,6 +216,11 @@ def plan(cfg: dict, historial: list) -> dict | None:
             temporadas.append(nueva)
             _guardar(cfg, temporadas)
             b, hechos = nueva, []
+        try:
+            if _sumar_cachorro(cfg, b, hechos):
+                _guardar(cfg, temporadas)
+        except Exception as e:  # noqa: BLE001 - la novela sigue con su plan; se intenta en el próximo capítulo
+            log.warning("No pude sumar al cachorro a la novela: %s", str(e)[:200])
     except Exception as e:  # noqa: BLE001
         log.warning("Sin biblia de temporada (%s): sigo con tramas sueltas", str(e)[:200])
         return None

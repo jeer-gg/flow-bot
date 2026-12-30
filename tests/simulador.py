@@ -238,7 +238,7 @@ $('#pjSubir').onclick = () => $('#pjArchivo').click();
 $('#pjArchivo').onchange = () => { $('#pjArchivo').value = '';
   setTimeout(() => { $('#pjVoz').style.display = 'inline'; $('#pjNombre').style.display = 'inline'; }, 800); };
 $('#pjVoz').onclick = () => { const l = $('#pjVoces'); l.innerHTML = ''; l.style.display = 'block';
-  for (const v of ['Aoede', 'Alnilam', 'Charon', 'Algieba', 'Achird', 'Despina', 'Gacrux']) { const d = document.createElement('div');
+  for (const v of ['Aoede', 'Alnilam', 'Charon', 'Algieba', 'Achird', 'Despina', 'Gacrux', 'Leda']) { const d = document.createElement('div');
     d.innerHTML = '<span>' + v + '</span>'; d.firstChild.onclick = () => { $('#pjForm').dataset.voz = v;
       $('#pjAgregarVoz').style.display = 'inline'; }; l.appendChild(d); } };
 $('#pjAgregarVoz').onclick = () => { $('#pjVoces').style.display = 'none'; $('#pjAgregarVoz').style.display = 'none'; };

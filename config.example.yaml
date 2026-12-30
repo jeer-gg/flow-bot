@@ -23,7 +23,7 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
       temporada: "perros-1"
       novelas:
         1:
-          elenco: ["Canela", "Nico", "Maximiliano", "Don Bigotes"]
+          elenco: ["Canela", "Nico", "Maximiliano", "Don Bigotes", "Copito"]
           historia: >-
             LA HEREDERA. Canela, heredera de una fortuna, se enamora de Nico, un perro humilde que vive en un taller, sin saber que
             su prometido Maximiliano está arruinado y solo quiere casarse por la herencia. Don Bigotes, el padre,
@@ -34,7 +34,7 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
             - "Canela finge que perdió la herencia para ver quién se queda a su lado"
             - "un testamento viejo dice que el taller de Nico vale más que la mansión"
         2:
-          elenco: ["Beto", "Renata", "Iván", "Doña Pelusa"]
+          elenco: ["Beto", "Renata", "Iván", "Doña Pelusa", "Migas"]
           historia: >-
             EL BILLETE PREMIADO. Beto, el perro bueno de una panadería, encuentra premiado un billete viejo el mismo día en que
             su esposa Renata planeaba dejarlo por Iván, su mejor amigo. Ella decide quedarse por el dinero. Doña
@@ -45,7 +45,7 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
             - "Iván le pide a Beto un préstamo para pagar el anillo que piensa darle a Renata"
             - "Doña Pelusa cambia el billete de lugar y todos sospechan de todos"
         3:
-          elenco: ["Lucía", "Ramiro", "Perla", "Don Teo"]
+          elenco: ["Lucía", "Ramiro", "Perla", "Don Teo", "Estrella"]
           historia: >-
             LA OTRA FAMILIA. Lucía descubre que Ramiro, su marido, tiene otra casa, otra esposa (Perla) y una
             montaña de deudas a nombre de las dos. Cuando Lucía y Perla se conocen, en vez de pelear empiezan a
@@ -56,7 +56,7 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
             - "Don Teo revela que la casa de Lucía está a nombre de Perla"
             - "las dos esposas fingen no conocerse y le tienden una trampa a Ramiro en la cena"
         4:
-          elenco: ["Nieve", "Santiago", "Doña Úrsula", "Rocco"]
+          elenco: ["Nieve", "Santiago", "Doña Úrsula", "Rocco", "Lila"]
           historia: >-
             LA SIRVIENTA. Nieve entra a servir en la mansión de Doña Úrsula, la dueña de la casa que le robó la herencia a su
             familia, para buscar el testamento verdadero. Santiago, el hijo de la patrona, se enamora de ella sin
@@ -71,6 +71,9 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
           protagonizada por PERROS REALES ADULTOS de razas pequeñas, en cuatro patas y sin ropa, que hablan y
           tienen casa, pareja, dinero y secretos (se aman, se casan y se traicionan)
         seres: "animals"
+        # 30 dic (Jeremi): un cachorro por novela, solo en los capítulos o escenas donde aporte a la trama.
+        # Hembra o varón según la trama. Son hijos, hermanitos o testigos: nunca en el romance ni en los engaños de pareja.
+        cachorros: ["Copito", "Migas", "Estrella", "Lila"]
         rasgos: "fur, markings and collar"
         regla_ropa: >-
           They are ordinary real dogs with natural dog bodies on four legs, with no clothes: only the collar,
@@ -83,9 +86,9 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
           posture, no hands, not a puppy, not a cartoon. No humans. Only one dog.
         nota_suave: "Wholesome, family-friendly tone; the dogs stay calm and only touch noses."
         reglas_mundo: |-
-          - Todos los personajes son PERROS REALES ADULTOS de raza pequeña, con cuerpo normal de perro: en CUATRO
+          - Los personajes son PERROS REALES ADULTOS de raza pequeña, con cuerpo normal de perro: en CUATRO
             PATAS, sentados o echados como un perro. Nunca de pie en dos patas, nunca con forma, manos ni postura
-            humana. Nunca son cachorros ni bebés, y nadie los llama así.
+            humana. Un adulto nunca parece cachorro ni lo llaman así.
           - SIN ROPA. Solo el collar, pañuelo o lazo de su ficha. Nada de trajes, vestidos, zapatos ni lentes.
           - Hablan español moviendo el hocico, y viven sus dramas en casas, talleres y mansiones como si fueran
             suyas. No existe ningún ser humano: ni al fondo, ni en fotos, ni manos.
@@ -100,7 +103,7 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
           - Romance tierno: miradas, caminar juntos, dormir cerca, tocarse la nariz. Nada más.
           - En las acciones llámalos por su nombre; no describas raza, pelaje ni accesorios.
           - Al revisar un clip es GRAVE: un perro de pie en dos patas o con cuerpo, manos o postura humana; ropa que
-            no sea su collar, pañuelo o lazo; sale un humano; parece cachorro; cambia la raza o el color; patas o
+            no sea su collar, pañuelo o lazo; sale un humano; un adulto parece cachorro; cambia la raza o el color; patas o
             cabezas de más.
         tema: >-
           AMOR Y DINERO entre perritos: romance, desamor, engaños, dobles vidas, herencias, deudas, secretos de
@@ -158,6 +161,18 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
             a big clear stone
           Rocco: >-
             a stocky adult male French Bulldog, solid blue-grey fur, bat ears, a thick dark-blue collar
+          Copito: >-
+            an adorable tiny male Pomeranian puppy about three months old, fluffy cream-white fur, round dark eyes, a thin
+            emerald-green collar with a small pearl
+          Migas: >-
+            an adorable tiny male Dachshund puppy about three months old, smooth golden-brown fur, floppy ears too big for
+            him, a small light-blue collar
+          Estrella: >-
+            an adorable tiny female puppy about three months old, mostly white fur with grey patches, a short bearded muzzle
+            and thick grey eyebrows, butterfly-shaped ears, a small yellow collar
+          Lila: >-
+            an adorable tiny female Pekingese puppy about three months old, fluffy golden fur, a dark flat face, a small
+            red collar
         voces:
           Canela: "soft, melodic adult woman's voice that turns intensely dramatic"
           Nico: "warm, slightly husky adult man's voice, sincere and passionate"
@@ -175,6 +190,10 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
           Santiago: "warm, romantic adult man's voice"
           Doña Úrsula: "cold, haughty mature woman's voice"
           Rocco: "rough, sly adult man's voice"
+          Copito: "small, soft, innocent voice, very few words"
+          Migas: "small, playful, innocent voice, very few words"
+          Estrella: "small, sweet, curious voice, very few words"
+          Lila: "small, mischievous, innocent voice, very few words"
         voces_flow:
           Canela: Aoede
           Nico: Charon
@@ -192,6 +211,10 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
           Santiago: Achird
           Doña Úrsula: Despina
           Rocco: Algenib
+          Copito: Leda
+          Migas: Leda
+          Estrella: Leda
+          Lila: Leda
         perfiles:
           Canela: "La heredera. Orgullosa y romántica; cree que todos la quieren por su dinero. Hija de Don Bigotes, prometida de Maximiliano."
           Nico: "Perro de taller, humilde y honesto, enamorado de Canela. Su orgullo no le deja aceptar un centavo."
@@ -208,6 +231,10 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
           Nieve: "Entra de sirvienta para recuperar la herencia de su familia. Valiente; no planeaba enamorarse."
           Santiago: "El hijo de la patrona, noble y enamorado de Nieve. No sabe lo que hizo su madre."
           Doña Úrsula: "La patrona que se quedó con una herencia ajena. Cree que lo hizo por su hijo."
+          Copito: "Cachorro abandonado en el taller de Nico, que lo cría como hijo. Lleva una perla igual a la de Canela: nadie sabe por qué, y Don Bigotes se pone nervioso al verla."
+          Migas: "Cachorro huérfano que Beto y Doña Pelusa criaron en la panadería. Adora a Beto. Lo ve todo desde debajo de la mesa: vio la carta de Renata y dónde está el billete."
+          Estrella: "Hija de Perla y Ramiro. Tiene las cejas de su papá: con solo verla, Lucía entiende la verdad. Pregunta lo que nadie se atreve."
+          Lila: "La nieta que Doña Úrsula cría en la mansión. Se encariña con Nieve. Desentierra huesos y papeles que alguien quería escondidos."
           Rocco: "El administrador que vende secretos al mejor postor. Descubre quién es Nieve."
 creditos:
   diarios: 50            # créditos gratis que da Flow cada día A CADA cuenta (con 2 cuentas: 100)
