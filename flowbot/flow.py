@@ -926,34 +926,72 @@ class Flow:
         log.info("Pedí a Flow la imagen del personaje (%s)", "botón" if boton else "Enter")
         return True
 
-    def _guardar_imagen_personaje(self, destino: str) -> bool:
-        """Guarda la imagen más grande de la ficha del personaje: es su foto fija para las escenas."""
+    _JS_IMAGENES = """() => { const r = [];
+        for (const e of document.querySelectorAll('img, canvas, video, [style*="background-image"]')) {
+          const c = e.getBoundingClientRect(); if (c.width < 60 || c.height < 60 || !e.offsetParent) continue;
+          const bg = (getComputedStyle(e).backgroundImage.match(/url\\("?([^"]+)"?\\)/) || [])[1] || '';
+          const src = e.currentSrc || e.src || bg || '';
+          if (e.tagName === 'IMG' && !(e.complete && e.naturalWidth > 100)) continue;
+          r.push({t: e.tagName, src, x: Math.max(0, c.x), y: Math.max(0, c.y), w: c.width, h: c.height}); }
+        return r.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 40); }"""
+
+    def _imagenes_grandes(self) -> list[dict]:
         try:
-            mejor, area = None, 40_000
-            imgs = self.page.locator("img")
-            for k in range(min(imgs.count(), 60)):
-                caja = imgs.nth(k).bounding_box() if imgs.nth(k).is_visible() else None
-                if caja and caja["width"] * caja["height"] > area:
-                    mejor, area = imgs.nth(k), caja["width"] * caja["height"]
-            if not mejor:
-                return False
-            cruda, src = Path(destino).with_suffix(".tmp"), mejor.evaluate("i => i.currentSrc || i.src") or ""
+            return self.page.evaluate(self._JS_IMAGENES)
+        except PWError:
+            return []
+
+    def _guardar_imagen_personaje(self, destino: str, antes: set | None = None, espera: float = 90) -> bool:
+        """Espera la imagen de la ficha del personaje (la más grande que no estaba antes) y la guarda: es su
+        foto fija para las escenas."""
+        fin, vistas = time.time() + espera, []
+        while True:
+            vistas = self._imagenes_grandes()
+            nuevas = [i for i in vistas if i["w"] * i["h"] > 40_000 and i["src"] not in (antes or set())]
+            if nuevas or time.time() > fin:
+                break
+            time.sleep(2)
+        if not nuevas:
+            log.info("No vi la imagen del personaje; en la página: %s",
+                     [f"{i['t']} {i['w']:.0f}x{i['h']:.0f}" for i in vistas[:6]] or "ninguna")
+            return False
+        time.sleep(1.5)
+        i = nuevas[0]
+        cruda = Path(destino).with_suffix(".tmp")
+        try:
             datos = b""
-            if src.startswith("http"):
+            if i["src"].startswith("http"):
                 try:
-                    r = self.page.context.request.get(src, timeout=60_000)
-                    datos = r.body() if r.ok else b""
+                    r = self.page.context.request.get(i["src"], timeout=60_000)
+                    datos = r.body() if r.ok and "image" in r.headers.get("content-type", "") else b""
                 except PWError:
                     pass
-            cruda.write_bytes(datos if len(datos) > 5000 else mejor.screenshot())
+            if len(datos) <= 5000:
+                datos = self.page.screenshot(clip={"x": i["x"], "y": i["y"], "width": i["w"], "height": i["h"]})
+            cruda.write_bytes(datos)
             # retrato (nunca una tira alta: elenco.foto la descartaría)
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-i", str(cruda), "-frames:v", "1", "-vf",
                             r"crop=iw:min(ih\,iw*1.5):0:0", destino], check=True, timeout=60)
-            cruda.unlink(missing_ok=True)
+            log.info("Imagen del personaje guardada (%s %dx%d)", i["t"], i["w"], i["h"])
             return Path(destino).stat().st_size > 5000
         except (PWError, OSError, subprocess.SubprocessError) as e:
             log.info("No pude guardar la imagen del personaje: %s", str(e)[:150])
             return False
+        finally:
+            cruda.unlink(missing_ok=True)
+
+    def _foto_de_ficha(self, tarjeta, destino: str) -> None:
+        """El personaje ya estaba en Flow pero el bot no tiene su foto: abre la ficha y la copia."""
+        try:
+            antes = {i["src"] for i in self._imagenes_grandes() if i["w"] * i["h"] > 40_000}
+            tarjeta.last.click(timeout=8000)
+            time.sleep(4)
+            self._captura_silenciosa("personaje_ficha")
+            self._guardar_imagen_personaje(destino, None if self.page.get_by_role(
+                "button", name=re.compile(r"^\s*(listo|done)\s*$", re.I)).count() else antes, espera=30)
+        except PWError as e:
+            log.info("No pude abrir la ficha: %s", str(e)[:120])
+        self._salir_personaje()
 
     def crear_personaje(self, nombre: str, foto: str, voz: str = "", info: str = "",
                         descripcion: str = "", guardar_en: str = "") -> bool:
@@ -979,6 +1017,8 @@ class Flow:
             if ya.count():
                 self.personajes_creados = getattr(self, "personajes_creados", set()) | {nombre}
                 log.info("El personaje %s ya estaba en el proyecto", nombre)
+                if guardar_en:
+                    self._foto_de_ficha(ya, guardar_en)
                 self._volver_a_todo()
                 return True
             nuevo = self.page.get_by_role("button", name=rx(r"personaje nuevo|new character|create character"))
@@ -989,6 +1029,7 @@ class Flow:
                 return False
             nuevo.first.click()
             time.sleep(2.5)
+            antes = {i["src"] for i in self._imagenes_grandes()}   # los ejemplos que trae el formulario
             if not foto and not self._describir_personaje(descripcion):
                 self._salir_personaje()
                 return False
@@ -1028,7 +1069,9 @@ class Flow:
             if not foto:
                 time.sleep(3)
                 self._captura_silenciosa("personaje_generado")
-                if guardar_en and not self._guardar_imagen_personaje(guardar_en):
+                lista_img = self._guardar_imagen_personaje(guardar_en, antes) if guardar_en else True
+                self._captura_silenciosa("personaje_con_imagen")
+                if not lista_img:
                     log.info("La imagen de %s no quedó guardada en el bot (en Flow sí)", nombre)
             campos = self.page.locator("input[type=text], input:not([type])")
             for k in range(campos.count()):
@@ -1119,7 +1162,7 @@ class Flow:
             if (self.crear_personaje(r["personaje"], r["ruta"], r.get("voz_pj", ""), r.get("info", ""))
                     and self.adjuntar_personaje(r["personaje"])):
                 puestas.append(r)
-            elif r["personaje"] not in getattr(self, "fotos_bloqueadas", set()):
+            elif r["ruta"] and r["personaje"] not in getattr(self, "fotos_bloqueadas", set()):
                 refs.insert(0, {"ruta": r["ruta"], "es": r["es_foto"]})
         con_voz = getattr(self, "voz_en_personaje", set())
         refs = [r for r in refs if not (r.get("voz") and r.get("quien") in con_voz

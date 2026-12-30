@@ -1378,6 +1378,7 @@ def _personajes_en_flow(cfg: dict, flow, tg) -> dict[str, str]:
             tg.avisar("flow-bot: Flow no me dejó crear los personajes; así se veía:",
                       flow.captura("personajes_fallo"))
             break
+    cfg["_en_flow"] = sorted(getattr(flow, "personajes_creados", set()))
     log.info("Elenco en Flow: con foto %s de %d", ", ".join(listas) or "ninguno", len(g["personajes"]))
     return listas
 

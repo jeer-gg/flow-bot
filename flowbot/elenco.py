@@ -230,10 +230,11 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
     voces = cfg["guion"].get("voces_flow") or {}
     usar_pj = cfg.get("elenco", {}).get("personajes_flow", False)
     for n in escena["personajes"]:
-        if n in fotos and len(refs) < 3:
+        en_flow = usar_pj and n in (cfg.get("_en_flow") or ())   # guardado en Flow aunque aquí no haya foto
+        if (n in fotos or en_flow) and len(refs) < 3:
             es_foto = f"{n}: keep exactly this face, hair and outfit (not the pose or gesture)"
             if usar_pj:   # 25 dic: personaje de Flow (cara, ropa y voz guardados juntos en el proyecto)
-                refs.append({"personaje": n, "ruta": fotos[n], "voz_pj": voces.get(n, ""),
+                refs.append({"personaje": n, "ruta": fotos.get(n, ""), "voz_pj": voces.get(n, ""),
                              "info": cfg["guion"]["personajes"].get(n, "").strip(), "es_foto": es_foto,
                              "es": f"the Flow character '{n}' is {n}: same face, hair, outfit and voice (pose and gestures follow this scene)"})
             else:
