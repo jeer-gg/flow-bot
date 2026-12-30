@@ -1386,7 +1386,7 @@ def _personajes_en_flow(cfg: dict, flow, tg) -> dict[str, str]:
 def crear_personajes(cfg: dict) -> int:
     """Acción "personajes": deja guardado en Flow el elenco nuevo (perritos) de la cuenta elegida, aunque todavía
     esté terminando su episodio con actores. No genera videos ni gasta créditos."""
-    from .flow import SESION_ABIERTA, Flow
+    from .flow import SESION_ABIERTA, SESION_CERRADA, Flow
     tg = _telegram(cfg)
     k = int(cfg.get("_cuenta") or 1)
     c = copy.deepcopy(cfg)
@@ -1401,10 +1401,20 @@ def crear_personajes(cfg: dict) -> int:
     flow = Flow(c, str(base / "capturas"), os.environ.get("FLOWBOT_SELECTORES"))
     try:
         flow.abrir()
-        if flow.estado_sesion() != SESION_ABIERTA:
-            tg.avisar(f"flow-bot: la cuenta {k} no tiene la sesión de Google abierta. Corre la acción login con "
-                      f"cuenta {k}.", flow.captura("sin_sesion"))
-            return SALIDA_SESION
+        sesion = flow.estado_sesion()
+        for _ in range(2):   # con el Android lento la página puede tardar más de la cuenta
+            if sesion in (SESION_ABIERTA, SESION_CERRADA):
+                break
+            log.info("Flow no cargó bien (%s); recargo", sesion)
+            flow.page.reload(wait_until="domcontentloaded")
+            time.sleep(10)
+            sesion = flow.estado_sesion()
+        if sesion != SESION_ABIERTA:
+            log.warning("Personajes cuenta %d: sesión %s; no hice nada", k, sesion)
+            tg.avisar(f"flow-bot: no pude entrar a Flow con la cuenta {k} (" + (
+                f"la sesión de Google está cerrada: corre la acción login con cuenta {k}" if sesion == SESION_CERRADA
+                else "la página no cargó, puede ser el internet del Android") + ").", flow.captura("sin_sesion"))
+            return SALIDA_SESION if sesion == SESION_CERRADA else SALIDA_ERROR
         ruta = base / f"proyecto_flow-{c['_mundo']}.txt"
         if not (ruta.exists() and flow.abrir_proyecto(ruta.read_text().strip())):
             flow.nuevo_proyecto()
