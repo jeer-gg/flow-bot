@@ -65,10 +65,11 @@ def _slug(n: str) -> str:
 
 def _pedido(cfg: dict, nombre: str) -> str:
     g = cfg["guion"]
+    plano = g.get("foto_plano") or ("Waist-up portrait, facing the camera, neutral light gray studio background, soft "
+                                    "even light, sharp face in focus, natural expression, wearing the exact outfit "
+                                    "described")
     return (f"{g['estilo_visual'].strip()} Character reference photo for a TV series, the character "
-            f"{nombre}: {g['personajes'][nombre].strip()}. Waist-up portrait, facing the camera, neutral "
-            "light gray studio background, soft even light, sharp face in focus, natural expression, "
-            "wearing the exact outfit described. "
+            f"{nombre}: {g['personajes'][nombre].strip()}. {plano}. "
             f"{g.get('foto_sujeto') or 'A fictional adult person (not a celebrity). Only one person.'} "
             "No text, no logo, no watermark.")
 
@@ -232,11 +233,12 @@ def referencias(cfg: dict, escena: dict, fotos: dict, clip_anterior: str | None,
     for n in escena["personajes"]:
         en_flow = usar_pj and n in (cfg.get("_en_flow") or ())   # guardado en Flow aunque aquí no haya foto
         if (n in fotos or en_flow) and len(refs) < 3:
-            es_foto = f"{n}: keep exactly this face, hair and outfit (not the pose or gesture)"
+            rasgos = cfg["guion"].get("rasgos") or "hair and outfit"
+            es_foto = f"{n}: keep exactly this face, {rasgos} (not the pose or gesture)"
             if usar_pj:   # 25 dic: personaje de Flow (cara, ropa y voz guardados juntos en el proyecto)
                 refs.append({"personaje": n, "ruta": fotos.get(n, ""), "voz_pj": voces.get(n, ""),
                              "info": cfg["guion"]["personajes"].get(n, "").strip(), "es_foto": es_foto,
-                             "es": f"the Flow character '{n}' is {n}: same face, hair, outfit and voice (pose and gestures follow this scene)"})
+                             "es": f"the Flow character '{n}' is {n}: same face, {rasgos.replace(' and ', ', ')} and voice (pose and gestures follow this scene)"})
             else:
                 refs.append({"ruta": fotos[n], "es": es_foto})
     hablan = list(dict.fromkeys(l["habla"] for l in escena.get("dialogos") or [] if l.get("habla")))

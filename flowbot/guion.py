@@ -667,9 +667,10 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
     s = (lambda t: sin_ropa(suavizar(t))) if suave else sin_ropa
     fichas = "; ".join(f"{n} is {g['personajes'][n].strip()}" for n in escena["personajes"])
     quienes = " and ".join(escena["personajes"])
-    partes = [f"Cast (same face, hair and outfit in every shot): {fichas}. {quienes} "
-              f"{'is' if len(escena['personajes']) == 1 else 'are'} the only {g.get('seres') or 'people'} in the room. Outfits are exactly "
-              f"the ones listed here in every shot; never change their colors or garments."]
+    partes = [f"Cast (same face, {g.get('rasgos') or 'hair and outfit'} in every shot): {fichas}. {quienes} "
+              f"{'is' if len(escena['personajes']) == 1 else 'are'} the only {g.get('seres') or 'people'} in the room. "
+              + (g.get("regla_ropa") or "Outfits are exactly the ones listed here in every shot; never change "
+                                        "their colors or garments.")]
     if escena.get("lugar"):
         lugar = re.sub(r"(?i)\b(busy|crowded|bustling|packed|lively)\s+", "", escena["lugar"])
         lugar = re.sub(r"(?i)[^,.;]*\b(customers?|diners?|patrons?|passers?-by|crowds?|people|murmur|chatter)\b[^,.;]*",
@@ -717,7 +718,8 @@ def prompt_veo(escena: dict, cfg: dict, suave: bool = False) -> str:
                      escena["ambiente"]).strip(" ,.;")
         partes.append(f"Ambient noise: {amb or 'quiet room tone'}.")
     if suave:
-        partes.append("Wholesome, family-friendly tone; everyone fully dressed, no physical contact beyond a hug.")
+        partes.append(g.get("nota_suave") or
+                      "Wholesome, family-friendly tone; everyone fully dressed, no physical contact beyond a hug.")
     partes.append(f"Style: {g['estilo_visual'].strip()} Only dialogue, sound effects and room tone, no music. "
                   "Every surface is plain and unmarked, papers show only their blank side, clean frame with "
                   "no subtitles, captions, logos or watermarks.")

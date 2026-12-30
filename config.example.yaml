@@ -15,16 +15,17 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
     4: ["Luna", "Chuy", "Dr. Ramírez"]
   # 29 dic (Jeremi): de actores a PERRITOS. Las cuentas 2 y 3 cambian ya; la 1 y la 4 cuando terminen el
   # episodio que tienen en marcha. Son perritos ADULTOS de razas pequeñas (nunca cachorros ni bebés: las
-  # tramas llevan romance y engaños).
+  # tramas llevan romance y engaños). Más tarde ese día: perros NORMALES, en cuatro patas y sin ropa (como mucho
+  # collar, pañuelo o lazo de perro); nada de forma humana.
   mundos:
-    perritos:
+    perros:
       cuentas: {1: al_terminar, 2: ya, 3: ya, 4: al_terminar}
-      temporada: "perritos-1"
+      temporada: "perros-1"
       novelas:
         1:
           elenco: ["Canela", "Nico", "Maximiliano", "Don Bigotes"]
           historia: >-
-            LA HEREDERA. Canela, heredera de una fortuna, se enamora de Nico, un mecánico humilde, sin saber que
+            LA HEREDERA. Canela, heredera de una fortuna, se enamora de Nico, un perro humilde que vive en un taller, sin saber que
             su prometido Maximiliano está arruinado y solo quiere casarse por la herencia. Don Bigotes, el padre,
             prohíbe el amor con Nico y esconde de dónde salió su dinero.
           tropos:
@@ -35,7 +36,7 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
         2:
           elenco: ["Beto", "Renata", "Iván", "Doña Pelusa"]
           historia: >-
-            EL BILLETE PREMIADO. Beto, un panadero bueno, encuentra premiado un billete viejo el mismo día en que
+            EL BILLETE PREMIADO. Beto, el perro bueno de una panadería, encuentra premiado un billete viejo el mismo día en que
             su esposa Renata planeaba dejarlo por Iván, su mejor amigo. Ella decide quedarse por el dinero. Doña
             Pelusa, la abuela de Beto, lo sabe todo y le aconseja callar el premio.
           tropos:
@@ -50,14 +51,14 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
             montaña de deudas a nombre de las dos. Cuando Lucía y Perla se conocen, en vez de pelear empiezan a
             sospechar juntas. Don Teo, el abogado de la familia, sabe dónde está el dinero.
           tropos:
-            - "Lucía encuentra dos anillos iguales en el saco de Ramiro"
+            - "Lucía encuentra dos collares de compromiso iguales en la cama de Ramiro"
             - "Perla toca la puerta de Lucía buscando a su propio marido"
             - "Don Teo revela que la casa de Lucía está a nombre de Perla"
             - "las dos esposas fingen no conocerse y le tienden una trampa a Ramiro en la cena"
         4:
           elenco: ["Nieve", "Santiago", "Doña Úrsula", "Rocco"]
           historia: >-
-            LA SIRVIENTA. Nieve entra a limpiar la mansión de Doña Úrsula, la mujer que le robó la herencia a su
+            LA SIRVIENTA. Nieve entra a servir en la mansión de Doña Úrsula, la dueña de la casa que le robó la herencia a su
             familia, para buscar el testamento verdadero. Santiago, el hijo de la patrona, se enamora de ella sin
             saber quién es. Rocco, el administrador, la descubre y le pone precio a su silencio.
           tropos:
@@ -67,26 +68,40 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
             - "Rocco vende el mismo secreto a Nieve y a Doña Úrsula"
       guion:
         protagonizada: >-
-          protagonizada por PERRITOS ADULTOS de razas pequeñas que viven como personas (caminan en dos patas,
-          visten ropa moderna, trabajan, se casan y se traicionan)
-        seres: "characters"
+          protagonizada por PERROS REALES ADULTOS de razas pequeñas, en cuatro patas y sin ropa, que hablan y
+          tienen casa, pareja, dinero y secretos (se aman, se casan y se traicionan)
+        seres: "animals"
+        rasgos: "fur, markings and collar"
+        regla_ropa: >-
+          They are ordinary real dogs with natural dog bodies on four legs, with no clothes: only the collar,
+          bandana or bow listed here, always the same.
+        foto_plano: >-
+          Full-body photo of the dog standing naturally on its four legs, three-quarter view, face clearly visible,
+          neutral light gray studio background, soft even light, sharp focus
         foto_sujeto: >-
-          An original fictional ADULT small-breed dog character standing upright, not a puppy, not a known cartoon
-          character. No humans. Only one character.
+          A real, ordinary ADULT small-breed dog with a natural dog body on four legs. No clothes, no human
+          posture, no hands, not a puppy, not a cartoon. No humans. Only one dog.
+        nota_suave: "Wholesome, family-friendly tone; the dogs stay calm and only touch noses."
         reglas_mundo: |-
-          - Todos los personajes son PERRITOS ADULTOS de raza pequeña: cuerpo chiquito, cara tierna, ojos grandes
-            y expresivos, pelaje real. Tienen trabajo, casa, dinero y pareja. Nunca son cachorros ni bebés, y nadie
-            los llama así ("cachorrito", "bebé"); nada de chupones, pañales, cunas ni escuela.
-          - No existe ningún ser humano: ni al fondo, ni en fotos, ni manos humanas. Tampoco perros en cuatro patas.
-          - Caminan erguidos en dos patas y usan las patas delanteras como manos, con gestos sencillos.
-          - Hablan español con la boca de perrito moviéndose; su cara humaniza la emoción: orejas que se bajan,
-            cola que se detiene, ojos con lágrimas, hocico que tiembla. Úsalo en cada plano de reacción.
-          - Un toque de humor perruno por episodio, como mucho dos (un gruñido que se escapa, la cola que delata la
-            mentira, un hueso de oro como herencia). El drama va en serio.
-          - Romance tierno: miradas, tomarse de las patas, un abrazo o tocarse la nariz. Nada más.
-          - Muebles, casas y autos a su tamaño. En las acciones llámalos por su nombre; no describas raza ni ropa.
-          - Al revisar un clip es GRAVE: sale un humano o piel humana, sale un cachorro o bebé, cambia la raza o el
-            color del pelaje, patas o cabezas de más, o camina en cuatro patas.
+          - Todos los personajes son PERROS REALES ADULTOS de raza pequeña, con cuerpo normal de perro: en CUATRO
+            PATAS, sentados o echados como un perro. Nunca de pie en dos patas, nunca con forma, manos ni postura
+            humana. Nunca son cachorros ni bebés, y nadie los llama así.
+          - SIN ROPA. Solo el collar, pañuelo o lazo de su ficha. Nada de trajes, vestidos, zapatos ni lentes.
+          - Hablan español moviendo el hocico, y viven sus dramas en casas, talleres y mansiones como si fueran
+            suyas. No existe ningún ser humano: ni al fondo, ni en fotos, ni manos.
+          - Todo lo hacen como perros: llevan un sobre o un collar en el hocico, empujan una puerta con la nariz,
+            ponen una pata sobre un papel, rascan, se echan de espaldas al otro, se van con la cola baja. Nunca
+            sostienen, firman, sirven ni abrazan. Si la trama pide un anillo de bodas, es un collar con placa.
+          - La emoción se ve en el cuerpo: orejas que caen, cola que se detiene, ojos húmedos, hocico que tiembla,
+            pelo erizado, un gemido, un gruñido bajo. Úsalo en cada plano de reacción.
+          - Cámara a la altura de los perros; primeros planos de la cara. Casas y objetos de tamaño normal.
+          - Un toque de humor perruno por episodio, como mucho dos (la cola que delata la mentira, un hueso
+            enterrado como caja fuerte). El drama va en serio.
+          - Romance tierno: miradas, caminar juntos, dormir cerca, tocarse la nariz. Nada más.
+          - En las acciones llámalos por su nombre; no describas raza, pelaje ni accesorios.
+          - Al revisar un clip es GRAVE: un perro de pie en dos patas o con cuerpo, manos o postura humana; ropa que
+            no sea su collar, pañuelo o lazo; sale un humano; parece cachorro; cambia la raza o el color; patas o
+            cabezas de más.
         tema: >-
           AMOR Y DINERO entre perritos: romance, desamor, engaños, dobles vidas, herencias, deudas, secretos de
           familia y traiciones. Siempre está la duda: ¿me quiere a mí o a mi dinero? El dinero se ve en imagen
@@ -94,63 +109,55 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
           avaricia con la revelación, nunca con violencia. No promuevas apuestas, préstamos ni inversiones
           reales; no uses bancos, marcas ni personas reales.
         estilo_visual: >-
-          Clean, sharp, high-definition vertical 9:16 cinematic video, like a premium Latin American telenovela
-          played entirely by small dogs. Photorealistic fur and fabric, bright soft flattering lighting, natural
-          colors, crisp faces in focus. Every character is an original ADULT small-breed dog, petite, with an
-          adorable face, big expressive eyes and realistic fur, standing and walking upright on two legs like a
-          person, wearing tailored modern clothes, with adult posture and expressive dramatic telenovela acting;
-          the muzzle moves naturally when speaking. No humans, no human skin or hands, no puppies, no babies,
-          no dogs on four legs. They do not resemble any known cartoon character. No watermarks, no logos, no
-          brand names, no text or captions. No film grain, no sepia, no blur.
+          Clean, sharp, high-definition vertical 9:16 live-action video, like a premium Latin American telenovela
+          where every actor is a real dog. Photorealistic, true-to-life animals with natural fur and natural dog
+          anatomy, bright soft flattering lighting, natural colors, low camera at dog eye level, crisp faces in
+          focus. Every character is an ordinary ADULT small-breed dog that stays on four legs, sits or lies down
+          like a normal dog, with big expressive eyes; the muzzle moves naturally when speaking. No clothes: only a
+          simple dog collar, bandana or bow. No anthropomorphic bodies, no dogs standing on two legs, no hands, no
+          humans, no puppies. Not a cartoon. No watermarks, no logos, no brand names, no text or captions.
+          No film grain, no sepia, no blur.
         personajes:
           Canela: >-
-            an elegant adult female Pomeranian about 27 in human years, fluffy orange-cream fur, dark round eyes,
-            an emerald-green satin dress and small pearl earrings
+            an elegant adult female Pomeranian, fluffy orange-cream fur, dark round eyes, a thin emerald-green
+            collar with a small pearl
           Nico: >-
-            a humble handsome adult male Chihuahua about 30 in human years, short tan fur with a white chest, large
-            upright ears, a blue denim work shirt with rolled-up sleeves and a red bandana around the neck
+            a humble adult male Chihuahua, short tan fur with a white chest, large upright ears, a worn red bandana
+            around the neck
           Maximiliano: >-
-            a sleek arrogant adult male Miniature Pinscher about 35 in human years, shiny black fur with rust
-            markings, pointed upright ears, a black tailored suit, a burgundy tie and a gold watch
+            a sleek adult male Miniature Pinscher, shiny black fur with rust markings, pointed upright ears,
+            a black leather collar with a gold tag
           Don Bigotes: >-
-            a distinguished elderly male Miniature Schnauzer about 62 in human years, grey fur with a long white
-            mustache and thick eyebrows, a charcoal three-piece suit and a white pocket square
+            a distinguished senior male Miniature Schnauzer, solid light-grey fur, a long white mustache and thick
+            eyebrows, a wide burgundy collar
           Beto: >-
-            a kind chubby adult male Dachshund about 34 in human years, smooth reddish-brown fur, long floppy ears,
-            a white baker's apron over a mustard-yellow sweater
+            a chubby adult male Dachshund, smooth reddish-brown fur, long floppy ears, a plain mustard-yellow collar
           Renata: >-
-            a glamorous adult female Toy Poodle about 31 in human years, curly snow-white fur styled high on her
-            head, a fitted red dress, a gold necklace and long gold earrings
+            a glamorous adult female Toy Poodle, curly snow-white fur, a red collar with a shiny gold heart tag
           Iván: >-
-            a charming adult male Boston Terrier about 33 in human years, black fur with a white face stripe and
-            white chest, a black leather jacket over a grey t-shirt
+            an adult male Boston Terrier, black fur with a white face stripe and white chest, a dark studded collar
           Doña Pelusa: >-
-            an elderly female Shih Tzu about 72 in human years, long silver-and-white fur tied in a bun, a lilac
-            knitted shawl and round reading glasses
+            a senior female Shih Tzu, long silver-and-white fur, a small lilac bow on top of the head
           Lucía: >-
-            a refined adult female Yorkshire Terrier about 32 in human years, long silky steel-blue and golden fur,
-            a small navy-blue bow, a cream blazer over a navy-blue dress
+            a refined adult female Yorkshire Terrier, long silky steel-blue and golden fur, a small navy-blue bow on
+            top of the head
           Ramiro: >-
-            a handsome adult male Miniature Schnauzer about 38 in human years, black-and-silver fur with a trimmed
-            beard, a grey suit and an open white shirt without a tie
+            an adult male Miniature Schnauzer, black-and-silver fur, a trimmed dark beard, a plain grey collar
           Perla: >-
-            a sweet adult female Papillon about 29 in human years, white fur with brown patches, large
-            butterfly-shaped ears, a coral-pink floral dress and a thin silver bracelet
+            a sweet adult female Papillon, white fur with brown patches, large butterfly-shaped ears, a coral-pink
+            collar
           Don Teo: >-
-            a serious elderly male Pug about 60 in human years, fawn fur with a black wrinkled face, a brown tweed
-            suit, a dark green bow tie and small round glasses
+            a serious senior male Pug, fawn fur with a black wrinkled face, a dark green collar
           Nieve: >-
-            a determined adult female Maltese about 26 in human years, straight pure-white fur, black eyes, a black
-            housekeeper dress with a white apron
+            an adult female Maltese, straight pure-white fur, black eyes, a simple thin black collar
           Santiago: >-
-            a noble handsome adult male Cavalier King Charles Spaniel about 29 in human years, chestnut-and-white
-            wavy fur, long silky ears, a light-blue shirt and a beige blazer
+            a noble adult male Cavalier King Charles Spaniel, chestnut-and-white wavy fur, long silky ears,
+            a light-blue bandana
           Doña Úrsula: >-
-            a haughty adult female Pekingese about 58 in human years, abundant golden fur, a flat dark face, a
-            purple velvet gown and a large diamond necklace
+            a haughty senior female Pekingese, abundant golden fur, a flat dark face, a purple velvet collar with
+            a big clear stone
           Rocco: >-
-            a cunning stocky adult male French Bulldog about 45 in human years, grey-blue fur, bat ears, a
-            pinstriped dark-blue suit and a gold tooth
+            a stocky adult male French Bulldog, solid blue-grey fur, bat ears, a thick dark-blue collar
         voces:
           Canela: "soft, melodic adult woman's voice that turns intensely dramatic"
           Nico: "warm, slightly husky adult man's voice, sincere and passionate"
@@ -187,14 +194,14 @@ novelas:                 # 26 dic (Jeremi): cada cuenta hace SU propia novela, p
           Rocco: Algenib
         perfiles:
           Canela: "La heredera. Orgullosa y romántica; cree que todos la quieren por su dinero. Hija de Don Bigotes, prometida de Maximiliano."
-          Nico: "Mecánico humilde y honesto, enamorado de Canela. Su orgullo no le deja aceptar un centavo."
+          Nico: "Perro de taller, humilde y honesto, enamorado de Canela. Su orgullo no le deja aceptar un centavo."
           Maximiliano: "El prometido elegante: está en la ruina y necesita la boda. Inteligente, siempre con un plan."
           Don Bigotes: "El patrón millonario, padre de Canela. Prohíbe el amor con Nico y esconde el origen de su fortuna."
-          Beto: "Panadero bueno y confiado, casado con Renata. Ganó el premio y empieza a darse cuenta de todo."
+          Beto: "Perro de panadería, bueno y confiado, casado con Renata. Ganó el premio y empieza a darse cuenta de todo."
           Renata: "La esposa que se iba a ir y se quedó por el dinero. Ama el lujo, pero la culpa la persigue."
           Iván: "El mejor amigo de Beto y amante de Renata. Encantador y endeudado."
           Doña Pelusa: "La abuela de Beto. Lo ve todo, habla con refranes y guarda el billete."
-          Lucía: "La esposa engañada, dueña de una boutique. No llora delante de nadie: planea."
+          Lucía: "La esposa engañada, dueña de una buena casa. No llora delante de nadie: planea."
           Ramiro: "El marido con dos casas, dos esposas y muchas deudas. Miente con ternura y se cree sus mentiras."
           Perla: "La otra esposa: tampoco sabía nada. Dulce, pero nadie la engaña dos veces."
           Don Teo: "El abogado de la familia. Sabe dónde está el dinero y le debe un favor a Ramiro."
