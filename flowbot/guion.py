@@ -281,7 +281,8 @@ REGLAS_CACHORRO = """- CACHORROS: {quienes}. Es el único personaje que sí es u
 - El cachorro es hijo, hermanito o testigo inocente. Nunca participa del romance, los celos ni los engaños de
   pareja, no está en escenas de besos o coqueteo, y nadie le habla de eso. Nunca sale herido, golpeado, encerrado ni
   en peligro: lo emotivo es su ternura, su espera o su pregunta. Siempre hay un adulto que lo cuida.
-- Habla muy poco (2 a 4 palabras, o nada): su fuerza está en la mirada, las orejas y lo que trae en el hocico."""
+- Es chiquitito, parece recién nacido: NO habla nunca. Solo gemidos suaves, bostezos, temblores, pasos torpes y su
+  mirada; se acurruca, busca calor, se queda dormido donde no debe. Nunca le pongas diálogo ni acciones difíciles."""
 
 
 def estilo(g: dict, personajes: list) -> str:
@@ -292,7 +293,7 @@ def estilo(g: dict, personajes: list) -> str:
         return t
     t = t.replace("no humans, no puppies.", "no humans.").replace(
         "Every character is an ordinary ADULT small-breed dog that stays", "Every character is an ordinary real dog that stays")
-    return (f"{t} {' and '.join(chicos)} is a real young puppy, clearly much smaller than the adult dogs; every other "
+    return (f"{t} {' and '.join(chicos)} is a real tiny baby puppy that looks almost newborn, with a baby face, a round chubby body and very short legs, many times smaller than the adult dogs; it never talks, only soft whimpers; every other "
             "dog is a fully grown adult.")
 
 
@@ -591,6 +592,15 @@ def validar_episodio(ep: dict, cfg: dict, n: int, plan: dict | None = None) -> d
         accion = str(e.get("accion") or "").strip() or "; ".join(p["accion"] for p in planos)
         if not accion:
             raise ErrorGuion(f"Escena {i} sin acción")
+        chicos = cfg["guion"].get("cachorros") or []
+        if habla in chicos:
+            habla = next((x for x in nombres if x not in chicos), None)
+        crudas = e.get("dialogos") if isinstance(e.get("dialogos"), list) else []
+        if chicos and any(isinstance(d, dict) and d.get("habla") in chicos for d in crudas):   # los cachorros no hablan
+            quedan = [n for n, d in enumerate(crudas) if not (isinstance(d, dict) and d.get("habla") in chicos)]
+            for p_ in planos:
+                p_["dice"] = quedan.index(p_["dice"]) if p_.get("dice") in quedan else None
+            e["dialogos"] = [crudas[n] for n in quedan]
         lineas = _lineas(e, personajes, nombres, habla, cfg)
         if lineas and cfg["guion"].get("un_hablante", True):
             # 26 dic: con dos que hablan en el mismo clip la segunda voz salía distinta cada vez (Flow fija
