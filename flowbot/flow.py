@@ -956,7 +956,9 @@ class Flow:
                      [f"{i['t']} {i['w']:.0f}x{i['h']:.0f}" for i in vistas[:6]] or "ninguna")
             return False
         time.sleep(1.5)
-        i = nuevas[0]
+        return self._copiar_imagen(nuevas[0], destino)
+
+    def _copiar_imagen(self, i: dict, destino: str) -> bool:
         cruda = Path(destino).with_suffix(".tmp")
         try:
             datos = b""
@@ -980,18 +982,35 @@ class Flow:
         finally:
             cruda.unlink(missing_ok=True)
 
-    def _foto_de_ficha(self, tarjeta, destino: str) -> None:
-        """El personaje ya estaba en Flow pero el bot no tiene su foto: abre la ficha y la copia."""
+    _JS_TARJETA = """e => { let n = e;
+        for (let i = 0; i < 8 && n && n !== document.body; i++, n = n.parentElement) {
+          for (const m of [n, ...n.querySelectorAll('*')]) {
+            const c = m.getBoundingClientRect(); if (c.width < 70 || c.height < 70) continue;
+            const bg = (getComputedStyle(m).backgroundImage.match(/url\\("?([^"]+)"?\\)/) || [])[1] || '';
+            if (m.tagName === 'IMG' ? m.complete && m.naturalWidth > 100 : bg)
+              return {t: m.tagName, src: m.currentSrc || m.src || bg, x: c.x, y: c.y, w: c.width, h: c.height}; } }
+        return null; }"""
+
+    def _foto_de_tarjeta(self, tarjeta, destino: str) -> bool:
+        """El personaje está en Flow pero el bot no tiene su foto: la copia de su miniatura en la sección
+        Personajes, sin abrir nada."""
+        fin = time.time() + 40
         try:
-            antes = {i["src"] for i in self._imagenes_grandes() if i["w"] * i["h"] > 40_000}
-            tarjeta.last.click(timeout=8000)
-            time.sleep(4)
-            self._captura_silenciosa("personaje_ficha")
-            self._guardar_imagen_personaje(destino, None if self.page.get_by_role(
-                "button", name=re.compile(r"^\s*(listo|done)\s*$", re.I)).count() else antes, espera=30)
-        except PWError as e:
-            log.info("No pude abrir la ficha: %s", str(e)[:120])
-        self._salir_personaje()
+            tarjeta.last.scroll_into_view_if_needed(timeout=5000)
+        except PWError:
+            pass
+        while time.time() < fin:
+            for k in range(min(tarjeta.count(), 4)):
+                try:
+                    i = tarjeta.nth(k).evaluate(self._JS_TARJETA)
+                except PWError:
+                    i = None
+                if i:
+                    return self._copiar_imagen(i, destino)
+            time.sleep(2)
+        log.info("La miniatura del personaje no tiene imagen todavía")
+        self._captura_silenciosa("personaje_sin_miniatura")
+        return False
 
     def crear_personaje(self, nombre: str, foto: str, voz: str = "", info: str = "",
                         descripcion: str = "", guardar_en: str = "") -> bool:
@@ -1018,7 +1037,7 @@ class Flow:
                 self.personajes_creados = getattr(self, "personajes_creados", set()) | {nombre}
                 log.info("El personaje %s ya estaba en el proyecto", nombre)
                 if guardar_en:
-                    self._foto_de_ficha(ya, guardar_en)
+                    self._foto_de_tarjeta(ya, guardar_en)
                 self._volver_a_todo()
                 return True
             nuevo = self.page.get_by_role("button", name=rx(r"personaje nuevo|new character|create character"))
